@@ -1,6 +1,6 @@
 // A player who walks and swings in the game, taking the truth from the server's own refresh (OP_REFRESH AC_REQUEST,
-// what F12 sends): where the server has the player and every npc in view. The walk and sql flows play through it;
-// each puts its character where it wants it in the database before it enters the game.
+// what F12 sends): where the server has the player and every npc in view. The walk, sql and v03 flows play through
+// it; each puts its character where it wants it in the database before it enters the game.
 #pragma once
 
 #include "AccountFlow.h"

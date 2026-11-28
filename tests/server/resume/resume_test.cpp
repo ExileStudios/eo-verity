@@ -204,7 +204,7 @@ TEST_F(Resume, ATokenResumesOneConnectionAtATime)
     EXPECT_EQ(resume(C, token), "resume-result ok account=alice character=7");
 }
 
-// The coordinator's rule: the empty-password LOGIN is a one-shot grant for that connection, that account, and a few
+// The rule: the empty-password LOGIN is a one-shot grant for that connection, that account, and a few
 // seconds; every other empty-password LOGIN fails as the original's does.
 TEST_F(Resume, TheGrantIsOneShotForThatAccountOnThatConnection)
 {

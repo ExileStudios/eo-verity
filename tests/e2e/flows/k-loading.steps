@@ -1,0 +1,40 @@
+# 0.3.29K asset loading, as flows/loading.steps for 0.0.28 (the same marks), for K's tester/heroine
+# (k-new-player.steps; run with --server-reuse --server-setting game.clients=0.3.29). Cold and with --query
+# prefetch=0 it is the session K's start-up list was learned from.
+# K's hit boxes (client/game-0.3.29k/Sys_mouse.cpp).
+
+# The menu is up after the session's start wait.
+mark:menu
+
+# Play Game: the login form.
+click:115,340
+packet:in raw 2@30
+wait:1000
+mark:login-form
+type:tester
+key:Tab
+type:Secret12
+wait:300
+click:405,402
+packet:in OP_LOGIN AC_RESULT@30
+wait:1000
+shot:character-select
+mark:character-select
+
+# Login with the first slot: the first map, every graphics library it draws from.
+click:530,107
+packet:in OP_PLAY AC_RESULT@30
+packet:out OP_PLAY AC_PLAY@120
+packet:in OP_PLAY AC_RESULT@30
+wait:5000
+shot:in-game
+mark:in-game
+
+# Walk a little (new tiles and characters come into view), then a minute in the game.
+key:ArrowLeft@1500
+key:ArrowUp@1500
+wait:2000
+mark:walked
+wait:60000
+shot:after-a-minute
+mark:after-a-minute

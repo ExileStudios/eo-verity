@@ -20,6 +20,7 @@ const LAYOUT = [
 const NAMED = {
   Tab: ['Tab', 'Tab', 9], Enter: ['Enter', 'Enter', 13], Escape: ['Escape', 'Escape', 27],
   Backspace: ['Backspace', 'Backspace', 8], Shift: ['ShiftLeft', 'Shift', 16], Control: ['ControlLeft', 'Control', 17],
+  Alt: ['AltLeft', 'Alt', 18],
   ArrowLeft: ['ArrowLeft', 'ArrowLeft', 37], ArrowUp: ['ArrowUp', 'ArrowUp', 38],
   ArrowRight: ['ArrowRight', 'ArrowRight', 39], ArrowDown: ['ArrowDown', 'ArrowDown', 40],
   ScrollLock: ['ScrollLock', 'ScrollLock', 145], PrintScreen: ['PrintScreen', 'PrintScreen', 44],
@@ -41,8 +42,15 @@ function keyForName(name) {
   const named = NAMED[name];
   if (named) return { code: named[0], key: named[1], keyCode: named[2], shift: false };
   if (name.length === 1) return keyForChar(name);
+  // A letter or digit key by its code (KeyV, Digit1), as a chord names it.
+  const typed = LAYOUT.find(([code]) => code === name);
+  if (typed) return { code: typed[0], key: typed[1], keyCode: typed[3], shift: false };
   throw new Error(`unknown key ${name}`);
 }
+
+// The modifiers a chord may hold (key:Alt+Digit1, key:Control+KeyV), and the event flag each sets.
+const MODIFIERS = { Alt: 'alt', Control: 'ctrl', Shift: 'shift' };
+const CHORD_STEP_MS = 30;
 
 const SHIFT = { code: 'ShiftLeft', key: 'Shift', keyCode: 16 };
 
@@ -115,11 +123,25 @@ function rolloverSchedule(text, { holdMs, stepMs }) {
 
 /** One named key held `holdMs` (walking, Tab, F11 ...). */
 export function keySchedule(name, holdMs) {
-  const key = keyForName(name);
-  return [
-    { at: 0, type: 'keydown', ...key },
-    { at: holdMs, type: 'keyup', ...key },
-  ];
+  const parts = name.length > 1 ? name.split('+') : [name];
+  const key = keyForName(parts.pop());
+  if (!parts.length) {
+    return [
+      { at: 0, type: 'keydown', ...key },
+      { at: holdMs, type: 'keyup', ...key },
+    ];
+  }
+  // A chord: the modifiers down first, the key held while they are, then all up in reverse order.
+  const flags = Object.fromEntries(parts.map((part) => {
+    if (!MODIFIERS[part]) throw new Error(`unknown modifier ${part} in ${name}`);
+    return [MODIFIERS[part], true];
+  }));
+  const down = parts.map((part, i) => ({ at: i * CHORD_STEP_MS, type: 'keydown', ...keyForName(part), ...flags }));
+  const pressed = parts.length * CHORD_STEP_MS;
+  const up = parts.reverse().map((part, i) => ({ at: pressed + holdMs + (i + 1) * CHORD_STEP_MS, type: 'keyup',
+    ...keyForName(part) }));
+  return [...down, { at: pressed, type: 'keydown', ...key, ...flags },
+    { at: pressed + holdMs, type: 'keyup', ...key, ...flags }, ...up];
 }
 
 // Runs in the page: dispatches the schedule on the canvas (the events bubble to the window, where the client's
@@ -151,6 +173,8 @@ function playInPage(events) {
           key: item.key,
           code: item.code,
           shiftKey: Boolean(item.shift),
+          altKey: Boolean(item.alt),
+          ctrlKey: Boolean(item.ctrl),
           bubbles: true,
           cancelable: true,
         });

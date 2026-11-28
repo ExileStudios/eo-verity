@@ -1,0 +1,27 @@
+{
+  "name": "v03_pairs",
+  "what": "A-V03-PAIRS (S1) on a mixed server: a 0.3.29K connection's recovery requests get the replies the 0.3.29K client reads as a server without recovery (LOGIN GET 1 opens the form, NEW 4 is Recover Disabled, CONFIRM and UPDATE 0) and the signup-code request is taken without a reply, all without a disconnect; an in-game 0.3 pair (ADMIN GET) from a connection not in the game drops it, as the original's in-game handlers do; the same recover request from a 0.0.28 connection drops it, as in 1.0.0",
+  "provenance": "derived",
+  "env": {"VERITY_GAME_CLIENTS": "0.0.28, 0.3.29"},
+  "steps": [
+    {"connect": "a", "version": [0, 3, 29], "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"send": "a", "packet": [4, 9, "'R'"]},
+    {"expect": "a", "packet": [4, 9, "02 fe"]},
+    {"send": "a", "packet": [4, 6, "'nobody'"]},
+    {"expect": "a", "packet": [4, 6, "05 fe"]},
+    {"send": "a", "packet": [4, 2, "'12345'"]},
+    {"expect": "a", "packet": [4, 2, "01 fe"]},
+    {"send": "a", "packet": [4, 5, "'nobody' ff '12345' ff 'secret2' ff"]},
+    {"expect": "a", "packet": [4, 5, "01 fe"]},
+    {"send": "a", "packet": [2, 2, "02 fe ff 'nobody' ff 'a@example.org'"]},
+    {"silence": "a", "seconds": 1},
+    {"send": "a", "packet": [4, 9, "'R'"]},
+    {"expect": "a", "packet": [4, 9, "02 fe"]},
+    {"connect": "b", "version": [0, 3, 29], "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"send": "b", "packet": [48, 9, "02 02 fe"]},
+    {"closed": "b"},
+    {"connect": "c", "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"send": "c", "packet": [4, 9, "'R'"]},
+    {"closed": "c"}
+  ]
+}

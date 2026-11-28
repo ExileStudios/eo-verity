@@ -52,6 +52,9 @@ Files Server(const std::vector<std::string>& binaries)
                       "ELF binary " +
                       name;
     }
+    for (const std::string& path : ServerPresets()) {
+        files[path] = "; " + path + "\n";
+    }
     return files;
 }
 
@@ -61,8 +64,13 @@ Files Web()
     files["examples/setup.ini"] = "[CONNECTION]\nHost=eo.example.org\nPort=443\n";
     std::vector<std::string> paths = WebSite();
     paths.push_back("site/verity-present.js");
+    for (const auto* list : {&WebPresets(), &WebSite0329k()}) {
+        paths.insert(paths.end(), list->begin(), list->end());
+    }
+    paths.push_back(std::string(kSite0329k) + "/verity-present.js");
     for (const std::string& icon : PageIcons()) {
         paths.push_back("site/" + icon);
+        paths.push_back(std::string(kSite0329k) + "/" + icon);
     }
     for (const std::string& path : paths) {
         files[path] = "// " + path + "\n";
@@ -78,8 +86,10 @@ Files DrawnFonts()
 Files Tools(bool windows)
 {
     Files files = Common();
-    for (const std::string& path : ToolsFiles()) {
-        files[path] = "# " + path + "\n";
+    for (const auto* list : {&ToolsFiles(), &ToolsSince1_1()}) {
+        for (const std::string& path : *list) {
+            files[path] = "# " + path + "\n";
+        }
     }
     for (const std::string& program : ToolProgramFiles(windows)) {
         files[program] = (windows ? "MZ "
@@ -127,12 +137,39 @@ Files Without(const Files& files, const std::function<bool(const std::string&)>&
     return out;
 }
 
+Files WithoutPresets(const Files& files)
+{
+    return Without(files, [](const std::string& path) { return path.starts_with("presets/"); });
+}
+
+// A package's stand-in files as a 1.0.0 package had them: without presets/ and the 0.3.29K page.
+Files As100(const Files& files)
+{
+    return Without(WithoutPresets(files),
+                   [](const std::string& path) { return path.starts_with(std::string(kSite0329k) + "/"); });
+}
+
 Files Merged(Files files, const Files& more)
 {
     for (const auto& [path, data] : more) {
         files[path] = data;
     }
     return files;
+}
+
+Problems MissingAll(const std::vector<std::string>& paths)
+{
+    Problems out;
+    for (const std::string& path : paths) {
+        out.push_back(path + ": required and missing");
+    }
+    return out;
+}
+
+Problems Sorted(Problems problems)
+{
+    std::sort(problems.begin(), problems.end());
+    return problems;
 }
 
 bool Contains(const Problems& problems, const std::string& problem)
@@ -361,10 +398,98 @@ TEST(ReleasePack, NamesMatchAsFnmatchcase)
     EXPECT_FALSE(NameMatches("", "?"));
 }
 
+TEST(ReleasePresets, SiteFilesGoInTheWebPackageAndServerFilesInTheServerPackages)
+{
+    const Layout layout(Repo());
+    const Files site = PresetFiles(layout, {"setup.ini", "verity-site.json"});
+    std::vector<std::string> expected = WebPresets();
+    std::sort(expected.begin(), expected.end());
+    std::vector<std::string> got;
+    for (const auto& [path, data] : site) {
+        got.push_back(path);
+        EXPECT_EQ(data, tools::ReadFile(Repo() / path));
+    }
+    EXPECT_EQ(got, expected);
+    const Package web = PackageOf("web");
+    const Package windows = PackageOf("windows");
+    EXPECT_EQ(Checked(web, Merged(WithoutPresets(Web()), site), kVer), Problems{});
+    const Files fragment = PresetFiles(layout, {"verity.ini.fragment", "README.txt"});
+    std::vector<std::string> serverPresets = ServerPresets();
+    got.clear();
+    for (const auto& entry : fragment) {
+        got.push_back(entry.first);
+    }
+    std::vector<std::string> sortedServer = serverPresets;
+    std::sort(sortedServer.begin(), sortedServer.end());
+    EXPECT_EQ(got, sortedServer);
+    const Files serverFiles = WithoutPresets(Server({"verity-server.exe", "verity-dbtool.exe"}));
+    EXPECT_EQ(Checked(windows, Merged(serverFiles, fragment), kVer), Problems{});
+    EXPECT_EQ(Checked(windows, serverFiles, kVer), MissingAll(serverPresets));
+    EXPECT_TRUE(Contains(Checked(web, Merged(Web(), fragment), kVer),
+                         "presets/0.3.29k/verity.ini.fragment: not on the web allow-list"));
+    EXPECT_TRUE(Contains(Checked(windows, Merged(serverFiles, site), kVer),
+                         "presets/0.0.28/setup.ini: not on the server-windows-x64 allow-list"));
+}
+
+TEST(ReleasePresets, BothServerPackagesShipEachPresetsReadmeFrom110)
+{
+    const Layout layout(Repo());
+    std::set<std::string> readmes;
+    for (const std::string& v : PresetVersions()) {
+        EXPECT_TRUE(fs::is_regular_file(Repo() / "presets" / v / "README.txt")) << v;
+        readmes.insert("presets/" + v + "/README.txt");
+    }
+    const Files packed = ServerFiles(layout, kVer, {});
+    for (const std::string& path : readmes) {
+        ASSERT_TRUE(packed.contains(path)) << path;
+        EXPECT_EQ(packed.at(path), tools::ReadFile(Repo() / path));
+    }
+    for (const auto& [key, binaries] : std::vector<std::pair<std::string, std::vector<std::string>>>{
+             {"windows", {"verity-server.exe", "verity-dbtool.exe"}}, {"linux", {"verity-server", "verity-dbtool"}}}) {
+        SCOPED_TRACE(key);
+        const Package& package = PackageOf(key);
+        const Files files = Server(binaries);
+        EXPECT_EQ(Checked(package, files, "1.1.0"), Problems{});
+        const Files without = Without(files, [&](const std::string& path) { return readmes.contains(path); });
+        Problems missing;
+        for (const std::string& path : readmes) {
+            missing.push_back(path + ": required and missing");
+        }
+        EXPECT_EQ(Sorted(Checked(package, without, "1.1.0")), Sorted(missing));
+        EXPECT_EQ(Checked(package, As100(files), "1.0.0"), Problems{});
+    }
+}
+
+TEST(ReleasePresets, The0028PresetIs100sShippedFiles)
+{
+    EXPECT_EQ(tools::ReadFile(Repo() / "presets" / "0.0.28" / "setup.ini"),
+              tools::ReadFile(Repo() / "tools" / "release" / "web" / "setup.ini"));
+    EXPECT_EQ(tools::ReadFile(Repo() / "presets" / "0.0.28" / "verity-site.json"),
+              tools::ReadFile(Repo() / "client" / "web" / "verity-site.json"));
+}
+
+TEST(ReleasePresets, A100PackageIsCompleteWithoutThe110Files)
+{
+    for (const auto& [key, files] : std::vector<std::pair<std::string, Files>>{
+             {"web", As100(Web())},
+             {"windows", As100(Server({"verity-server.exe", "verity-dbtool.exe"}))},
+             {"linux", As100(Server({"verity-server", "verity-dbtool"}))}}) {
+        SCOPED_TRACE(key);
+        EXPECT_EQ(Checked(PackageOf(key), files, "1.0.0"), Problems{});
+        const Problems missing = Checked(PackageOf(key), files, "1.1.0");
+        EXPECT_FALSE(missing.empty());
+        for (const std::string& problem : missing) {
+            EXPECT_TRUE(problem.ends_with("required and missing")) << problem;
+        }
+    }
+}
+
 TEST(ReleaseTools, EachToolsPackageHoldsItsOwnOSsPrograms)
 {
-    EXPECT_EQ(ToolProgramFiles(true), (std::vector<std::string>{"verity-assets.exe", "verity-soundfont.exe"}));
-    EXPECT_EQ(ToolProgramFiles(false), (std::vector<std::string>{"verity-assets", "verity-soundfont"}));
+    EXPECT_EQ(ToolProgramFiles(true),
+              (std::vector<std::string>{"verity-assets.exe", "verity-soundfont.exe", "verity-egfpatch.exe"}));
+    EXPECT_EQ(ToolProgramFiles(false),
+              (std::vector<std::string>{"verity-assets", "verity-soundfont", "verity-egfpatch"}));
     EXPECT_EQ(PackageFile(kVer, PackageOf("tools-windows")), "eo-verity-" + kVer + "-tools-windows-x64.zip");
     EXPECT_EQ(PackageFile(kVer, PackageOf("tools-linux")), "eo-verity-" + kVer + "-tools-linux-x64.tar.gz");
     for (const bool windows : {true, false}) {
@@ -381,10 +506,19 @@ TEST(ReleaseTools, EachToolsPackageHoldsItsOwnOSsPrograms)
             EXPECT_TRUE(Contains(Checked(package, Merged(StandIn(key), {{other, "x"}}), kVer),
                                  other + ": not on the " + package.name + " allow-list"));
         }
+        // a 1.0.0 package is complete without 1.1.0's program and start-up list
+        const std::string egfpatch = windows ? "verity-egfpatch.exe" : "verity-egfpatch";
+        const Files as100 = Without(
+            StandIn(key), [&](const std::string& p) { return p == egfpatch || p == "startup-assets-0.3.29k.json"; });
+        EXPECT_EQ(Checked(package, as100, "1.0.0"), Problems{});
+        EXPECT_EQ(Sorted(Checked(package, as100, "1.1.0")),
+                  Sorted(MissingAll({egfpatch, "startup-assets-0.3.29k.json"})));
     }
     const Files packed = ToolsPackageFiles(Layout(Repo()), kVer, {}, DrawnFonts(), "licence");
-    EXPECT_EQ(packed.at("startup-assets.json"), tools::ReadFile(Repo() / "client" / "tools" / "startup-assets.json"));
-    EXPECT_NE(tools::ParseJson(packed.at("startup-assets.json")).find("stages"), nullptr);
+    for (const std::string name : {"startup-assets.json", "startup-assets-0.3.29k.json"}) {
+        EXPECT_EQ(packed.at(name), tools::ReadFile(Repo() / "client" / "tools" / name));
+        EXPECT_NE(tools::ParseJson(packed.at(name)).find("stages"), nullptr);
+    }
     EXPECT_EQ(packed.at("LICENSE-GeneralUser-GS.txt"), "licence");
 }
 
@@ -422,38 +556,55 @@ TEST(ReleaseTools, AProgramNotBuiltIsNamed)
     EXPECT_EQ(found.at("verity-soundfont.exe"),
               root.path() / "build/windows-clang-release/client/tools/assets/verity-soundfont.exe");
     const std::string windows = ReleaseErrorOf([&] { BuiltPrograms(layout, true, ToolProgramFiles(true)); });
-    EXPECT_NE(windows.find("not built: verity-assets.exe ("), std::string::npos) << windows;
+    EXPECT_NE(windows.find("not built: verity-assets.exe, verity-egfpatch.exe ("), std::string::npos) << windows;
     const std::string linux = ReleaseErrorOf([&] { BuiltPrograms(layout, false, ToolProgramFiles(false)); });
-    EXPECT_NE(linux.find("not built: verity-assets ("), std::string::npos) << linux;
+    EXPECT_NE(linux.find("not built: verity-assets, verity-egfpatch ("), std::string::npos) << linux;
     root.write("build/windows-clang-release/tests/verity-soundfont.exe", "MZ again");
     EXPECT_NE(
         ReleaseErrorOf([&] { BuiltPrograms(layout, true, {"verity-soundfont.exe"}); }).find("built more than once"),
         std::string::npos);
 }
 
-TEST(ReleaseWeb, ThePageShipsItsIconsAndManifest)
+TEST(ReleasePresets, TheWebPackageHolds0329ksPageFrom110)
+{
+    const Package web = PackageOf("web");
+    for (const std::string& path : WebSite0329k()) {
+        SCOPED_TRACE(path);
+        EXPECT_EQ(Checked(web, Without(Web(), [&](const std::string& p) { return p == path; }), "1.1.0"),
+                  Problems{path + ": required and missing"});
+    }
+    EXPECT_EQ(Checked(web, Web(), "1.1.0"), Problems{});
+    const std::string icon = std::string(kSite0329k) + "/icons/favicon.svg";
+    EXPECT_EQ(Checked(web, Without(Web(), [&](const std::string& p) { return p == icon; }), "1.1.0"),
+              Problems{icon + ": required and missing"});
+    const std::string wasm = std::string(kSite0329k) + "/verity_client.wasm";
+    EXPECT_TRUE(Contains(Checked(web, Merged(Web(), {{wasm, std::string("\0asm", 4)}}), "1.1.0"),
+                         wasm + ": not on the web allow-list"));
+}
+
+TEST(ReleasePresets, EachPageShipsItsIconsAndManifest)
 {
     const Package web = PackageOf("web");
     for (const std::string& icon : PageIcons()) {
         SCOPED_TRACE(icon);
         const std::string path = "site/" + icon;
-        EXPECT_EQ(Checked(web, Without(Web(), [&](const std::string& p) { return p == path; }), kVer),
+        EXPECT_EQ(Checked(web, Without(As100(Web()), [&](const std::string& p) { return p == path; }), "1.0.0"),
                   Problems{path + ": required and missing"});
         EXPECT_TRUE(fs::is_regular_file(Repo() / "client" / "web" / icon)) << "client/web holds no " << icon;
     }
 }
 
-TEST(ReleaseWeb, ThePackedPageIsItsOperatorBuild)
+TEST(ReleasePresets, ThePacked0329kPageIsItsOperatorBuild)
 {
     Folder build;
     Files page = {{"index.html", "<html>"},
-                  {"verity_client.js", "// client"},
-                  {"verity_client.wasm", std::string("\0asm", 4)},
+                  {"verity_client-0.3.29k.js", "// K"},
+                  {"verity_client-0.3.29k.wasm", std::string("\0asm", 4)},
                   {"verity-loader.js", "// loader"},
                   {"verity-present.js", "// present"},
                   {"verity-build.js", "self.verityTestHooks = false;\n"},
-                  {"verity-site.json", R"({"drawing": {}})"},
-                  {"verity-version.json", R"({"build": "0123456789abcdef", "version": "1.0.1"})"}};
+                  {"verity-site.json", R"({"client": {"version": "0.3.29k"}})"},
+                  {"verity-version.json", R"({"build": "0123456789abcdef", "version": "1.1.0"})"}};
     for (const std::string& icon : PageIcons()) {
         page[icon] = "icon " + icon;
     }
@@ -461,19 +612,26 @@ TEST(ReleaseWeb, ThePackedPageIsItsOperatorBuild)
         build.write(name, data);
     }
     build.write("CMakeCache.txt", "not the page");
-    build.write("libverity_game.a", "not the page");
+    build.write("libverity_game_0329k.a", "not the page");
     Files expected;
     for (const auto& [name, data] : page) {
-        expected["site/" + name] = data;
+        expected[std::string(kSite0329k) + "/" + name] = data;
     }
-    EXPECT_EQ(SiteFiles("1.0.1", "site", build.path(), "verity_client"), expected);
+    EXPECT_EQ(SiteFiles("1.1.0", kSite0329k, build.path(), "verity_client-0.3.29k", "0.3.29k"), expected);
     build.write("verity-build.js", "self.verityTestHooks = true;\n");
     EXPECT_NE(ReleaseErrorOf([&] {
-                  SiteFiles("1.0.1", "site", build.path(), "verity_client");
+                  SiteFiles("1.1.0", kSite0329k, build.path(), "verity_client-0.3.29k", "0.3.29k");
               }).find("not the operator release"),
               std::string::npos);
     build.write("verity-build.js", page.at("verity-build.js"));
-    EXPECT_NE(ReleaseErrorOf([&] { SiteFiles("1.0.2", "site", build.path(), "verity_client"); }).find("not 1.0.2"),
+    build.write("verity-site.json", R"({"drawing": {}})");
+    EXPECT_NE(ReleaseErrorOf([&] {
+                  SiteFiles("1.1.0", kSite0329k, build.path(), "verity_client-0.3.29k", "0.3.29k");
+              }).find("does not load the 0.3.29k client"),
+              std::string::npos);
+    EXPECT_NE(ReleaseErrorOf([&] {
+                  SiteFiles("1.2.0", kSite0329k, build.path(), "verity_client-0.3.29k", "0.0.28");
+              }).find("not 1.2.0"),
               std::string::npos);
 }
 

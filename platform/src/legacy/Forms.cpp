@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <string>
 #include <vector>
 
 namespace {
@@ -230,6 +231,7 @@ void TApplication::FormLoaded(TForm* form)
 {
     if (form->OnCreate)
         form->OnCreate(form);
+    form->VerityAfterCreate();
     if (!main_form_)
         main_form_ = form;
 }
@@ -263,7 +265,7 @@ void HandleException(TApplication& application, Sysutils::Exception& e)
         application.ShowException(&e);
 }
 
-template <class Action> void Dispatch(TApplication& application, Action action)
+template <class Action> void RunGuarded(TApplication& application, Action action)
 {
     try {
         action();
@@ -311,11 +313,17 @@ void DeliverEvent(TApplication& application, TForm& form, const verity::host::Ev
     }
     case EventType::kFocusGained:
         g_active = true;
+        for (Appevnts::TApplicationEvents* events : EventComponents())
+            if (events->OnActivate)
+                events->OnActivate(&application);
         if (application.OnActivate)
             application.OnActivate(&application);
         break;
     case EventType::kFocusLost:
         g_active = false;
+        for (Appevnts::TApplicationEvents* events : EventComponents())
+            if (events->OnDeactivate)
+                events->OnDeactivate(&application);
         if (application.OnDeactivate)
             application.OnDeactivate(&application);
         break;
@@ -377,6 +385,9 @@ void __fastcall TApplication::Run()
     // DirectInput read the device as it stood at each tick); those ticks run on the next pass, after it.
     verity::host::Host& host = verity::host::Current();
     verity::legacy::Scheduler& scheduler = verity::legacy::Scheduler::Instance();
+    // TApplication.Run shows the main form first (ShowMainForm): its OnShow.
+    if (main_form_ && main_form_->OnShow)
+        main_form_->OnShow(main_form_);
     constexpr std::uint32_t kWaitMs = 1;
     // A host that wakes for input and socket messages waits until the next timer is due, at most this long (a
     // window resize or the like wakes nothing).
@@ -423,14 +434,14 @@ void __fastcall TApplication::Run()
             events.push_back(std::move(event));
         for (std::size_t at = 0; at < events.size(); ++at) {
             const verity::host::Event& event = events[at];
-            Dispatch(*this, [&] { scheduler.RunDue(std::min(event.time_ms, host.NowMs())); });
+            RunGuarded(*this, [&] { scheduler.RunDue(std::min(event.time_ms, host.NowMs())); });
             if (terminated_)
                 break;
             if (unseen_change(event)) {
                 const double known = static_cast<double>(std::min(host.InputKnownMs(), host.NowMs()));
                 const double next = scheduler.NextDueMs(verity::legacy::Scheduler::Kind::kMultimedia, known, known + 1);
                 if (next <= known)
-                    Dispatch(*this, [&] { scheduler.RunDue(static_cast<std::uint64_t>(std::ceil(next))); });
+                    RunGuarded(*this, [&] { scheduler.RunDue(static_cast<std::uint64_t>(std::ceil(next))); });
                 if (terminated_)
                     break;
                 if (unseen_change(event)) {
@@ -446,7 +457,7 @@ void __fastcall TApplication::Run()
                 pacing.Applied(event, scheduler.multimedia_ticks(), typing_keys_down());
             if (main_form_) {
                 TrackCursor(*main_form_, event);
-                Dispatch(*this, [&] { DeliverEvent(*this, *main_form_, event); });
+                RunGuarded(*this, [&] { DeliverEvent(*this, *main_form_, event); });
             }
             if (terminated_)
                 break;
@@ -454,20 +465,21 @@ void __fastcall TApplication::Run()
         if (terminated_)
             break;
         for (Scktcomp::TClientSocket* socket : std::vector(verity::legacy::LiveSockets()))
-            Dispatch(*this, [&] { socket->DispatchPending(); });
-        Dispatch(*this, [&] { verity::net::resume::Session::Instance().RunPass(); });
+            RunGuarded(*this, [&] { socket->DispatchPending(); });
+        RunGuarded(*this, [&] { verity::legacy::RunMessageHooks(); });
+        RunGuarded(*this, [&] { verity::net::resume::Session::Instance().RunPass(); });
         std::uint64_t catch_up = std::min(host.InputKnownMs(), host.NowMs());
         if (!held.empty()) {
             const double tick = scheduler.NextDueMs(verity::legacy::Scheduler::Kind::kMultimedia,
                                                     static_cast<double>(catch_up), static_cast<double>(catch_up));
             catch_up = std::min(catch_up, static_cast<std::uint64_t>(std::ceil(tick)));
         }
-        Dispatch(*this, [&] { scheduler.RunDue(catch_up); });
+        RunGuarded(*this, [&] { scheduler.RunDue(catch_up); });
         bool done = true;
         if (OnIdle) {
-            Dispatch(*this, [&] { verity::legacy::RunBeforeIdleHook(); });
-            Dispatch(*this, [&] { OnIdle(this, done); });
-            Dispatch(*this, [&] { verity::legacy::RunAfterIdleHook(); });
+            RunGuarded(*this, [&] { verity::legacy::RunBeforeIdleHook(); });
+            RunGuarded(*this, [&] { OnIdle(this, done); });
+            RunGuarded(*this, [&] { verity::legacy::RunAfterIdleHook(); });
         }
         PresentDisplay(main_form_, passes);
         if (done && host.WakesForMessages()) {
@@ -482,7 +494,7 @@ void __fastcall TApplication::Run()
     if (main_form_) {
         TForm* form = main_form_;
         main_form_ = nullptr;
-        Dispatch(*this, [&] {
+        RunGuarded(*this, [&] {
             if (form->OnDestroy)
                 form->OnDestroy(form);
         });
@@ -491,6 +503,16 @@ void __fastcall TApplication::Run()
 }
 
 // TScreen
+
+int TScreen::GetWidth() const
+{
+    return kDesktopWidth;
+}
+
+int TScreen::GetHeight() const
+{
+    return kDesktopHeight;
+}
 
 void TScreen::SetCursor(Controls::TCursor value)
 {
@@ -503,10 +525,53 @@ void TScreen::SetCursor(Controls::TCursor value)
 
 namespace Dialogs {
 
-int __fastcall MessageDlg(const AnsiString& message, TMsgDlgType, TMsgDlgButtons, int)
+int __fastcall MessageDlg(const AnsiString& message, TMsgDlgType, TMsgDlgButtons buttons, int)
 {
-    verity::host::Current().ShowMessage(Forms::Application->GetTitle().c_str(), message.c_str());
-    return mrOk;
+    // Dialogs.pas (Delphi 5): the buttons in TMsgDlgBtn order, their captions without the accelerator, and each one's
+    // ModalResult.
+    struct Button {
+        TMsgDlgBtn button;
+        const char* caption;
+        TModalResult result;
+    };
+    static constexpr Button kButtons[] = {
+        {mbYes, "Yes", mrYes},
+        {mbNo, "No", mrNo},
+        {mbOK, "OK", mrOk},
+        {mbCancel, "Cancel", mrCancel},
+        {mbAbort, "Abort", mrAbort},
+        {mbRetry, "Retry", mrRetry},
+        {mbIgnore, "Ignore", mrIgnore},
+        {mbAll, "All", mrAll},
+        {mbNoToAll, "No to All", mrNoToAll},
+        {mbYesToAll, "Yes to All", mrYesToAll},
+    };
+    const TMsgDlgBtn default_button = buttons.Contains(mbOK) ? mbOK : buttons.Contains(mbYes) ? mbYes : mbRetry;
+    const TMsgDlgBtn cancel_button = buttons.Contains(mbCancel) ? mbCancel : buttons.Contains(mbNo) ? mbNo : mbOK;
+    std::vector<std::string> captions;
+    std::vector<TModalResult> results;
+    int default_index = 0;
+    int cancel_index = -1;
+    for (const Button& shown : kButtons) {
+        if (!buttons.Contains(shown.button))
+            continue;
+        if (shown.button == default_button)
+            default_index = static_cast<int>(captions.size());
+        if (shown.button == cancel_button)
+            cancel_index = static_cast<int>(captions.size());
+        captions.emplace_back(shown.caption);
+        results.push_back(shown.result);
+    }
+    // A set with none of them: the box has no button but closing it, which the VCL answered with mrCancel.
+    if (captions.empty()) {
+        verity::host::Current().ShowMessage(Forms::Application->GetTitle().c_str(), message.c_str());
+        return mrCancel;
+    }
+    const int pressed = verity::host::Current().AskMessage(Forms::Application->GetTitle().c_str(), message.c_str(),
+                                                           captions, default_index, cancel_index);
+    if (pressed < 0 || pressed >= static_cast<int>(results.size()))
+        return results[static_cast<std::size_t>(default_index)];
+    return results[static_cast<std::size_t>(pressed)];
 }
 
 } // namespace Dialogs

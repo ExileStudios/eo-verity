@@ -18,6 +18,7 @@ inline constexpr int OP_PLAY = 5;
 inline constexpr int AC_MSG = 15;
 inline constexpr int LOGIN_BANNED = 4;
 inline constexpr int LOGIN_BUSY = 6;
+inline constexpr int CHARACTER_REPLY_OK = 5; // CharacterReply_Ok, Packets.h
 inline constexpr std::string_view kCompat = "verity-0.0.28-r1";
 
 // The play flows' server: account::Start, with the hash setting as it is.

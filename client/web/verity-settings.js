@@ -78,4 +78,67 @@
     // A gear with nothing in it would open nothing.
     gear.hidden = items.length === 0;
   });
+
+  // 0.3.29K's window menu (Size, Widget, Minimap, Game). K builds it into the title bar's system menu, which a page
+  // has no place for: the program hands the page the menu's table whenever it changes (Module.veritySystemMenu, JSON:
+  // platform/src/legacy-0.3/Legacy03.cpp), and a picked item goes back as the WM_SYSCOMMAND the title bar sent
+  // (Module.veritySystemCommands), to K's own TMainForm::WMSysCommand. Here a button of the bar opens it, one
+  // submenu at a time, each item a button of the bar (a tap or a click) with K's own marks: a dot for the chosen one
+  // of a group, a tick for a setting that is on. 0.0.28 has no such menu, so the button never shows.
+  let menuOpen = false;
+  let menuJson = null;
+  let openGroup = null;
+  let menuElements = [];
+  const menuButton = window.verityOverlay.add('☰', () => {
+    menuOpen = !menuOpen;
+    renderMenu();
+  });
+  menuButton.title = 'Window menu';
+  menuButton.setAttribute('aria-label', 'Window menu');
+  menuButton.setAttribute('aria-expanded', 'false');
+  menuButton.hidden = true;
+  function menuGroups() {
+    try {
+      return JSON.parse(menuJson).filter((item) => Array.isArray(item.items));
+    } catch {
+      return [];
+    }
+  }
+  function renderMenu() {
+    for (const element of menuElements) element.remove();
+    menuElements = [];
+    menuButton.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+    if (!menuOpen) return;
+    for (const group of menuGroups()) {
+      const open = openGroup === group.text;
+      const head = window.verityOverlay.add(`${group.text} ${open ? '▾' : '▸'}`, () => {
+        openGroup = open ? null : group.text;
+        renderMenu();
+      });
+      head.setAttribute('aria-expanded', open ? 'true' : 'false');
+      menuElements.push(head);
+      if (!open) continue;
+      for (const item of group.items) {
+        if (item.separator || !item.id) continue;
+        const mark = item.checked ? (item.radio ? '● ' : '✓ ') : '';
+        const button = window.verityOverlay.add(`${mark}${item.text}`, () => {
+          const module = window.Module;
+          if (!module) return;
+          (module.veritySystemCommands ??= []).push(item.id);
+        });
+        button.setAttribute('role', item.radio ? 'menuitemradio' : 'menuitemcheckbox');
+        button.setAttribute('aria-checked', item.checked ? 'true' : 'false');
+        button.dataset.command = String(item.id);
+        menuElements.push(button);
+      }
+    }
+  }
+  // The table changes when K checks an item (after a pick, or a setting changed in the game): shown again then.
+  setInterval(() => {
+    const json = window.Module && window.Module.veritySystemMenu;
+    if (!json || json === menuJson) return;
+    menuJson = json;
+    menuButton.hidden = false;
+    renderMenu();
+  }, 250);
 })();

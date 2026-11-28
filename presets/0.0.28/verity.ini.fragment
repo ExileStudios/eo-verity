@@ -1,0 +1,13 @@
+; EO Verity: the 0.0.28 client's server settings, the default. Add these lines to the server's config/verity.ini
+; (docs/server/CONFIG.md). The game is 1.0.0's: [game] clients is its default, and password_hash changes only how
+; passwords are stored, never what a client sees.
+
+[game]
+; The original 0.0.28 client alone, as 1.0.0 served it. A 0.3 client is refused at login (incompatible protocol).
+clients = 0.0.28
+
+[security]
+; Hash account passwords (docs/server/CONFIG.md, Security). Needs the password_hash column: a database made by
+; verity-dbtool init has it, an older one needs verity-dbtool upgrade-schema once. Legacy accounts are hashed at their
+; next login. Leave this out to keep the original's reversible storage.
+password_hash = argon2id

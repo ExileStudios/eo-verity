@@ -11,8 +11,10 @@
 #include <compat/Paths.h>
 
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -36,6 +38,7 @@ const GUID GUID_DirectMusicAllTypes = {0xd2ac2893, 0xb39b, 0x11d1, {0x87, 0x04, 
 const GUID GUID_StandardMIDIFile = {0x06621075, 0xe92e, 0x11d1, {0xa8, 0xc5, 0x00, 0xc0, 0x4f, 0xa3, 0x72, 0x6e}};
 const GUID GUID_Download = {0xd2ac28a7, 0xb39b, 0x11d1, {0x87, 0x04, 0x00, 0x60, 0x08, 0x93, 0xb1, 0xbd}};
 const GUID GUID_Unload = {0xd2ac28a8, 0xb39b, 0x11d1, {0x87, 0x04, 0x00, 0x60, 0x08, 0x93, 0xb1, 0xbd}};
+const GUID GUID_PerfMasterVolume = {0xd2ac28b1, 0xb39b, 0x11d1, {0x87, 0x04, 0x00, 0x60, 0x08, 0x93, 0xb1, 0xbd}};
 
 #if defined(__EMSCRIPTEN__) && defined(VERITY_TEST_HOOKS)
 // For the page's tests (tests/e2e/music.mjs): where the bank is and the loudest sample the synthesizer has added to
@@ -198,6 +201,17 @@ public:
     {
         verity::audio::Music::Instance().Stop();
         playing_ = nullptr;
+        return S_OK;
+    }
+    HRESULT __stdcall SetGlobalParam(REFGUID parameter, void* data, DWORD size) override
+    {
+        if (!(parameter == GUID_PerfMasterVolume))
+            return E_FAIL;
+        if (!data || size < sizeof(std::int32_t))
+            return E_POINTER;
+        std::int32_t level = 0;
+        std::memcpy(&level, data, sizeof(level));
+        verity::audio::Mixer::Instance().SetMusicVolume(level);
         return S_OK;
     }
 

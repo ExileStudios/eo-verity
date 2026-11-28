@@ -10,6 +10,7 @@
 #include <map>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 namespace verity::app {
 
@@ -84,6 +85,17 @@ std::uint64_t parseUnsigned(const std::string& value, const std::string& where, 
         throw std::runtime_error(where + ": " + key + " must be a whole number, got '" + value + "'");
     }
     return n;
+}
+
+// A whole number from `low` to `high`; `why` names the range's origin in the message.
+int parseRange(const std::string& value, const std::string& where, const char* key, int low, int high, const char* why)
+{
+    const std::uint64_t n = parseUnsigned(value, where, key);
+    if (n < static_cast<std::uint64_t>(low) || n > static_cast<std::uint64_t>(high)) {
+        throw std::runtime_error(where + ": " + key + " must be from " + std::to_string(low) + " to " +
+                                 std::to_string(high) + " (" + why + "), got '" + value + "'");
+    }
+    return static_cast<int>(n);
 }
 
 std::string parseAddress(const std::string& value, const std::string& where)
@@ -247,9 +259,54 @@ const std::map<std::string, Setter>& keys()
         {"security.parallelism",
          [](Settings& s, const std::string& v,
             const std::string&
-                w) { s.passwords.parallelism = static_cast<std::uint32_t>(parseUnsigned(v, w, "parallelism")); }},
+                w) {
+             s.passwords.parallelism = static_cast<std::uint32_t>(parseUnsigned(v, w, "parallelism")); }},
         {"security.upgrade_on_login",
          [](Settings& s, const std::string& v, const std::string& w) { s.passwords.upgradeOnLogin = parseBool(v, w); }},
+        {"game.clients",
+         [](Settings& s, const std::string& v, const std::string& w) { s.clients = versions::ParseClients(v, w); }},
+        {"v03.account_reply_timeout_s",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             const std::uint64_t seconds = parseUnsigned(v, w, "account_reply_timeout_s");
+             if (seconds < versions::kAccountReplyTimeoutMinS || seconds > versions::kAccountReplyTimeoutMaxS) {
+                 throw std::runtime_error(w + ": account_reply_timeout_s must be from 10 to 600 (the 0.3.29K " +
+                                          "client's range), got '" + v + "'");
+             }
+             s.v03.accountReplyTimeoutS = static_cast<int>(seconds);
+         }},
+        {"v03.skins",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             s.v03.skins = parseRange(v, w, "skins", 1, versions::kSkinsMax, "the 0.3.29K client's skin slots");
+         }},
+        {"v03.hair_styles",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             s.v03.hairStyles = parseRange(v, w, "hair_styles", 1, versions::kHairStylesMax, "one byte");
+         }},
+        {"v03.name_max_length",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             s.v03.nameMaxLength = parseRange(v, w, "name_max_length", versions::kNameMaxLengthMin,
+                                              versions::kNameMaxLengthMax, "the 0.3.29K client's range");
+         }},
+        {"v03.barber_price_per_level",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             s.v03.barberPricePerLevel =
+                 parseRange(v, w, "barber_price_per_level", 0, versions::kBarberPriceMax, "two bytes");
+         }},
+        {"v03.captcha_kills",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             s.v03.captchaKills = parseRange(v, w, "captcha_kills", 0, versions::kCaptchaKillsMax, "0 is off");
+         }},
+        {"v03.captcha_reward_exp",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             s.v03.captchaRewardExp =
+                 parseRange(v, w, "captcha_reward_exp", 1, versions::kCaptchaRewardMax, "three bytes");
+         }},
+        {"v03.boss_bars",
+         [](Settings& s, const std::string& v, const std::string& w) { s.v03.bossBars = parseBool(v, w); }},
+        {"v03.item_lookup",
+         [](Settings& s, const std::string& v, const std::string& w) { s.v03.itemLookup = parseBool(v, w); }},
+        {"v03.hotswap",
+         [](Settings& s, const std::string& v, const std::string& w) { s.v03.hotswap = parseBool(v, w); }},
     };
     return table;
 }
@@ -263,6 +320,32 @@ void apply(Settings& s, const std::string& section, const std::string& key, cons
         throw std::runtime_error(where + ": unknown key '" + key + "' in [" + section + "] (docs/server/CONFIG.md)");
     }
     it->second(s, value, where);
+}
+
+// The sections, in the documentation's order.
+const std::vector<std::string>& sections()
+{
+    static const std::vector<std::string> list = {"server", "network", "database", "security", "game", "v03"};
+    return list;
+}
+
+bool knownSection(const std::string& section)
+{
+    for (const std::string& known : sections()) {
+        if (known == section) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string sectionList()
+{
+    std::string list;
+    for (const std::string& known : sections()) {
+        list += (list.empty() ? "" : ", ") + known;
+    }
+    return list;
 }
 
 bool clash(const net::ListenSettings& n, int tcpPort)
@@ -313,9 +396,8 @@ Settings LoadSettings(const std::string& path, const Environment& environment)
                     throw std::runtime_error(where + ": expected [section]");
                 }
                 section = lower(trim(text.substr(1, text.size() - 2)));
-                if (section != "server" && section != "network" && section != "database" && section != "security") {
-                    throw std::runtime_error(where + ": unknown section [" + section +
-                                             "] (server, network, database, security)");
+                if (!knownSection(section)) {
+                    throw std::runtime_error(where + ": unknown section [" + section + "] (" + sectionList() + ")");
                 }
                 continue;
             }

@@ -1,0 +1,406 @@
+#include "world/World.h"
+
+#include "world/Protocol.h"
+#include "world/WorldData.h"
+
+#include "MainForm.h"
+#include "Mysqlcontrols.h"
+#include "Mysqltask.h"
+#include "Mysqlthread.h"
+#include "Packets.h"
+#include "Playercommand.h"
+#include "PortResume.h"
+#include "PortVersions.h"
+#include "app/MainFormLoader.h"
+#include "db/Database.h"
+#include "security/Password.h"
+
+#include <ExtCtrls.hpp>
+#include <ScktComp.hpp>
+
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/post.hpp>
+
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <future>
+#include <mutex>
+#include <thread>
+
+extern const char* const kVeritySqliteSchema;
+
+namespace verity::test {
+
+namespace {
+
+namespace asio = boost::asio;
+namespace fs = std::filesystem;
+
+// The world's clock, in microseconds since 2007-01-01 10:00 (a morning: no test crosses midnight).
+std::atomic<long long> gClockMicros{0};
+constexpr long long kTickMicros = 15625; // the game timer's period, 64 Hz (Settings.h tickMs, S-TIMER)
+
+void worldClock(int& year, int& month, int& day, int& hour, int& min, int& sec, int& msec)
+{
+    const long long ms = gClockMicros.load() / 1000;
+    year = 2007;
+    month = 1;
+    day = 1 + static_cast<int>(ms / 86400000LL);
+    const long long inDay = ms % 86400000LL;
+    hour = 10 + static_cast<int>(inDay / 3600000LL);
+    min = static_cast<int>(inDay / 60000LL % 60);
+    sec = static_cast<int>(inDay / 1000LL % 60);
+    msec = static_cast<int>(inDay % 1000LL);
+}
+
+std::mutex gLogLock;
+
+} // namespace
+
+long long WorldClockMs()
+{
+    return gClockMicros.load() / 1000;
+}
+
+struct World::Loop {
+    asio::io_context io;
+    std::atomic<bool> stopping{false};
+    std::vector<std::string> log;
+    void add(const std::string& line)
+    {
+        const std::lock_guard<std::mutex> hold(gLogLock);
+        log.push_back(line);
+    }
+};
+
+// --- FakeConnection ---------------------------------------------------------------------------------------------
+
+void FakeConnection::send(std::string bytes)
+{
+    if (!closed_) {
+        received += bytes;
+    }
+}
+
+void FakeConnection::deliver(const std::string& bytes)
+{
+    if (!closed_ && handlers_.onData) {
+        handlers_.onData(bytes);
+    }
+}
+
+void FakeConnection::peerClosed()
+{
+    if (!closed_ && handlers_.onPeerClosed) {
+        handlers_.onPeerClosed();
+    }
+}
+
+// --- Client -----------------------------------------------------------------------------------------------------
+
+std::optional<std::string> Client::rawPacket()
+{
+    std::string& in = connection_->received;
+    if (in.size() < 2) {
+        return std::nullopt;
+    }
+    const std::size_t n = eo::DecodeNumber(in.substr(0, 2));
+    if (in.size() < 2 + n) {
+        return std::nullopt;
+    }
+    std::string packet = in.substr(2, n);
+    in.erase(0, 2 + n);
+    return packet;
+}
+
+std::string Client::hello(int major, int minor, int patch, const std::string& hdid)
+{
+    connection_->deliver(eo::InitPacket(major, minor, patch, hdid));
+    for (int i = 0; i < 50; ++i) {
+        if (auto raw = rawPacket()) {
+            return *raw;
+        }
+        if (connection_->closed()) {
+            break;
+        }
+        world_.tick();
+    }
+    return {};
+}
+
+std::string Client::init(int major, int minor, int patch, const std::string& hdid)
+{
+    const std::string reply = hello(major, minor, patch, hdid);
+    if (reply.size() < 9 || static_cast<unsigned char>(reply[2]) != 2) {
+        ADD_FAILURE() << "init refused or missing: " << eo::Hex(reply);
+        return reply;
+    }
+    const int seq1 = static_cast<unsigned char>(reply[3]);
+    const int seq2 = static_cast<unsigned char>(reply[4]);
+    seqStart_ = seq1 * 7 + seq2 - 13;
+    serverMultiple_ = static_cast<unsigned char>(reply[5]);
+    clientMultiple_ = static_cast<unsigned char>(reply[6]);
+    playerId = static_cast<int>(eo::DecodeNumber(reply.substr(7, 2)));
+    // The accept: both multiples and the player id back (Packets.cpp, OP_SECURITY / AC_CONFIRM).
+    send(OP_SECURITY, AC_CONFIRM,
+         eo::EncodeNumber(clientMultiple_, 2) + eo::EncodeNumber(serverMultiple_, 2) + eo::EncodeNumber(playerId, 2));
+    world_.tick();
+    return reply;
+}
+
+void Client::send(int family, int action, const std::string& data)
+{
+    count_ = (count_ + 1) % 10;
+    std::string plain;
+    plain += static_cast<char>(action);
+    plain += static_cast<char>(family);
+    plain += eo::EncodeNumber(static_cast<unsigned long>(seqStart_ + count_), 1);
+    plain += data;
+    const std::string payload = eo::Flip(eo::Interleave(clientMultiple_, plain));
+    connection_->deliver(eo::EncodeNumber(payload.size(), 2) + payload);
+}
+
+std::optional<Packet> Client::decoded()
+{
+    auto raw = rawPacket();
+    if (!raw) {
+        return std::nullopt;
+    }
+    const std::string plain = eo::Deinterleave(serverMultiple_, eo::Flip(*raw));
+    if (plain.size() < 2) {
+        return std::nullopt;
+    }
+    Packet p{static_cast<unsigned char>(plain[1]), static_cast<unsigned char>(plain[0]), plain.substr(2)};
+    if (answerPings && p.family == OP_SECURITY && p.action == AC_SET && p.data.size() >= 3) {
+        // The ping (Connection_Ping): value + offset and the offset start the sequence from now on; SYN1 answers.
+        seqStart_ = static_cast<int>(eo::DecodeNumber(p.data.substr(0, 2))) -
+                    static_cast<int>(eo::DecodeNumber(p.data.substr(2, 1)));
+        send(OP_SECURITY, AC_SYN1, "k");
+    }
+    return p;
+}
+
+std::optional<Packet> Client::next(int ticks)
+{
+    for (int i = 0;; ++i) {
+        world_.runPending();
+        if (auto p = decoded()) {
+            return p;
+        }
+        if (i >= ticks) {
+            return std::nullopt;
+        }
+        world_.tick();
+    }
+}
+
+Packet Client::expect(int family, int action, int ticks)
+{
+    for (int i = 0; i <= ticks; ++i) {
+        auto p = next(0);
+        while (p) {
+            if (p->family == family && p->action == action) {
+                return *p;
+            }
+            skipped.push_back(*p);
+            p = next(0);
+        }
+        world_.tick();
+    }
+    ADD_FAILURE() << "no packet " << family << "/" << action << " within " << ticks << " ticks";
+    return {};
+}
+
+std::vector<Packet> Client::during(int ticks)
+{
+    std::vector<Packet> got;
+    for (int i = 0; i <= ticks; ++i) {
+        while (auto p = next(0)) {
+            got.push_back(*p);
+        }
+        if (i < ticks) {
+            world_.tick();
+        }
+    }
+    return got;
+}
+
+// --- World ------------------------------------------------------------------------------------------------------
+
+World::World() : World(Options{}) {}
+
+World::World(Options options) : loop_(std::make_unique<Loop>())
+{
+    static std::atomic<int> serial{0};
+    const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
+    const std::string name = info != nullptr ? std::string(info->test_suite_name()) + "." + info->name() : "world";
+    // Under the folder the test runs in (ctest: the build folder), so a run leaves nothing outside the build.
+    root_ = fs::current_path() / "world-roots" /
+            ("verity_world_" + std::to_string(std::hash<std::string>{}(name) % 1000000007U) + "_" +
+             std::to_string(++serial));
+    fs::remove_all(root_);
+    // logs/ and cache/ as main.cpp makes them (A-FOLDERS): QuestCounters::Load reads cache/ with opendir and readdir,
+    // and POSIX's readdir(NULL), unlike the Windows build's, faults when the folder is not there.
+    fs::create_directories(root_ / "logs");
+    fs::create_directories(root_ / "cache");
+    fs::create_directories(root_ / "data");
+    fs::create_directories(root_ / "config");
+    // The pub files, from the test's own records (WorldData.h); a missing one would make its loader try the next
+    // file number for ever (Itemvalues.cpp Load and its three twins).
+    WritePubFiles(root_, options.data);
+    database_ = root_ / "data" / "world.sqlite";
+    db::CreateSqliteDatabase(database_.string(), kVeritySqliteSchema);
+    if (options.prepareDatabase) {
+        options.prepareDatabase(database_);
+    }
+    if (options.prepareFolder) {
+        options.prepareFolder(root_);
+    }
+    previousCwd_ = fs::current_path();
+    fs::current_path(root_); // the units open their files relative to the server folder
+
+    gClockMicros = 0;
+    Sysutils::SetLocalClock(&worldClock);
+    Sysutils::SetClockResolution(0);
+
+    port::SetLicenceRequired(false);
+    port::SetRefusedStepRefresh(options.refusedStepRefresh);
+    port::SetServedClients(options.clients);
+    port::SetV03Settings(options.v03);
+    port::SetResumeService(nullptr);
+    Loop* loop = loop_.get();
+    port::SetDatabaseErrorLog([loop](const std::string& line) { loop->add(line); }, [] { return WorldClockMs(); });
+    db::Config config;
+    config.sqlitePath = database_.string();
+    db::SetConfig(config);
+    security::SetPolicy(security::PasswordPolicy{});
+    Application->Terminated = false;
+    Application->ExeName = AnsiString((root_.string() + "\\GameServer.exe").c_str());
+    Application->onTerminate = [loop] { loop->add("application terminated"); };
+    Application->onUnhandled = [loop](const AnsiString& message) {
+        loop->add("unhandled exception: " + message.str());
+    };
+    Dialogs::SetMessageDlgSink(
+        [loop](Dialogs::TMsgDlgType, const AnsiString& message) { loop->add("message box: " + message.str()); });
+
+    Classes::TThread::SetThreadStartHook({});
+    Classes::TThread::SetStartScheduler(
+        [loop](Classes::TThread::Call start) { asio::post(loop->io, std::move(start)); });
+    Classes::TThread::SetSynchronizeHandler([loop](const Classes::TThread::Call& call) {
+        auto done = std::make_shared<std::promise<void>>();
+        auto future = done->get_future();
+        asio::post(loop->io, [call, done] {
+            try {
+                call();
+                done->set_value();
+            } catch (...) {
+                done->set_exception(std::current_exception());
+            }
+        });
+        while (future.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready) {
+            if (loop->stopping) {
+                throw Sysutils::Exception("Synchronize: the world is gone");
+            }
+        }
+        future.get();
+    });
+    Extctrls::TTimer::SetScheduler({[](Extctrls::TTimer*, int) {}, [](Extctrls::TTimer*) {}}); // tick() fires it
+
+    GUI = new TGUI(Application);
+    app::LoadMainForm(GUI);
+    GUI->server->attachInProcess([loop](std::function<void()> f) { asio::post(loop->io, std::move(f)); });
+    try {
+        GUI->FormCreate(GUI);
+    } catch (...) {
+        Application->HandleException(GUI);
+    }
+    runPending();
+    if (Application->Terminated) {
+        ADD_FAILURE() << "the server stopped during start-up";
+    }
+}
+
+World::~World()
+{
+    loop_->stopping = true;
+    if (GUI != nullptr && GUI->mysql_controls != nullptr && GUI->mysql_controls->worker_thread != nullptr) {
+        GUI->mysql_controls->worker_thread->Terminate();
+        GUI->mysql_controls->worker_thread->Resume();
+    }
+    if (GUI != nullptr) {
+        GUI->server->Active = false;
+    }
+    loop_->io.poll();
+    std::this_thread::sleep_for(std::chrono::milliseconds(60)); // the database thread sees Terminated and ends
+    loop_->io.poll();
+    clients_.clear();
+    if (GUI != nullptr && GUI->mysql != nullptr) {
+        // The form is never freed, so its TDatabase stays registered: closed and unnamed, the next World's queries
+        // find that World's own database, and this one's file can be removed.
+        GUI->mysql->Connected = false;
+        GUI->mysql->DatabaseName = "";
+    }
+    Sysutils::SetLocalClock(nullptr);
+    port::SetDatabaseErrorLog({});
+    GUI = nullptr; // the original server frees no controller; the next World makes its own
+    std::error_code ignored;
+    fs::current_path(previousCwd_, ignored);
+    fs::remove_all(root_, ignored);
+}
+
+Client& World::connect(const std::string& address, bool websocket)
+{
+    auto connection = std::make_shared<FakeConnection>(address, websocket);
+    GUI->server->acceptInProcess(connection);
+    clients_.push_back(std::make_unique<Client>(*this, connection));
+    runPending();
+    return *clients_.back();
+}
+
+void World::runPending()
+{
+    loop_->io.restart();
+    loop_->io.poll();
+}
+
+void World::tick(int fires)
+{
+    for (int i = 0; i < fires; ++i) {
+        settle();
+        gClockMicros += kTickMicros;
+        GUI->timer->fire();
+        runPending();
+    }
+}
+
+void World::settle()
+{
+    // The database thread suspends itself when its queue is empty; until then its results come through Synchronize.
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (std::chrono::steady_clock::now() < end) {
+        runPending();
+        const bool idle =
+            GUI->mysql_controls->Db_GetQueuedQueryCount() == 0 && GUI->mysql_controls->worker_thread->Suspended;
+        if (idle) {
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ADD_FAILURE() << "the database thread did not finish within 2 s";
+}
+
+const std::vector<std::string>& World::log() const
+{
+    return loop_->log;
+}
+
+TGUI& World::gui()
+{
+    return *GUI;
+}
+
+} // namespace verity::test

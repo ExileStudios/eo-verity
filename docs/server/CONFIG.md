@@ -253,6 +253,31 @@ cannot log in until they are restored from a backup.
 
 Passwords and hashes are never logged; the start-up log names the scheme and its parameters only.
 
+### [game]
+
+| key | default | meaning |
+|---|---|---|
+| `clients` | `0.0.28` | The clients this server serves: `0.0.28`, `0.3.29` (the 0.3.29K client), or both, `0.0.28, 0.3.29`. Each connection's version is read from its init packet, and a 0.3 connection gets the 0.3 behaviour, so a mixed server serves both clients at once. A 0.3 client on a server without `0.3.29` among them gets the 0.3 client's "Incompatible server protocol" (raw init reply 20); one older than 0.3.29 on a server with it is told to get 0.3.29 (the client's own wrong-version message). Every other client on a server that serves 0.0.28 goes through the original's version check exactly as in 1.0.0. On a 0.3-only server a 0.0 client is told to get 0.3.29, and any other client gets reply 20. The default is 1.0.0's behaviour except for the 0.3 client's refusal: a 1.0.0 server let a 0.3.29 client in and spoke 0.0.28 to it. A mixed server checks its pub files at start-up, since one world folder serves both clients (ADAPTATIONS.md A-VERSIONS). The `presets/` folder's `verity.ini.fragment` files set this key for each client. |
+
+### [v03]
+
+These keys apply to 0.3.29K connections only (ADAPTATIONS.md A-V03-PAIRS); a 0.0.28 connection never reads them.
+
+| key | default | meaning |
+|---|---|---|
+| `account_reply_timeout_s` | `10` | The seconds, 10 to 600, that the 0.3.29K client shows its "account accepted" progress after an accepted account name before it sends the new account. The server sends this time in ACCOUNT CONFIG before the name check's reply; without it the client waits its own 120 s [code: K `Animationprotector.cpp` SetServerReplyTimeout, which also clamps the value to 10-600]. The default, 10, is our choice [inferred]: no record of the official 0.3 server's value has been found, and the client's shortest wait is the closest it allows to 0.0.28's own wait (512 ticks); it also clears the original's create cooldown (a create within about 3 s of the name check is dropped). |
+| `skins` | `4` | The skins, 1 to 12, a 0.3.29K player may choose at character create: skins 0 to `skins` - 1. The server sends it in LOGIN CONFIG, the client locks the others [code: K `Gfx_menu.cpp`, `Sys_mouse.cpp`, 12 slots, "Skin Lock"], and a create with another skin drops the connection, as the original drops one outside its own range. The default is the original's (0 to 3). |
+| `hair_styles` | `20` | The hair styles, 1 to 252 (one byte), a 0.3.29K player may choose at character create: styles 1 to `hair_styles`, sent in LOGIN CONFIG, and style 0 (bald), which the client's create screen offers. The default is the original's (1 to 20). |
+| `name_max_length` | `12` | The longest character name, 12 to 14 (the client keeps the value to that range [code: K `Packetproces.cpp` OP_LOGIN AC_CONFIG]), a 0.3.29K player may create, sent in LOGIN CONFIG. The shortest stays 4, the original's. The default is the original's 12. |
+| `barber_price_per_level` | `20` | A 0.3.29K player's haircut costs the character's level times this, 0 to 64008 (two bytes), with no base price: the server sends both in BARBER OPEN, so the client's window shows what it charges, and offers `hair_styles` styles (at least 20, the client's own minimum) [code: K `Ctrl_barber.cpp`]. 20 is the official price [notes: "+ barber 20gold per lvl, cheap haircuts for all"]. A 0.0.28 player pays the original's 200 a level (200 at level 0), and that client is sent the original's BARBER OPEN. |
+| `captcha_kills` | `0` | The captcha against bots: after this many npc kills (1 to 1000000) a 0.3.29K player is shown a five-letter captcha, and until it is answered that player's kills give no experience. 0 is off. The client checks the letters itself and sends the right ones; the server checks them again. |
+| `captcha_reward_exp` | `100` | The experience a right captcha answer gives, 1 to 16194276; at least 1, since the client tells the server of an easy captcha's answer only when it carries a reward [code: K `Ctrl_captcha.cpp`]. The default is our choice [inferred]. |
+| `boss_bars` | `on` | The boss bar: each hit on a boss npc, and its death, sends BOSS SYN1 to the 0.3.29K players on the map, which K draws as a health bar. `off` sends none, as 1.0.0; K then draws no bar. |
+| `item_lookup` | `on` | The `#item` and `#npc` lookups: a 0.3.29K player's ADMIN GET is answered with ADMIN CONFIRM, the drops, shops, crafts, quests and spawns K lists. `off` takes the request with no reply and keeps the connection; K then shows nothing for it, since it waits for no answer [code: K `Packetoperations.cpp` RequestItemInfo]. |
+| `hotswap` | `on` | Equipping a weapon or shield over a worn one puts the old one back in the inventory and sends PAPERDOLL SWAP. `off` refuses the equip with no reply, as the original does. K sends the first such equip; with no SWAP in answer, every later equip over a worn weapon or shield shows "This server not (yet) support item-hotswap, please unequip the equiped weapon first." (or shield) and is not sent, until the client is closed [code: K `Ctrl_inventory.cpp` UseItem, whose `equip_pending` is set by that first equip and never cleared, and `hotswap_supported`, set only by a SWAP (`Packetproces.cpp` OP_PAPERDOLL)]. The player takes the worn one off first, as on 1.0.0. With `on` the same holds after a first swap the server refuses for another reason (a cursed worn item, or a requirement the new one has): K's rule, not the server's. |
+
+A 0.0.28 connection keeps the original's create limits, barber and experience whatever these say.
+
 ## Environment overrides
 
 Any key can be set from the environment, in the form `VERITY_<SECTION>_<KEY>`. For example:
@@ -278,7 +303,7 @@ The server refuses to start, and says why, when:
 | message (abridged) | cause |
 |---|---|
 | `<file>:<line>: unknown key 'x' in [network]` | a misspelt key; the message names the file and line |
-| `<file>:<line>: unknown section [x]` | a section other than server, network, database or security |
+| `<file>:<line>: unknown section [x]` | a section other than server, network, database, security, game or v03 |
 | `<file>:<line>: not a port number (0-65535)` | a bad port |
 | `<file>:<line>: expected on or off` | a bad switch value |
 | `<file>:<line>: not an IP address` | a host name was given where an IP address is needed |
@@ -293,6 +318,9 @@ The server refuses to start, and says why, when:
 | `password_hash must be legacy or argon2id`, `<key> must be a whole number` | a bad [security] value |
 | `[security] memory_kib must be from 8192 to 1048576, got N` (also `iterations ... 1 to 32`, `parallelism must be 1`) | an Argon2id parameter out of range |
 | `[security] password_hash = argon2id needs the password_hash column` | run `verity-dbtool upgrade-schema` first |
+| `clients must be 0.0.28, 0.3.29 or both` | a bad [game] value |
+| `account_reply_timeout_s must be from 10 to 600 (the 0.3.29K client's range), got 'x'`, `skins must be from 1 to 12 ...`, `hair_styles must be from 1 to 252 ...`, `name_max_length must be from 12 to 14 ...`, `barber_price_per_level must be from 0 to 64008 ...`, `captcha_kills ...`, `captcha_reward_exp ...` | a bad [v03] value |
+| `[game] clients serves 0.0.28 and 0.3.29, and the 0.0.28 client cannot read pub/<file>: N records, ...` | a mixed server with pub files the 0.0.28 client would misread: every part but the last must hold 900 records (250 for classes), as the 0.0.28 Pub Studio saves them; the 0.3 Pub Studio writes parts of any size |
 | `cannot listen: tcp 0.0.0.0:8078: ...` | the port is taken or not allowed; the original also stopped then (FormCreate calls Terminate) |
 
 The exit codes are:
@@ -307,10 +335,11 @@ The exit codes are:
 
 ## At run time
 
-The start-up log names the database and the listeners in use:
+The start-up log names the database, the clients served and the listeners in use:
 
 ```
 [verity-server] database: sqlite ./data/endless_db.sqlite
+[verity-server] clients: 0.0.28
 [verity-server] listening: tcp 0.0.0.0:8078, ws 0.0.0.0:8079/
 ```
 

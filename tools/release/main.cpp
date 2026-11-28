@@ -6,11 +6,11 @@
 //   verity-release font-compare ORIGINAL OTHER [--png FILE] [--json FILE]
 //
 // --no-build packs what is already built (build/windows-clang-release/server, build/client-web-release-operator,
-// out/release-linux-bin, build/client-native-release/verity_fontgen.exe); the fonts are drawn again. --no-linux makes
-// no Linux package (no Docker on this machine). --verify checks packages already made, with the checks packing makes,
-// and builds nothing. Every child process runs at Idle priority with no console window; the builds need what the gates
-// need (VCPKG_ROOT, the LLVM toolchain on PATH, Visual Studio, emsdk and, for Linux, Docker). Exit 1 when the release
-// or a check fails, 2 for a command line it does not take.
+// build/client-web-release-operator-0.3.29k, out/release-linux-bin, build/client-native-release/verity_fontgen.exe);
+// the fonts are drawn again. --no-linux makes no Linux package (no Docker on this machine). --verify checks packages
+// already made, with the checks packing makes, and builds nothing. Every child process runs at Idle priority with no
+// console window; the builds need what the gates need (VCPKG_ROOT, the LLVM toolchain on PATH, Visual Studio, emsdk
+// and, for Linux, Docker). Exit 1 when the release or a check fails, 2 for a command line it does not take.
 #include "FontCompare.h"
 #include "Fonts.h"
 #include "Release.h"

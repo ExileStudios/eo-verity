@@ -118,6 +118,7 @@
 extern const GUID GUID_SysKeyboard;
 
 class TDx_Input;
+class TDIData; // TDx 1.70's device-state block, only ever a cast TDIKeyboardState here
 
 class TDIDevCaps : public Classes::TComponent {
 public:
@@ -154,11 +155,20 @@ public:
     bool __fastcall Create(const GUID& device, TDx_Input* input);
     bool __fastcall Destroy();
     bool __fastcall SetDataFormat(TDIKeyboardState* format);
+    bool __fastcall SetDataFormat(TDIData* format)
+    {
+        return SetDataFormat(reinterpret_cast<TDIKeyboardState*>(format));
+    }
     bool __fastcall SetCooperativeLevel(HWND window, DWORD flags);
     bool __fastcall Acquire();
     bool __fastcall Unacquire();
     bool __fastcall Poll();
     bool __fastcall GetDeviceState(TDIKeyboardState* state);
+    // TDx 1.70 takes the state as its untyped TDIData; the 0.3 clients cast their TDIKeyboardState to one.
+    bool __fastcall GetDeviceState(TDIData* state)
+    {
+        return GetDeviceState(reinterpret_cast<TDIKeyboardState*>(state));
+    }
 
 private:
     bool acquired_ = false;

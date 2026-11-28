@@ -1,0 +1,33 @@
+# 0.3.29K's window menu on the page (client/web/verity-settings.js; platform/src/legacy-0.3/Legacy03.cpp), after
+# flows/k-enter-game.steps: the bar's menu button shows K's four submenus, a pick goes to K's WMSysCommand as the
+# title bar's WM_SYSCOMMAND did, and K's UpdateSystemMenu marks come back to the page. Each pick is a real pointer
+# click on the bar's buttons, the same buttons a tap presses.
+
+# "Safety comment (once)": OK.
+click:418,197
+wait:1000
+eval:(() => { const names = JSON.parse(Module.veritySystemMenu).filter((item) => item.items).map((item) => item.text).join(','); if (names !== 'Game,Minimap,Widget,Size') throw new Error(`the window menu has ${names}`); return names; })()
+
+# Minimap > Minimap Grid: a toggle K shows with a tick once it is on.
+press:[aria-label="Window menu"]
+press:button:has-text("Minimap ▸")
+eval:document.querySelector('[data-command="183"]').getAttribute('aria-checked')
+press:[data-command="183"]
+wait:1500
+eval:(() => { const item = document.querySelector('[data-command="183"]'); if (item.getAttribute('aria-checked') !== 'true') throw new Error('Minimap Grid is not ticked after the pick'); return item.textContent; })()
+shot:minimap-grid
+
+# Game > Refresh (F12): K asks the server for everything in view again, as F12 does.
+press:button:has-text("Game ▸")
+press:[data-command="192"]
+packet:out OP_REFRESH
+packet:in OP_REFRESH AC_RESULT
+wait:500
+
+# Size > Scale: 2x, a choice of a group: the dot moves to it.
+press:button:has-text("Size ▸")
+press:[data-command="171"]
+wait:1500
+eval:(() => { const item = document.querySelector('[data-command="171"]'); if (item.getAttribute('aria-checked') !== 'true' || !item.textContent.startsWith('●')) throw new Error('Scale: 2x is not the chosen size'); return item.textContent; })()
+press:[aria-label="Window menu"]
+shot:menu-closed

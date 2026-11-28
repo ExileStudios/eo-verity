@@ -1,0 +1,22 @@
+; EO Verity: the 0.3.29K client's server settings. Add these lines to the server's config/verity.ini
+; (docs/server/CONFIG.md), in place of any [game] clients line it has. The database and network settings stay as they
+; are; [security] sets password hashing, as the example config does.
+
+[game]
+; The 0.3.29K client alone. A 0.0.28 client is told to get 0.3.29. For both clients on one server use
+; clients = 0.0.28, 0.3.29: its pub files must then be ones the 0.0.28 client reads (the server checks at start-up).
+clients = 0.3.29
+
+[security]
+; Hash account passwords (docs/server/CONFIG.md, Security). Needs the password_hash column: a database made by
+; verity-dbtool init has it, an older one needs verity-dbtool upgrade-schema once. Legacy accounts are hashed at their
+; next login. Leave this out to keep the original's reversible storage.
+password_hash = argon2id
+
+[v03]
+; The seconds the client waits after an accepted account name before it sends the new account (10-600).
+account_reply_timeout_s = 10
+; Boss bars, the #item and #npc lookups, and swapping a worn weapon or shield (on/off).
+boss_bars = on
+item_lookup = on
+hotswap = on

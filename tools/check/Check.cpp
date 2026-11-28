@@ -124,7 +124,7 @@ std::string Tool(const std::string& name, const Environment& env)
 std::string Usage()
 {
     return "usage: verity-check [--archive DIR] [--presets a,b,...] [--sanitizers] [--tidy] [--quick]\n"
-           "                    [--root SERVER_FOLDER [--oracle DIR] [--replays run,...]]\n"
+           "                    [--root SERVER_FOLDER [--oracle DIR] [--replays run,...] [--no-fuzz]]\n"
            "Run from the repository's root. The gate every commit passes: format, build and test on each compiler,\n"
            "then the optional steps (docs/server/BUILD.md, \"The check gate\").\n";
 }
@@ -180,6 +180,10 @@ Options ParseOptions(const std::vector<std::string>& args, const Environment& en
             o.oracle = fs::path(std::u8string(oracle.begin(), oracle.end()));
         } else if (name == "--replays") {
             replays = take();
+        } else if (name == "--no-fuzz") {
+            bool noFuzz = false;
+            flag(noFuzz);
+            o.fuzz = false;
         } else if (name == "-h" || name == "--help") {
             o.help = true;
         } else {
@@ -195,14 +199,20 @@ Options ParseOptions(const std::vector<std::string>& args, const Environment& en
     if (!o.replays.empty() && !o.root) {
         throw std::runtime_error("--replays needs --root");
     }
+    if (!o.replays.empty() && o.archive.empty()) {
+        throw std::runtime_error(std::string("--replays reads the archive's cache: ") + kArchiveNeeds);
+    }
     return o;
 }
 
-fs::path ReplayArchive(const std::string& value)
+std::optional<fs::path> ReplayArchive(const std::string& value)
 {
+    if (value.empty()) {
+        return std::nullopt;
+    }
     const fs::path archive(std::u8string(value.begin(), value.end()));
     std::error_code ignored;
-    if (value.empty() || !fs::is_directory(archive / "src", ignored)) {
+    if (!fs::is_directory(archive / "src", ignored)) {
         throw std::runtime_error("archive GameServer folder not found: " + value +
                                  " (pass --archive, or set VERITY_ARCHIVE or VERITY_GAME_DATA)");
     }
@@ -343,6 +353,22 @@ int RunGate(const Options& options, const fs::path& repo, Environment env)
         live("resume");
         Line("== walk flow");
         live("walk");
+        Line("== v03 flow");
+        live("v03");
+        if (options.fuzz) {
+            Line("== fuzz");
+            const fs::path fuzzed = repo / "build" / (options.sanitizers ? primary + "-asan" : primary) / "server";
+            const fs::path out = repo / "out" / "check-fuzz";
+            fs::remove_all(out);
+            fs::create_directories(out);
+            Environment fuzzEnv = env;
+            // quoted: a Windows path's drive colon would end the option, and ASan then refuses to start every child
+            // ("expected '=' in ASAN_OPTIONS"), the dbtool included
+            fuzzEnv["ASAN_OPTIONS"] = "log_path=\"" + Utf8(out / "asan") + "\":detect_leaks=0";
+            Run({verityFlow, "fuzz", "--exe", Utf8(fuzzed / ("verity-server" + std::string(kExe))), "--dbtool",
+                 Utf8(fuzzed / ("verity-dbtool" + std::string(kExe))), "--root", root, "--out", Utf8(out), "--short"},
+                fuzzEnv, repo);
+        }
     }
 
     if (!options.replays.empty()) {
@@ -351,7 +377,7 @@ int RunGate(const Options& options, const fs::path& repo, Environment env)
         Run({"cmake", "--preset", hooks}, env, repo);
         Run({"cmake", "--build", "--preset", hooks, "-j", "4"}, env, repo);
         const fs::path build = repo / "build" / hooks / "server";
-        const fs::path archive = ReplayArchive(options.archive);
+        const fs::path archive = *ReplayArchive(options.archive);
         // verity-flow replay, from the hooks build too
         const std::string verityFlow =
             Utf8(repo / "build" / hooks / "tools" / "flows" / ("verity-flow" + std::string(kExe)));

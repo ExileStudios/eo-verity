@@ -9,20 +9,29 @@
 //          that packet since the last action step, e.g. packet:in OP_PAPERDOLL; the action may be left out; fails
 //          the run when it does not come. Each packet: step takes one arrival, so the same packet twice in a row
 //          waits for two)
+//        | quiet:dir[ FAMILY[ ACTION]][@SECONDS] (waits SECONDS, 3 by default, and fails the run if a packet went
+//          that way since the last action step: any but the connection's keep-alive (OP_SECURITY), or one of that
+//          family and action; e.g. quiet:out OP_CAPTCHA, a client-only captcha sends none)
 //        | playermenu:n (a right click on the other player in view, then option n of the menu it opens: 0 paperdoll,
 //          1 book, 2 join, 3 invite, 4 trade, 5 private message, 6 friend, 7 ignore; test builds)
 //        | attack:id[,id...][@drop] (walks beside the nearest npc of those ids and swings with Ctrl until one dies,
 //          with @drop until one dies and leaves a drop; up to ATTACK_WAIT_MS; test builds, lib/hunt.mjs)
 //        | hover:x,y | hover:player (the pointer rests there, or on the other player's tile; test builds)
 //        | pickup (a click on the tile of the last attack:'s drop, which picks it up)
-//        | dblclick:x,y | drag:x1,y1,x2,y2 | type:text | key:Name[@hold ms] (Playwright key name)
+//        | dblclick:x,y | drag:x1,y1,x2,y2 | type:text | key:Name[@hold ms] (Playwright key name; a chord as
+//          Alt+Digit1 or Control+KeyV: the modifiers down first, the key held while they are)
 //        | paste:text (puts text on the browser's clipboard, then a real Ctrl+V from the keyboard, held across polls)
 //        | paste-refused:text (the same, with the page's clipboard permission taken back before the Ctrl+V)
 //        | wait:ms | shot:name (the game's own 640 x 480 frame, as it drew it)
+//        | look:name@x,y,w,h (keeps that rectangle of the game's frame under the name; test builds)
+//        | differs:name[@pixels] (fails unless at least 1, or that many, pixels of the named rectangle changed since
+//          it was kept; then keeps it as it is now) | same:name (fails if any pixel of it changed)
 //        | log:text (waits until the server printed a line containing text) | eval:js (prints the page's value)
 //        | mark:name (logs the bytes the page downloaded, its requests, the asset store's fetches and the longest
 //          gap between two presented frames since the last mark; all marks go to NAME-marks.json)
 //        | call:name (runs the driver's hook of that name, e.g. client.mjs's server-stop)
+//        | press:selector (a real pointer click on the page's element, outside the game: a Playwright selector, e.g.
+//          [aria-label="Window menu"]; waits up to PRESS_WAIT_MS for it to show)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { BROWSER_ARGS, browserEngine, browserType, launchHeadless, launchOptions } from './browser.mjs';
@@ -55,6 +64,25 @@ const NPC_WAIT_MS = 15_000;
 // ingame: how long the map and data downloads may take before the player's own figure is on the map.
 const INGAME_WAIT_MS = 60_000;
 const HOVER_MS = 300;
+
+// The pixels of a rectangle of the game's latest frame (test builds: window.verityPresent.frame, 640 x 480 RGBA), one
+// number each.
+async function framePixels(page, [x, y, w, h]) {
+  const pixels = await page.evaluate(([left, top, width, height]) => {
+    const frame = window.verityPresent?.frame?.();
+    if (!frame) return null;
+    const out = [];
+    for (let row = top; row < top + height; row += 1) {
+      for (let col = left; col < left + width; col += 1) {
+        const at = (row * 640 + col) * 4;
+        out.push((frame[at] << 16) | (frame[at + 1] << 8) | frame[at + 2]);
+      }
+    }
+    return out;
+  }, [x, y, w, h]);
+  if (!pixels) throw new Error('look: the build has no frame hook (a test build is needed)');
+  return pixels;
+}
 const PACKET_WAIT_MS = 10_000;
 // attack: how long a fight may take, walking after the npc included.
 const ATTACK_WAIT_MS = 120_000;
@@ -62,8 +90,10 @@ const ATTACK_WAIT_MS = 120_000;
 // packet asserted twice in a flow proves two arrivals.
 const ACTION_STEPS = new Set([
   'click', 'rclick', 'playermenu', 'npc', 'drag', 'dblclick', 'type', 'key', 'paste', 'paste-refused', 'eval', 'call',
-  'attack', 'pickup',
+  'attack', 'pickup', 'press',
 ]);
+// press: how long the page's element may take to show (the window menu comes with the game's first draw).
+const PRESS_WAIT_MS = 30_000;
 
 // Waits up to NPC_WAIT_MS for one of the figures `pick` finds in the page's world (test builds: Module.verityWorld,
 // client/test_hooks/TestWorld.cpp) to stand still; the nearest to the view's centre. Returns the world with it as
@@ -143,14 +173,31 @@ export async function profileFree(profile) {
 }
 
 /** The assets folder the page is served: the repository's assets/, or VERITY_ASSETS (e.g. one the release's asset
- * step made, verity-release's tools package). */
-export function assetsFolder(repo) {
-  return process.env.VERITY_ASSETS || join(repo, 'assets');
+ * step made, verity-release's tools package). A 0.3.29K build's (clientVersion) is assets-0.3.29k/ unless
+ * VERITY_ASSETS names one. */
+export function assetsFolder(repo, version = '0.0.28') {
+  return process.env.VERITY_ASSETS || join(repo, version === '0.3.29k' ? 'assets-0.3.29k' : 'assets');
 }
 
-/** The shipped setup.ini with only its Host= and Port= values changed; every other byte stays the original's. */
-export function setupIniFor(repo, port, host = LOOPBACK) {
-  const shipped = readFileSync(join(assetsFolder(repo), 'config', 'setup.ini'), 'latin1');
+/** The client a page folder runs: its verity-site.json's client.version (0.0.28 when absent; the loader's rule). */
+export function clientVersion(root, overrides = {}) {
+  try {
+    const text = overrides['verity-site.json'] ?? readFileSync(join(root, 'verity-site.json'), 'utf8');
+    return JSON.parse(text.toString()).client?.version === '0.3.29k' ? '0.3.29k' : '0.0.28';
+  } catch {
+    return '0.0.28';
+  }
+}
+
+/** The page's path to its assets folder: assets/ for 0.0.28, assets-0.3.29k/ for 0.3.29K (verity-loader.js). */
+export function assetsPath(version) {
+  return version === '0.3.29k' ? 'assets-0.3.29k/' : 'assets/';
+}
+
+/** The shipped setup.ini with only its Host= and Port= values changed; every other byte stays the original's.
+ * `version`: the client whose setup.ini it is (clientVersion; 0.3.29K's has its own lines). */
+export function setupIniFor(repo, port, host = LOOPBACK, version = '0.0.28') {
+  const shipped = readFileSync(join(assetsFolder(repo, version), 'config', 'setup.ini'), 'latin1');
   const text = shipped.replace(/^Host=[^\r\n]*/m, `Host=${host}`).replace(/^Port=[^\r\n]*/m, `Port=${port}`);
   return Buffer.from(text, 'latin1');
 }
@@ -174,7 +221,7 @@ export function setupIniFor(repo, port, host = LOOPBACK) {
 export async function runSession({ repo, root, outDir, name, steps, overrides = {}, waitMs = 15000,
   typing = TYPING.human, profileDir = null, serverLog = null, web: shared = null, log = console.log, query = '',
   throttle = null, serviceWorkers = 'block', webPort = 0, hooks = {}, cpuThrottle = 1,
-  viewport = { width: 800, height: 600 }, endsAtStart = false, tls = null, hostMap = null }) {
+  viewport = { width: 800, height: 600 }, endsAtStart = false, tls = null, hostMap = null, answer = null }) {
   const errors = [];
   let mainExit = null;
   let web = shared;
@@ -189,7 +236,11 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
     // A kept port keeps the page's origin, and with it the browser's caches (a second visit), so it also lets the
     // browser cache what the server sends, as a real host does.
     if (!web) {
-      web = await startStaticServer(root, { 'assets/': assetsFolder(repo) }, overrides,
+      // A 0.3.29K page reads assets-0.3.29k/: the callers' assets/ overrides are its.
+      const version = clientVersion(root, overrides);
+      const served = Object.fromEntries(Object.entries(overrides).map(([path, body]) =>
+        [path.startsWith('assets/') ? assetsPath(version) + path.slice('assets/'.length) : path, body]));
+      web = await startStaticServer(root, { [assetsPath(version)]: assetsFolder(repo, version) }, served,
         { port: webPort, cache: webPort !== 0, tls, urlHost: hostMap });
     }
     log(`static ${web.url} (pid ${process.pid})`);
@@ -264,6 +315,13 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
       log(`[page] ${text}`);
       const exit = /^verity: exit (-?\d+)/.exec(text);
       if (exit) mainExit = Number(exit[1]);
+      // A box with more than one button (MessageDlg, Host::AskMessage) is the page's own dialog: `answer` presses the
+      // button with that caption, as a player would.
+      if (answer && text.startsWith('[message] ')) {
+        page.locator('dialog.verity-message button', { hasText: answer }).first().click({ timeout: 10000 })
+          .then(() => log(`[message answered] ${answer}`))
+          .catch((error) => log(`[message not answered] ${error.message}`));
+      }
       // A sanitizer build's report (verity-clientdev build --sanitize) fails the session: ASan prints and aborts the
       // program, which the page does not see as an error.
       if (/ERROR: AddressSanitizer|runtime error: /.test(text)) {
@@ -336,6 +394,7 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
     await saveFrame(page, join(outDir, `${name}.png`));
     let countsAtAction = {};
     let lastKill = null;
+    const looks = new Map(); // look:'s rectangles, by name: { box, pixels }
     for (const step of steps) {
       // A step without a value (ingame) is its kind alone.
       const at = step.includes(':') ? step.indexOf(':') : step.length;
@@ -364,6 +423,18 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
         const found = arrived();
         if (!found) throw new Error(`packet:${value}: not seen in ${waitMs} ms since the last action`);
         countsAtAction[found[0]] = (countsAtAction[found[0]] ?? 0) + 1;
+      } else if (kind === 'quiet') {
+        const [which, seconds] = value.split('@');
+        const direction = which.split(' ')[0];
+        await page.waitForTimeout((seconds ? Number(seconds) : 3) * 1000);
+        const matches = (key) => (which === direction
+          ? key.startsWith(`${direction} `) && !key.startsWith(`${direction} OP_SECURITY`)
+          : key === which || key.startsWith(`${which} `));
+        const sent = Object.entries(packets.counts()).filter(([key, count]) => matches(key)
+          && count > (countsAtAction[key] ?? 0));
+        if (sent.length) {
+          throw new Error(`quiet:${value}: ${sent.map(([key]) => key).join(', ')} since the last action`);
+        }
       } else if (kind === 'playermenu') {
         const world = await standing(page, (w) => w.players.filter((player) => !player.own), 'another player');
         const [x, y] = tilePixel(world.near.x - world.x, world.near.y - world.y);
@@ -480,6 +551,22 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
         await page.waitForTimeout(Number(value));
       } else if (kind === 'shot') {
         await saveFrame(page, join(outDir, `${name}-${value}.png`));
+      } else if (kind === 'look') {
+        const [label, rect] = value.split('@');
+        const box = rect.split(',').map(Number);
+        looks.set(label, { box, pixels: await framePixels(page, box) });
+      } else if (kind === 'differs' || kind === 'same') {
+        const [label, least] = value.split('@');
+        const kept = looks.get(label);
+        if (!kept) throw new Error(`${step}: no look:${label} before it`);
+        const pixels = await framePixels(page, kept.box);
+        const changed = pixels.filter((pixel, i) => pixel !== kept.pixels[i]).length;
+        log(`${kind} ${label}: ${changed} of ${pixels.length} pixels changed`);
+        if (kind === 'same' && changed) throw new Error(`${step}: ${changed} pixels changed`);
+        if (kind === 'differs' && changed < Number(least ?? 1)) {
+          throw new Error(`${step}: ${changed} pixels changed, wanted ${least ?? 1}`);
+        }
+        kept.pixels = pixels;
       } else if (kind === 'mark') {
         const pageSide = await page.evaluate((since) => {
           const frames = (window.verityFrames ?? []).filter((time) => time >= since.at);
@@ -518,6 +605,8 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
           assets: pageSide.assetLogLength };
       } else if (kind === 'eval') {
         log(`eval ${value} = ${JSON.stringify(await page.evaluate(value))}`);
+      } else if (kind === 'press') {
+        await page.locator(value).first().click({ timeout: PRESS_WAIT_MS });
       } else if (kind === 'call') {
         if (!hooks[value]) throw new Error(`call: no hook ${value}`);
         await hooks[value](page);

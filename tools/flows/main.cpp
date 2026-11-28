@@ -15,6 +15,7 @@
 #include "ReplayFlow.h"
 #include "ResumeFlow.h"
 #include "SqlFlow.h"
+#include "V03Flow.h"
 #include "WalkFlow.h"
 
 #include "verity/tools/ToolMain.h"
@@ -51,6 +52,8 @@ const std::vector<FlowCommand>& Flows()
          verity::flows::sql::SqlFlow},
         {"walk", "steps and swings beside npcs: the refused step's refresh, and the first swing answered",
          verity::flows::walk::WalkFlow},
+        {"v03", "the 0.3.29K client's own requests in the game: item types, boss bars, the barber, lookups",
+         verity::flows::v03::V03Flow},
         {"packets", "the packet tests of tests/server/packets, derived and trace-confirmed (run from the repository)",
          verity::flows::packets::PacketTests},
         {"fuzz", "the packet fuzzer: every family and action, for a sanitizer build", verity::flows::fuzz::FuzzFlow},

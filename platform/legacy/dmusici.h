@@ -1,7 +1,7 @@
 // <dmusici.h> of DirectX 7: the DirectMusic interfaces the 0.0.28 client's Midiplayer.cpp uses, with their
 // original names, GUIDs and HRESULT meanings. CoCreateInstance hands out the platform's implementations, which
 // play Standard MIDI Files through a software synthesizer loaded with the Microsoft GS Wavetable instruments
-// (gm.dls) the asset step copies from the user's Windows (docs/client/ARCHITECTURE.md, "Music").
+// (gm.dls) the asset step copies from the user's Windows (docs/client/ARCHITECTURE.md, "Music and sound").
 #pragma once
 #include <vcl.h> // the VCL core and Win32 names every unit had before this header
 
@@ -89,6 +89,8 @@ struct IDirectMusicPerformance : IUnknown {
     // S_OK while the segment plays, S_FALSE otherwise.
     virtual HRESULT __stdcall IsPlaying(IDirectMusicSegment* segment, IDirectMusicSegmentState* segment_state) = 0;
     virtual HRESULT __stdcall CloseDown() = 0;
+    // GUID_PerfMasterVolume (a long, hundredths of a decibel) is the one parameter the clients set (0.3 only).
+    virtual HRESULT __stdcall SetGlobalParam(REFGUID parameter, void* data, DWORD size) = 0;
 
 protected:
     ~IDirectMusicPerformance() = default;
@@ -112,3 +114,4 @@ extern const GUID GUID_DirectMusicAllTypes;
 extern const GUID GUID_StandardMIDIFile;
 extern const GUID GUID_Download;
 extern const GUID GUID_Unload;
+extern const GUID GUID_PerfMasterVolume;

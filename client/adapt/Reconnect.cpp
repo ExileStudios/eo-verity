@@ -61,8 +61,13 @@ std::uint64_t ClockMs()
 // again may take before the client gives up and shows the original message.
 constexpr std::uint64_t kVersionWaitMs = 4000;
 constexpr std::uint64_t kLoginAgainMs = 30000;
-// The loading screen's wait counter one step before the original asks for the game data (it does at 50).
+// The loading screen's wait counter one step before the original asks for the game data: 0.0.28 does at 50; 0.3.29K
+// enters the game at 12 and, past it, says the server is busy at 150 (Animationprotector.cpp), so its skip stops at 11.
+#if defined(VERITY_GAME_0329K)
+constexpr int kLoadingStepsLeft = 11;
+#else
 constexpr int kLoadingStepsLeft = 49;
+#endif
 // The close code of a server that is shutting down for good (PROTOCOL-EXT.md, "Planned restarts").
 constexpr int kCloseShutdown = 1001;
 // The game's message box with no button (Gfx_game.cpp, DrawMessageBoxButtons: ADAPTATIONS A012), and its text under

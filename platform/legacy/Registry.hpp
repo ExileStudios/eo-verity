@@ -26,6 +26,10 @@ public:
 
     int __fastcall ReadInteger(const AnsiString& section, const AnsiString& ident, int default_value);
     void __fastcall WriteInteger(const AnsiString& section, const AnsiString& ident, int value);
+    // The 0.3 clients' text values (chat slots).
+    AnsiString __fastcall ReadString(const AnsiString& section, const AnsiString& ident,
+                                     const AnsiString& default_value);
+    void __fastcall WriteString(const AnsiString& section, const AnsiString& ident, const AnsiString& value);
 
 private:
     // The full path of a section's key: under the open key when there is one, else under the root.

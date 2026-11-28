@@ -1,7 +1,8 @@
 # The 0.0.28 game server.
 #
 # verity_game:   the original units (src/game), compiled as they were written plus the recorded adaptations
-#               (docs/server/ADAPTATIONS.md), against the compat VCL stand-ins (compat/core/vcl, server/vcl).
+#               (docs/server/ADAPTATIONS.md), against the compat VCL stand-ins (compat/core/vcl, server/vcl); and
+#               src/v03, the 0.3.29K client's handlers, new code built with the units it calls.
 # verity_vcl:    new code: what the VCL stand-ins run on (server/vcl/*.cpp), the listeners (src/net), the database
 #               layer (src/db). Strict warnings; never sees the legacy prelude.
 # verity-server: the process (src/app): port.ini, the event loop, the form, the console.
@@ -15,7 +16,9 @@ set(VERITY_VCL_INCLUDES
     "${PROJECT_SOURCE_DIR}/compat/core/vcl")
 
 file(GLOB VERITY_GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/game/*.cpp")
-add_library(verity_game OBJECT ${VERITY_GAME_SOURCES})
+add_library(verity_game OBJECT ${VERITY_GAME_SOURCES}
+    # New code that calls the units, so it is built as they are (ADAPTATIONS.md A-V03-PAIRS)
+    src/v03/V03Packets.cpp)
 target_include_directories(verity_game PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/vcl"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/game")
@@ -27,10 +30,12 @@ verity_semantics(verity_game)
 
 add_library(verity_vcl STATIC
     vcl/DBTables.cpp
+    vcl/PortDbError.cpp
     vcl/PortLogText.cpp
     vcl/PortPassword.cpp
     vcl/PortSql.cpp
     vcl/PortResume.cpp
+    vcl/PortVersions.cpp
     vcl/ScktComp.cpp
     vcl/VclRuntime.cpp
     vcl/winapi_compat.cpp
@@ -45,7 +50,8 @@ add_library(verity_vcl STATIC
     src/net/ClientAddress.cpp
     src/net/Endpoint.cpp
     src/resume/Resume.cpp
-    src/security/Password.cpp)
+    src/security/Password.cpp
+    src/versions/Versions.cpp)
 target_include_directories(verity_vcl PUBLIC ${VERITY_VCL_INCLUDES} "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_definitions(verity_vcl PUBLIC VERITY_NO_WINAPI_GLOBALS)
 target_link_libraries(verity_vcl PUBLIC compat::core Boost::asio Boost::beast unofficial::sqlite3::sqlite3

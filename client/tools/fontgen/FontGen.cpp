@@ -126,6 +126,41 @@ int Extent(HDC dc, const char* text, int length)
     return size.cx;
 }
 
+// The control characters: 0-31 and 127 (DEL).
+bool IsControl(int character)
+{
+    return character < 32 || character == 127;
+}
+
+// A character's pen advance without the once-per-string overhang.
+//
+// A text extent (extent of two minus extent of one) for every character but the controls. For those, Windows
+// answers a text extent from its text processing, which can answer differently from one run to the next on the
+// same machine (0, a narrow width, or the missing glyph's), so their advance comes from the font's own tables: a
+// TrueType font maps the character through its cmap and takes that glyph's advance at this size (glyph 0, the
+// missing glyph, when the cmap does not map it); a raster font's width table gives a character outside its range
+// its default character's width, with GDI's emboldening pixel in it as in every other bold advance.
+//
+// The five bytes Windows-1252 leaves undefined (0x81, 0x8D, 0x8F, 0x90, 0x9D) keep their text extent of 0, which
+// every run so far has given; the font's tables would give them the missing glyph's width.
+int Advance(HDC dc, int character, bool raster)
+{
+    const char text[2] = {static_cast<char>(character), static_cast<char>(character)};
+    if (!IsControl(character))
+        return Extent(dc, text, 2) - Extent(dc, text, 1);
+    if (raster) {
+        INT width = 0;
+        GetCharWidth32A(dc, static_cast<UINT>(character), static_cast<UINT>(character), &width);
+        return width;
+    }
+    WORD glyph = 0;
+    if (GetGlyphIndicesA(dc, text, 1, &glyph, GGI_MARK_NONEXISTING_GLYPHS) != 1 || glyph == 0xFFFF)
+        glyph = 0;
+    ABC abc{};
+    GetCharABCWidthsI(dc, glyph, 1, nullptr, &abc);
+    return abc.abcA + static_cast<int>(abc.abcB) + abc.abcC;
+}
+
 class Writer {
 public:
     void Bytes(const void* data, std::size_t count)
@@ -195,11 +230,8 @@ bool WriteFace(const std::filesystem::path& folder, const char* name, const char
     }
 
     std::vector<int> advances(kCharacterCount);
-    for (int c = 0; c < kCharacterCount; ++c) {
-        // A character's pen advance without the once-per-string overhang: extent of two minus extent of one.
-        const char pair[2] = {static_cast<char>(c), static_cast<char>(c)};
-        advances[static_cast<std::size_t>(c)] = Extent(probe.dc(), pair, 2) - Extent(probe.dc(), pair, 1);
-    }
+    for (int c = 0; c < kCharacterCount; ++c)
+        advances[static_cast<std::size_t>(c)] = Advance(probe.dc(), c, raster);
     SelectObject(probe.dc(), old);
 
     int max_advance = 0;

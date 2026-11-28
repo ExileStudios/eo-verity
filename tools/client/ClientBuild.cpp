@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <set>
 #include <stdexcept>
+#include <thread>
 
 namespace verity::clientdev::build {
 
@@ -199,7 +200,7 @@ void Print(std::string_view text)
 
 } // namespace
 
-Options ParseOptions(const std::vector<std::string>& args)
+Options ParseOptions(const std::vector<std::string>& args, const tools::Environment& env)
 {
     const Arguments parsed(args,
                            {{"--config", true},
@@ -207,6 +208,9 @@ Options ParseOptions(const std::vector<std::string>& args)
                             {"--target", true, true},
                             {"--play-lan"},
                             {"--operator"},
+                            {"--client", true},
+                            {"--tests-only"},
+                            {"--jobs", true},
                             {"--keep-going"},
                             {"--probe", true, false, true},
                             {"--opt", true}},
@@ -228,6 +232,15 @@ Options ParseOptions(const std::vector<std::string>& args)
     options.targets = parsed.values("--target");
     options.playLan = parsed.has("--play-lan");
     options.operatorBuild = parsed.has("--operator");
+    options.client = oneOf(parsed.value("--client").value_or("0.0.28"), {"0.0.28", "0.3.29k", "both"}, "--client");
+    options.testsOnly = parsed.has("--tests-only");
+    if (const auto jobs = parsed.value("--jobs")) {
+        options.jobs = WholeNumber(*jobs, "--jobs");
+    } else {
+        const std::string fromEnv = Env(env, "VERITY_BUILD_JOBS", "0");
+        const int chosen = fromEnv.empty() ? 0 : WholeNumber(fromEnv, "VERITY_BUILD_JOBS");
+        options.jobs = chosen != 0 ? chosen : static_cast<int>(std::max(1U, std::thread::hardware_concurrency()));
+    }
     options.keepGoing = parsed.has("--keep-going");
     if (parsed.has("--probe")) {
         const std::string probe = parsed.value("--probe").value_or("");
@@ -261,6 +274,8 @@ std::string FolderName(const Options& options)
     suffix += options.operatorBuild ? "-operator" : "";
     suffix += !opt.empty() && opt != defaultOpt ? "-" + Lower(opt) : "";
     suffix += options.probe.empty() ? "" : options.probe == "both" ? "-probe" : "-probe-" + options.probe;
+    suffix += options.client == "0.0.28" ? "" : "-" + options.client;
+    suffix += options.testsOnly ? "-tests" : "";
     return "client-" + options.platform + "-" + Lower(options.config) + suffix;
 }
 
@@ -298,6 +313,12 @@ std::vector<std::string> ConfigureCommand(const Options& options, const fs::path
     // The play and operator builds keep no test hooks (the logs and stats only the e2e tests read).
     configure.push_back(std::string("-DVERITY_TEST_HOOKS=") +
                         (options.playLan || options.operatorBuild ? "OFF" : "ON"));
+    // Which game tree the build makes (client/CMakeLists.txt): 0.0.28's by default, as every 1.0.0 build did.
+    const bool game0028 = options.client == "0.0.28" || options.client == "both";
+    const bool game0329k = options.client == "0.3.29k" || options.client == "both";
+    configure.push_back(std::string("-DVERITY_CLIENT_GAME=") + (game0028 ? "ON" : "OFF"));
+    configure.push_back(std::string("-DVERITY_CLIENT_GAME_0329K=") + (game0329k ? "ON" : "OFF"));
+    configure.push_back(std::string("-DVERITY_SDL3=") + (options.testsOnly ? "OFF" : "ON"));
     const std::string opt = options.opt.empty() ? DefaultOpt(options) : options.opt;
     if (!opt.empty()) {
         // CMake passes the configuration's flags to the link step too, where emcc runs wasm-opt at the same level.
@@ -311,7 +332,7 @@ std::vector<std::string> ConfigureCommand(const Options& options, const fs::path
 std::vector<std::string> BuildCommand(const Options& options, const fs::path& repo)
 {
     std::vector<std::string> build = {"cmake", "--build", Text(repo / "build" / FolderName(options)), "--parallel",
-                                      "4"};
+                                      std::to_string(std::max(1, options.jobs))};
     if (!options.targets.empty()) {
         build.emplace_back("--target");
         build.insert(build.end(), options.targets.begin(), options.targets.end());
@@ -342,7 +363,7 @@ void Build(const Options& options, const fs::path& repo, const std::function<voi
 int Command(const std::vector<std::string>& args, const fs::path& repo)
 {
     tools::LowerOwnPriority();
-    const Options options = ParseOptions(args);
+    const Options options = ParseOptions(args, tools::CurrentEnvironment());
     Build(options, fs::absolute(repo), Print);
     return 0;
 }

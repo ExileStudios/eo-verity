@@ -164,6 +164,14 @@
                           "VERITY_BUILD_TESTS": "OFF" }
     },
     {
+      "name": "bootstrap",
+      "displayName": "verity-doctor and verity-test, with nothing but CMake and a compiler (a fresh clone's first build)",
+      "description": "CMake's default generator and compiler, no vcpkg: the standard library alone, into build/bootstrap/bin",
+      "binaryDir": "${sourceDir}/build/bootstrap",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "VERITY_TOOLS_BOOTSTRAP": "ON", "VERITY_BUILD_SERVER": "OFF",
+                          "VERITY_BUILD_TESTS": "OFF" }
+    },
+    {
       "name": "tools-base",
       "hidden": true,
       "description": "The developer tools alone (tools/: verity-check and the rest), in a build folder of their own, so the gate never relinks the program it runs",
@@ -205,6 +213,7 @@
     { "name": "linux-gcc-image", "configurePreset": "linux-gcc-image" },
     { "name": "macos-clang", "configurePreset": "macos-clang" },
     { "name": "macos-clang-release", "configurePreset": "macos-clang-release" },
+    { "name": "bootstrap", "configurePreset": "bootstrap", "configuration": "Release" },
     { "name": "windows-tools", "configurePreset": "windows-tools" },
     { "name": "linux-tools", "configurePreset": "linux-tools" },
     { "name": "macos-tools", "configurePreset": "macos-tools" }

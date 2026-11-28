@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <optional>
+#include <random>
 #include <stdexcept>
 
 namespace verity::clientdev::gate {
@@ -26,6 +27,8 @@ constexpr char kPathSeparator = ';';
 constexpr bool kWindows = false;
 constexpr char kPathSeparator = ':';
 #endif
+
+constexpr const char* kNeedsRelease = "the 1.0.0 release's packages (--release-1.0.0 or VERITY_RELEASE_1_0_0)";
 
 std::string Text(const fs::path& path)
 {
@@ -50,16 +53,25 @@ std::string Env(const tools::Environment& env, const std::string& name)
     return found == env.end() ? std::string() : found->second;
 }
 
-// The unit test programs of a build (tests/client/CMakeLists.txt): the platform's, then the game units' own.
-const std::vector<std::string> kTestPrograms = {"client_tests", "client_game_tests"};
+struct Inputs {
+    std::optional<std::string> release;
+};
+
+// The unit test programs of each game tree's build (tests/client/CMakeLists.txt): the platform's, then the game
+// units' own. The 0.3.29K tree is its own build (build --client 0.3.29k), with its own game-unit tests.
+const std::vector<std::pair<std::string, std::vector<std::string>>> kTestPrograms = {
+    {"0.0.28", {"client_tests", "client_game_tests"}}, {"0.3.29k", {"client_game_tests_0329k"}}};
 
 class Gate {
 public:
-    explicit Gate(fs::path repo) : repo_(std::move(repo)), env_(tools::CurrentEnvironment())
+    Gate(fs::path repo, Inputs inputs)
+        : repo_(std::move(repo)), inputs_(std::move(inputs)), env_(tools::CurrentEnvironment())
     {
         const std::string llvm = Env(env_, "VERITY_LLVM");
         llvm_ = FromText(llvm.empty() ? "C:/Tools/llvm-23.1.5" : llvm);
     }
+
+    std::vector<std::string>& skipped() { return skipped_; }
 
     int stage(const std::string& name)
     {
@@ -72,7 +84,10 @@ public:
         if (name == "probe") {
             return run({"node", "probe.mjs", Text(repo_ / "build" / "client-web-debug")}, repo_ / "tests" / "e2e");
         }
-        return present();
+        if (name == "present") {
+            return present();
+        }
+        return compat();
     }
 
 private:
@@ -109,6 +124,13 @@ private:
         }
     }
 
+    int skip(const std::string& what, const std::string& needs)
+    {
+        Print("== check: " + what + " SKIPPED: needs " + needs + "\n");
+        skipped_.push_back(what);
+        return 0;
+    }
+
     std::vector<std::string> newCodeFiles() const
     {
         std::vector<std::string> files;
@@ -118,7 +140,7 @@ private:
                  it != fs::recursive_directory_iterator(); it.increment(error)) {
                 const std::u8string relative = it->path().lexically_relative(repo_).generic_u8string();
                 const std::string generic(relative.begin(), relative.end());
-                if (generic.starts_with("client/game/")) {
+                if (generic.starts_with("client/game/") || generic.starts_with("client/game-0.3.29k/")) {
                     continue;
                 }
                 const std::string name = Text(it->path().filename());
@@ -148,25 +170,69 @@ private:
             shown += " " + arg;
         }
         return self(shown, [&] {
-            build::Build(build::ParseOptions(args), repo_, Print);
+            build::Build(build::ParseOptions(args, env_), repo_, Print);
             return 0;
         });
     }
 
-    int buildAndTest(const std::string& platform, bool sanitize) const
+    static fs::path NewWorkFolder()
     {
-        std::vector<std::string> args = {platform};
-        if (sanitize) {
-            args.emplace_back("--sanitize");
+        std::random_device random;
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            const fs::path folder = fs::temp_directory_path() / ("verity-client-tests-" + std::to_string(random()));
+            if (fs::create_directory(folder)) {
+                return folder;
+            }
         }
-        if (const int code = buildClient(args)) {
-            return code;
-        }
-        const fs::path buildDir = repo_ / "build" / ("client-" + platform + "-debug" + (sanitize ? "-san" : ""));
-        return runTests(platform, sanitize, buildDir);
+        throw std::runtime_error("cannot make a temporary folder");
     }
 
-    int runTests(const std::string& platform, bool sanitize, const fs::path& buildDir) const
+    int buildAndTest(const std::string& platform, bool sanitize) const
+    {
+        for (const auto& [client, programs] : kTestPrograms) {
+            std::vector<std::string> args = {platform, "--client", client};
+            if (sanitize) {
+                args.emplace_back("--sanitize");
+            }
+            if (const int code = buildClient(args)) {
+                return code;
+            }
+            const std::string suffix = std::string(sanitize ? "-san" : "") + (client == "0.0.28" ? "" : "-" + client);
+            const fs::path buildDir = repo_ / "build" / ("client-" + platform + "-debug" + suffix);
+            // The game-unit tests write the folders the game writes (pub/, data/) where they run: a folder of their
+            // own, so nothing lands in the repository, and what they leave is named.
+            const fs::path work = NewWorkFolder();
+            int code = 0;
+            try {
+                code = runTests(platform, sanitize, client, programs, buildDir, work);
+            } catch (...) {
+                fs::remove_all(work);
+                throw;
+            }
+            std::vector<std::string> left;
+            for (const auto& entry : fs::directory_iterator(work)) {
+                left.push_back(Text(entry.path().filename()));
+            }
+            std::sort(left.begin(), left.end());
+            if (!left.empty()) {
+                std::string names;
+                for (const std::string& name : left) {
+                    names += (names.empty() ? "" : ", ") + name;
+                }
+                Print("check: the game-unit tests wrote " + names +
+                      " in their working folder, as the game does (removed)\n");
+            }
+            std::error_code ignored;
+            fs::remove_all(work, ignored);
+            if (code != 0) {
+                return code;
+            }
+        }
+        return 0;
+    }
+
+    int runTests(const std::string& platform, bool sanitize, const std::string& client,
+                 const std::vector<std::string>& programs, const fs::path& buildDir, const fs::path& work) const
     {
         if (platform == "native") {
             tools::Environment env = env_;
@@ -179,22 +245,23 @@ private:
             }
             env["PATH"] = extra + Env(env_, "PATH");
             const std::string exe = kWindows ? ".exe" : "";
-            for (const std::string& name : kTestPrograms) {
+            for (const std::string& name : programs) {
                 if (const int code =
-                        run({Text(fs::path(buildDir / "tests" / (name + exe)).make_preferred())}, {}, &env)) {
+                        run({Text(fs::path(buildDir / "tests" / (name + exe)).make_preferred())}, work, &env)) {
                     return code;
                 }
             }
-            if (sanitize || !kWindows) {
+            if (sanitize || !kWindows || client != "0.0.28") {
                 return 0;
             }
             // The GDI rules against this machine's GDI (SEMANTICS.md #17, #23).
-            return run({Text(fs::path(buildDir / "tests" / "client_gdi_oracle.exe").make_preferred())}, {}, &env);
+            return run({Text(fs::path(buildDir / "tests" / "client_gdi_oracle.exe").make_preferred())}, work, &env);
         }
         // Node 24 (V8 13.6) ships JSPI behind a flag; browsers from Chrome 137 have it on.
-        for (const std::string& name : kTestPrograms) {
+        for (const std::string& name : programs) {
             if (const int code = run({"node", "--experimental-wasm-jspi",
-                                      Text(fs::path(buildDir / "tests" / (name + ".js")).make_preferred())})) {
+                                      Text(fs::path(buildDir / "tests" / (name + ".js")).make_preferred())},
+                                     work)) {
                 return code;
             }
         }
@@ -221,9 +288,28 @@ private:
         return run({"node", "storage-rename.mjs", page}, e2e);
     }
 
+    int compat()
+    {
+        if (!inputs_.release) {
+            return skip("compat", kNeedsRelease);
+        }
+        if (!fs::is_directory(FromText(*inputs_.release))) {
+            Print("compat: the 1.0.0 release's packages not found: " + *inputs_.release + "\n");
+            return 2;
+        }
+        if (const int code = buildClient({"web", "--config", "Release"})) {
+            return code;
+        }
+        return run({"node", "compat-1.0.0.mjs", Text(repo_ / "build" / "client-web-release"), "--release",
+                    *inputs_.release, "--out", Text(repo_ / "out" / "check-compat")},
+                   repo_ / "tests" / "e2e");
+    }
+
     fs::path repo_;
+    Inputs inputs_;
     tools::Environment env_;
     fs::path llvm_;
+    std::vector<std::string> skipped_;
 };
 
 std::vector<std::string> List(const std::string& text)
@@ -242,19 +328,27 @@ std::vector<std::string> List(const std::string& text)
     }
 }
 
+std::optional<std::string> NonEmpty(const std::string& value)
+{
+    return value.empty() ? std::nullopt : std::optional(value);
+}
+
 } // namespace
 
 const std::vector<std::string>& Stages()
 {
     static const std::vector<std::string> stages = {"format",       "native", "sanitize", "web",
-                                                    "web_sanitize", "probe",  "present"};
+                                                    "web_sanitize", "probe",  "present",  "compat"};
     return stages;
 }
 
 int Command(const std::vector<std::string>& args, const fs::path& repo)
 {
     const tools::Environment env = tools::CurrentEnvironment();
-    const Arguments parsed(args, {{"--only", true}, {"--skip", true}}, 0);
+    const Arguments parsed(args, {{"--release-1.0.0", true}, {"--only", true}, {"--skip", true}}, 0);
+    Inputs inputs;
+    inputs.release = parsed.has("--release-1.0.0") ? NonEmpty(*parsed.value("--release-1.0.0"))
+                                                   : NonEmpty(Env(env, "VERITY_RELEASE_1_0_0"));
     const std::vector<std::string> only = List(parsed.value("--only").value_or(""));
     const std::vector<std::string> skip = List(parsed.value("--skip").value_or(""));
     // A name that is no stage is refused before any stage runs, never taken as a run of nothing.
@@ -278,7 +372,7 @@ int Command(const std::vector<std::string>& args, const fs::path& repo)
             selected.push_back(stage);
         }
     }
-    Gate gate(fs::absolute(repo));
+    Gate gate(fs::absolute(repo), inputs);
     for (const std::string& stage : selected) {
         Print("== check: " + stage + "\n");
         if (const int code = gate.stage(stage)) {
@@ -286,11 +380,19 @@ int Command(const std::vector<std::string>& args, const fs::path& repo)
             return 1;
         }
     }
-    std::string joined;
-    for (const std::string& stage : selected) {
-        joined += (joined.empty() ? "" : ", ") + stage;
+    const auto joined = [](const std::vector<std::string>& items) {
+        std::string text;
+        for (const std::string& item : items) {
+            text += (text.empty() ? "" : ", ") + item;
+        }
+        return text;
+    };
+    if (!gate.skipped().empty()) {
+        Print("== check passed, except what was SKIPPED for want of an input from outside the repository: " +
+              joined(gate.skipped()) + "\n");
+        return 0;
     }
-    Print("== check passed: " + joined + "\n");
+    Print("== check passed: " + joined(selected) + "\n");
     return 0;
 }
 

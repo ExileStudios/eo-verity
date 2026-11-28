@@ -1,0 +1,76 @@
+# The 0.3.29K new player against a fresh server taking 0.3.29 clients: create an account, log in, create a character,
+# enter the game. K checks the form itself and sends nothing while a check fails: a password needs an upper-case
+# letter, a lower-case one and a digit (client/game-0.3.29k/Sys_mouse.cpp, Edits::GetPasswordProblem).
+# Coordinates are the original's hit boxes (client/game-0.3.29k/Sys_mouse.cpp), on the 640 x 480 canvas. Each wait on
+# the server is a packet: step (it fails the run when the packet does not come), so a busy machine only makes it slower.
+
+# Main menu: Create Account connects; the server's reply opens the form with its "Read This First" window.
+click:115,300
+packet:in raw 2@30
+wait:1000
+click:322,320
+wait:1000
+shot:account-form
+type:tester
+key:Tab
+type:Secret12
+key:Tab
+type:Secret12
+key:Tab
+type:test user
+key:Tab
+type:home
+key:Tab
+type:me
+# The button beside the email box types the @.
+click:590,373
+type:example.com
+wait:500
+shot:account-filled
+click:417,435
+# The name check's reply, then "Account accepted": K sends the account when its wait ends, the seconds the server's
+# ACCOUNT CONFIG names ([v03] account_reply_timeout_s, 10 by default; K's own 120 s without it), and the server's
+# reply closes it.
+packet:in OP_ACCOUNT AC_RESULT@30
+packet:out OP_ACCOUNT AC_NEW@600
+packet:in OP_ACCOUNT AC_RESULT@30
+wait:1000
+shot:account-created
+click:400,293
+wait:1000
+
+# Play Game: the login form (Skipsoftpad=on in the shipped setup.ini).
+click:115,340
+wait:2000
+type:tester
+key:Tab
+type:Secret12
+wait:300
+shot:login-filled
+click:405,402
+packet:in OP_LOGIN AC_RESULT@30
+wait:1000
+shot:character-select
+
+# Create: the server opens the character form (K: gender, name, skin and hair in one window); name, then OK.
+click:391,436
+packet:in OP_CHARACTER AC_RESULT@30
+wait:1000
+type:heroine
+wait:300
+shot:character-form
+click:225,343
+packet:out OP_CHARACTER AC_NEW@30
+packet:in OP_CHARACTER AC_RESULT@30
+wait:1000
+shot:character-created
+click:400,293
+wait:1000
+
+# Login with the first slot: the welcome, the map and the data files from the server, then the entry's reply.
+click:530,107
+packet:in OP_PLAY AC_RESULT@30
+packet:out OP_PLAY AC_PLAY@120
+packet:in OP_PLAY AC_RESULT@30
+wait:2000
+shot:in-game

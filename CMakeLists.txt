@@ -29,7 +29,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND
     add_compile_options(-msse2 -mfpmath=sse)
 endif()
 
-# The server does not build for the browser; the client lane owns the client and platform trees.
+# The server does not build for the browser.
 if(EMSCRIPTEN)
     set(_verity_server_default OFF)
 else()
@@ -68,11 +68,19 @@ if(VERITY_BUILD_TESTS)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/branding/check_branding.cmake")
 endif()
 
+# The bootstrap preset: verity-doctor and verity-test alone, on the standard library (tools/lib's core), so a fresh
+# clone builds them with nothing but CMake and a compiler and they then say what else it needs.
+option(VERITY_TOOLS_BOOTSTRAP "Build only verity-doctor and verity-test (the bootstrap preset)" OFF)
+if(VERITY_TOOLS_BOOTSTRAP)
+    add_subdirectory(tools)
+    return()
+endif()
+
 add_subdirectory(compat/core)
 
 if(VERITY_BUILD_TOOLS)
     add_subdirectory(tools)
-    # verity-assets and verity-soundfont: the asset step the tools packages ship, and its tests.
+    # verity-assets, verity-soundfont and verity-egfpatch: the asset step the tools packages ship, and its tests.
     add_subdirectory(client/tools/assets)
 endif()
 

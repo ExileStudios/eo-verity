@@ -23,13 +23,19 @@ wait:15000
 shot:in-game
 # (Privilege 0 in the seed: an admin is greeted by a safety box, Packetproces.cpp, which a tap would have to close.)
 
-# One tile right (the tile's middle: 32 right of and 16 below hers at 312,158), then back one tile left.
+# One tile right or down, then one tile left or up (a tile's middle: right is 32 right of and 16 below hers at
+# 312,158, lib/tiles.mjs). Each is a tile no npc stands on or beside, as the server last reported them (free:), so
+# none can step onto it first, and whose pixel no npc's click box holds (a tap there would go to the npc, as a click
+# does: Sys_mouse.cpp); the two sets differ, so the second tap is never on the first tap's pixel. tap:free logs a
+# trace of what the client made of each tap.
 at:60
-tap:344,174
-walked:1,0
-shot:walked-right
+free:1,0 0,1
+tap:free
+walked:free
+shot:walked
 at
-tap:280,142
-walked:-1,0
-shot:walked-back
+free:-1,0 0,-1
+tap:free
+walked:free
+shot:walked-again
 touchlog

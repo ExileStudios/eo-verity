@@ -4,6 +4,7 @@
 
 #include "verity/tools/Text.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <map>
 #include <optional>
@@ -36,13 +37,15 @@ struct Rule {
     std::string_view argument; // a set's type, a flags property's member
 };
 
-// The form's properties emitted as assignments.
+// The form's properties emitted as assignments. The 0.3 forms (client/game-0.3.29k) keep the window's outer size and
+// its placement instead of the client size.
 const std::map<std::string, Rule, std::less<>> kFormProperties = {
     {"BorderStyle", {Kind::Enum, {}}}, {"Caption", {Kind::String, {}}},
     {"ClientHeight", {Kind::Int, {}}}, {"ClientWidth", {Kind::Int, {}}},
     {"Color", {Kind::Enum, {}}},       {"Font.Color", {Kind::Enum, {}}},
     {"Font.Name", {Kind::String, {}}}, {"Font.Style", {Kind::Set, "TFontStyles"}},
-    {"FormStyle", {Kind::Enum, {}}},
+    {"FormStyle", {Kind::Enum, {}}},   {"Width", {Kind::Int, {}}},
+    {"Height", {Kind::Int, {}}},       {"Position", {Kind::Enum, {}}},
 };
 
 // The components' properties emitted as assignments. A TDx set property (Flags_, Caps_) holds the lower-case names of
@@ -223,6 +226,152 @@ std::pair<std::string, std::string> ValueCode(const Rule& rule, const std::strin
     throw DfmError("unknown kind");
 }
 
+// The binary .dfm's reader: the bytes, and where it is.
+class Reader {
+public:
+    explicit Reader(std::string_view data) : data_(data) {}
+
+    std::size_t at() const { return at_; }
+    void skip(std::size_t count)
+    {
+        need(count);
+        at_ += count;
+    }
+    unsigned char peek() const
+    {
+        if (at_ >= data_.size()) {
+            throw DfmError("the binary .dfm ends early");
+        }
+        return static_cast<unsigned char>(data_[at_]);
+    }
+    unsigned char byte()
+    {
+        const unsigned char b = peek();
+        ++at_;
+        return b;
+    }
+    std::string bytes(std::size_t count)
+    {
+        need(count);
+        std::string out(data_.substr(at_, count));
+        at_ += count;
+        return out;
+    }
+    std::string shortString() { return bytes(byte()); }
+    std::uint64_t unsignedNumber(std::size_t size)
+    {
+        need(size);
+        std::uint64_t value = 0;
+        for (std::size_t i = size; i-- > 0;) {
+            value = value << 8U | static_cast<unsigned char>(data_[at_ + i]);
+        }
+        at_ += size;
+        return value;
+    }
+    std::int64_t signedNumber(std::size_t size)
+    {
+        const std::uint64_t value = unsignedNumber(size);
+        const unsigned bits = static_cast<unsigned>(size * 8);
+        if (bits < 64 && (value >> (bits - 1)) != 0) {
+            return static_cast<std::int64_t>(value) - (std::int64_t{1} << bits);
+        }
+        return static_cast<std::int64_t>(value);
+    }
+
+private:
+    void need(std::size_t count) const
+    {
+        if (count > data_.size() - at_) {
+            throw DfmError("the binary .dfm ends early");
+        }
+    }
+
+    std::string_view data_;
+    std::size_t at_ = 0;
+};
+
+std::string Value(Reader& in)
+{
+    const unsigned char kind = in.byte();
+    switch (kind) {
+    case kInt8:
+        return std::to_string(in.signedNumber(1));
+    case kInt16:
+        return std::to_string(in.signedNumber(2));
+    case kInt32:
+        return std::to_string(in.signedNumber(4));
+    case kInt64:
+        return std::to_string(in.signedNumber(8));
+    case kString:
+        return TextString(in.shortString());
+    case kLString:
+        return TextString(in.bytes(static_cast<std::size_t>(in.unsignedNumber(4))));
+    case kIdent:
+        return in.shortString();
+    case kFalse:
+        return "False";
+    case kTrue:
+        return "True";
+    case kNil:
+        return "nil";
+    case kSet: {
+        std::string names;
+        for (std::string name = in.shortString(); !name.empty(); name = in.shortString()) {
+            names += (names.empty() ? "" : ", ") + name;
+        }
+        return "[" + names + "]";
+    }
+    case kBinary: {
+        static const char digits[] = "0123456789ABCDEF";
+        std::string hex = "{";
+        for (const char ch : in.bytes(static_cast<std::size_t>(in.unsignedNumber(4)))) {
+            const auto c = static_cast<unsigned char>(ch);
+            hex += digits[c >> 4U];
+            hex += digits[c & 0x0FU];
+        }
+        return hex + "}";
+    }
+    case kList: {
+        std::string items;
+        while (in.peek() != kNull) {
+            items += (items.empty() ? "" : " ") + Value(in);
+        }
+        in.skip(1);
+        return "(" + items + ")";
+    }
+    default:
+        throw DfmError("value type " + std::to_string(kind) + " at byte " + std::to_string(in.at() - 1) +
+                       " is not supported");
+    }
+}
+
+void ReadObject(Reader& in, std::size_t indent, std::string& text)
+{
+    if ((in.peek() & 0xF0U) == 0xF0U) {
+        const unsigned char flags = in.byte();
+        if ((flags & 2U) != 0) { // ffChildPos
+            Value(in);
+        }
+        if (flags != 0xF0) {
+            char shown[8];
+            std::snprintf(shown, sizeof shown, "%#x", flags);
+            throw DfmError(std::string("object flags ") + shown + " (inherited or inline) are not supported");
+        }
+    }
+    const std::string className = in.shortString();
+    const std::string name = in.shortString();
+    const std::string pad(2 * indent, ' ');
+    text += pad + "object " + name + ": " + className + "\n";
+    for (std::string property = in.shortString(); !property.empty(); property = in.shortString()) {
+        text += pad + "  " + property + " = " + Value(in) + "\n";
+    }
+    while (in.peek() != 0) {
+        ReadObject(in, indent + 1, text);
+    }
+    in.skip(1);
+    text += pad + "end\n";
+}
+
 } // namespace
 
 Object Parse(std::string_view text)
@@ -395,6 +544,55 @@ std::string Generate(const Object& root, std::string_view header)
     return code + Utf8(out);
 }
 
+std::string TextString(std::string_view value)
+{
+    std::string out;
+    bool quoted = false;
+    for (const char ch : value) {
+        const auto c = static_cast<unsigned char>(ch);
+        if (c >= 32 && c < 127) {
+            if (!quoted) {
+                out += '\'';
+                quoted = true;
+            }
+            out += ch == '\'' ? "''" : std::string(1, ch);
+        } else {
+            if (quoted) {
+                out += '\'';
+                quoted = false;
+            }
+            out += "#" + std::to_string(c);
+        }
+    }
+    if (quoted) {
+        out += '\'';
+    }
+    return out.empty() ? "''" : out;
+}
+
+bool IsBinary(std::string_view bytes)
+{
+    return StartsWith(bytes, "\xff\x0a\x00"sv) || StartsWith(bytes, "TPF0");
+}
+
+std::string BinaryToText(std::string_view bytes)
+{
+    Reader in(bytes);
+    if (StartsWith(bytes, "\xff\x0a\x00"sv)) {
+        const std::size_t end = bytes.find('\0', 3);
+        if (end == std::string_view::npos) {
+            throw DfmError("the binary .dfm ends early");
+        }
+        in.skip(end + 1 + 2 + 4); // the resource name, its memory flags and its size
+    }
+    if (in.bytes(std::min<std::size_t>(4, bytes.size() - in.at())) != "TPF0") {
+        throw DfmError("not a binary .dfm (no TPF0 signature)");
+    }
+    std::string text;
+    ReadObject(in, 0, text);
+    return text;
+}
+
 int Command(const std::vector<std::string>& args)
 {
     if (args.size() != 3) {
@@ -405,7 +603,7 @@ int Command(const std::vector<std::string>& args)
     const std::string raw = tools::ReadFile(dfmPath);
     std::string code;
     try {
-        code = Generate(Parse(raw), args[1]);
+        code = Generate(Parse(IsBinary(raw) ? BinaryToText(raw) : raw), args[1]);
     } catch (const DfmError& error) {
         std::fprintf(stderr, "%s: %s\n", dfmPath.c_str(), error.what());
         return 1;

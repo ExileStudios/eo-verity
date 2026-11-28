@@ -53,7 +53,7 @@ RUN cmake --preset linux-gcc-image -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
 # stripped, in /release-bin. A program with no target is left out, and verity-release names it.
 RUN mkdir /release-bin \
  && cp build/linux-gcc-image/server/verity-server build/linux-gcc-image/server/verity-dbtool /release-bin/ \
- && for program in verity-assets verity-soundfont; do \
+ && for program in verity-assets verity-soundfont verity-egfpatch; do \
       found=$(find build/linux-gcc-image -name CMakeFiles -prune -o -type f -name "$program" -print); \
       if [ -z "$found" ]; then continue; fi; \
       if [ "$(echo "$found" | wc -l)" -ne 1 ]; then echo "$program: built more than once: $found"; exit 1; fi; \

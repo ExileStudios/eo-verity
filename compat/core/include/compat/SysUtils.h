@@ -47,6 +47,8 @@ AnsiString IntToStr(long long value);
 // int one, so (DWORD)-1 prints "-1" (measured on BCB5 RTM: tests/server/golden). SEMANTICS.md S-FMT.
 AnsiString IntToStr(unsigned int value);
 AnsiString IntToStr(unsigned long value);
+// A long is 32 bits in BCB5, which resolves it to the int overload (the 0.3 clients pass long counters).
+AnsiString IntToStr(long value);
 AnsiString IntToHex(int value, int digits);
 AnsiString IntToHex(long long value, int digits);
 

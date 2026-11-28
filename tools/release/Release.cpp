@@ -87,12 +87,21 @@ const Names kFontSource = Under("fonts/source", {"README.txt", "ms_sans_serif.sf
 const Names kToolsFiles = Joined({Names{"startup-assets.json", "LICENSE-GeneralUser-GS.txt", "fonts/README.txt",
                                         "fonts/LICENSE-Wine-fonts.txt", "fonts/LICENSE-Liberation.txt"},
                                   kFontSource});
-// The programs each tools package holds, built for its OS (".exe" on Windows): the asset step with its music bank.
-const Names kToolPrograms = {"verity-assets", "verity-soundfont"};
+// The programs each tools package holds, built for its OS (".exe" on Windows): the asset step with its music bank and
+// its 0.3 graphics updates.
+const Names kToolPrograms = {"verity-assets", "verity-soundfont", "verity-egfpatch"};
+// 1.1.0: the 0.3 graphics updates' program and 0.3.29K's start-up list.
+const Names kToolProgramsSince1_1 = {"verity-egfpatch"};
+const Names kToolsSince1_1 = {"startup-assets-0.3.29k.json"};
 const Names kWebSite = {"site/index.html",         "site/verity_client.js", "site/verity_client.wasm",
                         "site/verity-loader.js",   "site/verity-build.js",  "site/verity-site.json",
                         "site/verity-version.json"};
-// The page's icons and web app manifest (branding/README.md), as client/web holds them.
+// 1.1.0: the 0.3.29K client's page beside the 0.0.28 one, a whole page of its own: one page serves one client, and
+// each page's verity-version.json is its own build's.
+const Names kWebSite0329k =
+    Under(kSite0329k, {"index.html", "verity_client-0.3.29k.js", "verity_client-0.3.29k.wasm", "verity-loader.js",
+                       "verity-build.js", "verity-site.json", "verity-version.json"});
+// Each page's icons and web app manifest (branding/README.md), as client/web holds them.
 const Names kPageIcons = {"verity.webmanifest",
                           "icons/favicon.svg",
                           "icons/favicon-16.png",
@@ -101,7 +110,27 @@ const Names kPageIcons = {"verity.webmanifest",
                           "icons/icon-192.png",
                           "icons/icon-512.png",
                           "icons/icon-maskable-512.png"};
-const Names kWebIcons = Under("site", kPageIcons);
+const Names kWebIcons = Joined({Names(Under("site", kPageIcons)), Names(Under(kSite0329k, kPageIcons))});
+const Names kPresetVersions = {"0.0.28", "0.3.29k"};
+const Names kPresetSite = {"setup.ini", "verity-site.json"};
+const Names kPresetServer = {"verity.ini.fragment"};
+// Each preset's README (what the preset is and how to use it) goes in every package that ships the preset.
+constexpr const char* kPresetReadme = "README.txt";
+
+Names PresetPaths(const Names& names)
+{
+    Names out;
+    for (const std::string& version : kPresetVersions) {
+        for (const std::string& name : names) {
+            out.push_back("presets/" + version + "/" + name);
+        }
+    }
+    return out;
+}
+
+const Names kServerPresetNames = Joined({kPresetServer, Names{kPresetReadme}});
+const Names kWebPresets = PresetPaths(kPresetSite);
+const Names kServerPresets = PresetPaths(kServerPresetNames);
 
 Names ProgramFiles(const Names& programs, bool windows)
 {
@@ -119,36 +148,46 @@ Names ToolPrograms(bool windows)
 
 std::vector<Package> MakePackages()
 {
+    const Names serverAllowed = {"presets/*/verity.ini.fragment", "presets/*/README.txt"};
     std::vector<Package> packages;
-    packages.push_back({"windows",
-                        "server-windows-x64",
-                        "zip",
-                        Joined({kCommonAllowed, kServerExtras, Names{"verity-server.exe", "verity-dbtool.exe"}}),
-                        Joined({kCommonRequired, kServerExtras, Names{"verity-server.exe", "verity-dbtool.exe"}}),
-                        {}});
+    packages.push_back(
+        {"windows",
+         "server-windows-x64",
+         "zip",
+         Joined({kCommonAllowed, kServerExtras, Names{"verity-server.exe", "verity-dbtool.exe"}, serverAllowed}),
+         Joined({kCommonRequired, kServerExtras, Names{"verity-server.exe", "verity-dbtool.exe"}}),
+         {{"1.1.0", kServerPresets}}});
     packages.push_back({"linux",
                         "server-linux-x64",
                         "tar.gz",
-                        Joined({kCommonAllowed, kServerExtras, Names{"verity-server", "verity-dbtool"}}),
+                        Joined({kCommonAllowed, kServerExtras, Names{"verity-server", "verity-dbtool"}, serverAllowed}),
                         Joined({kCommonRequired, kServerExtras, Names{"verity-server", "verity-dbtool"}}),
-                        {}});
+                        {{"1.1.0", kServerPresets}}});
+    const std::string site0329kScripts = std::string(kSite0329k) + "/verity-*.js";
     packages.push_back({"web",
                         "web",
                         "zip",
-                        Joined({kCommonAllowed, kWebSite, kWebIcons, Names{"site/verity-*.js", "examples/setup.ini"}}),
-                        Joined({kCommonRequired, kWebSite, kWebIcons, Names{"examples/setup.ini"}}),
-                        {}});
+                        Joined({kCommonAllowed, kWebSite, kWebSite0329k, kWebIcons,
+                                Names{"site/verity-*.js", site0329kScripts, "examples/setup.ini", "presets/*/setup.ini",
+                                      "presets/*/verity-site.json", "presets/*/README.txt"}}),
+                        Joined({kCommonRequired, kWebSite, Under("site", kPageIcons), Names{"examples/setup.ini"}}),
+                        {{"1.1.0", Joined({kWebPresets, kWebSite0329k, Under(kSite0329k, kPageIcons)})}}});
     // The tools packages, one per OS.
     const Names faces = {"fonts/MS_Sans_Serif-*.eofont", "fonts/Arial-*.eofont"};
     const Names requiredFaces = {"fonts/MS_Sans_Serif-8.eofont", "fonts/Arial-7.eofont"};
     for (const bool windows : {true, false}) {
         const Names programs = ToolPrograms(windows);
+        const Names since1_1 = Joined({kToolsSince1_1, ProgramFiles(kToolProgramsSince1_1, windows)});
+        Names base;
+        std::copy_if(programs.begin(), programs.end(), std::back_inserter(base), [&](const std::string& program) {
+            return std::find(since1_1.begin(), since1_1.end(), program) == since1_1.end();
+        });
         packages.push_back({windows ? "tools-windows" : "tools-linux",
                             windows ? "tools-windows-x64" : "tools-linux-x64",
                             windows ? "zip" : "tar.gz",
-                            Joined({kCommonAllowed, kToolsFiles, programs, faces}),
-                            Joined({kCommonRequired, kToolsFiles, programs, requiredFaces}),
-                            {}});
+                            Joined({kCommonAllowed, kToolsFiles, kToolsSince1_1, programs, faces}),
+                            Joined({kCommonRequired, kToolsFiles, base, requiredFaces}),
+                            {{"1.1.0", since1_1}}});
     }
     return packages;
 }
@@ -305,7 +344,10 @@ void BuildWindows(const Layout& layout, const std::function<void(const std::stri
 void BuildWeb(const Layout& layout, const std::function<void(const std::string&)>& say)
 {
     const tools::Environment env = tools::CurrentEnvironment();
-    Run(layout, {VERITY_CLIENTDEV_PROGRAM, "build", "web", "--config", "Release", "--operator"}, env, say);
+    for (const char* client : {"0.0.28", "0.3.29k"}) {
+        Run(layout, {VERITY_CLIENTDEV_PROGRAM, "build", "web", "--config", "Release", "--operator", "--client", client},
+            env, say);
+    }
 }
 
 void BuildFontgen(const Layout& layout, const std::function<void(const std::string&)>& say)
@@ -406,9 +448,21 @@ const Package& PackageOf(const std::string& key)
     throw std::out_of_range("no package " + key);
 }
 
+const std::vector<std::string>& ServerPresets()
+{
+    return kServerPresets;
+}
+const std::vector<std::string>& WebPresets()
+{
+    return kWebPresets;
+}
 const std::vector<std::string>& WebSite()
 {
     return kWebSite;
+}
+const std::vector<std::string>& WebSite0329k()
+{
+    return kWebSite0329k;
 }
 const std::vector<std::string>& PageIcons()
 {
@@ -418,17 +472,26 @@ const std::vector<std::string>& ToolsFiles()
 {
     return kToolsFiles;
 }
+const std::vector<std::string>& ToolsSince1_1()
+{
+    return kToolsSince1_1;
+}
 std::vector<std::string> ToolProgramFiles(bool windows)
 {
     return ToolPrograms(windows);
+}
+const std::vector<std::string>& PresetVersions()
+{
+    return kPresetVersions;
 }
 
 Layout::Layout(fs::path root)
     : repo(std::move(root)), windowsRoot(repo / "build" / "windows-clang-release"),
       windowsBuild(windowsRoot / "server"), webBuild(repo / "build" / "client-web-release-operator"),
+      webBuild0329k(repo / "build" / "client-web-release-operator-0.3.29k"),
       linuxBuild(repo / "out" / "release-linux-bin"),
       fontgen(repo / "build" / "client-native-release" / "verity_fontgen.exe"),
-      freeFonts(repo / "out" / "release-fonts"), cache(repo / "out" / "release-cache")
+      freeFonts(repo / "out" / "release-fonts"), cache(repo / "out" / "release-cache"), presets(repo / "presets")
 {
 }
 
@@ -804,9 +867,25 @@ bool ChangelogHas(const Layout& layout, const std::string& version)
                        [&](const std::string& line) { return tools::StripBlanks(line) == "## " + version; });
 }
 
+Files PresetFiles(const Layout& layout, const std::vector<std::string>& names)
+{
+    Files files;
+    for (const std::string& version : kPresetVersions) {
+        for (const std::string& name : names) {
+            const fs::path path = layout.presets / version / name;
+            std::error_code error;
+            if (fs::is_regular_file(path, error)) {
+                files["presets/" + version + "/" + name] = ReadFile(path);
+            }
+        }
+    }
+    return files;
+}
+
 Files ServerFiles(const Layout& layout, const std::string& version, const std::map<std::string, fs::path>& binaries)
 {
     Files files = CommonFiles(layout, version, layout.repo / "tools" / "release" / "server" / "QUICKSTART.md");
+    Update(files, PresetFiles(layout, kServerPresetNames));
     files["config/verity.example.ini"] = Read(layout.repo / "server" / "config" / "verity.example.ini");
     for (const char* schema : {"schema.sqlite.sql", "schema.mysql.sql"}) {
         files[std::string("sql/") + schema] = Read(layout.repo / "server" / "sql" / schema);
@@ -818,7 +897,7 @@ Files ServerFiles(const Layout& layout, const std::string& version, const std::m
 }
 
 Files SiteFiles(const std::string& version, const std::string& folder, const fs::path& build,
-                const std::string& program)
+                const std::string& program, const std::string& client)
 {
     Names names = {"index.html", program + ".js", program + ".wasm", "verity-site.json", "verity-version.json"};
     for (const std::string& script : Glob(build, "verity-*.js")) {
@@ -839,6 +918,15 @@ Files SiteFiles(const std::string& version, const std::string& folder, const fs:
     if (files[folder + "/verity-build.js"].find("verityTestHooks = false") == std::string::npos) {
         throw ReleaseError(folder + " is not the operator release (verity-build.js keeps test hooks)");
     }
+    const tools::JsonValue site = ReadJson(files[folder + "/verity-site.json"]);
+    const tools::JsonValue* siteClient = site.find("client");
+    const tools::JsonValue* clientVersion = siteClient != nullptr ? siteClient->find("version") : nullptr;
+    const bool loads = clientVersion == nullptr
+                           ? client == "0.0.28"
+                           : clientVersion->kind == tools::JsonValue::Kind::String && clientVersion->text == client;
+    if (!loads) {
+        throw ReleaseError(folder + "'s verity-site.json does not load the " + client + " client");
+    }
     return files;
 }
 
@@ -847,7 +935,9 @@ Files WebFiles(const Layout& layout, const std::string& version)
     const fs::path web = layout.repo / "tools" / "release" / "web";
     Files files = CommonFiles(layout, version, web / "QUICKSTART.md");
     files["examples/setup.ini"] = Read(web / "setup.ini");
-    Update(files, SiteFiles(version, "site", layout.webBuild, "verity_client"));
+    Update(files, PresetFiles(layout, Joined({kPresetSite, Names{kPresetReadme}})));
+    Update(files, SiteFiles(version, "site", layout.webBuild, "verity_client", "0.0.28"));
+    Update(files, SiteFiles(version, kSite0329k, layout.webBuild0329k, "verity_client-0.3.29k", "0.3.29k"));
     return files;
 }
 
@@ -855,7 +945,9 @@ Files ToolsPackageFiles(const Layout& layout, const std::string& version,
                         const std::map<std::string, fs::path>& programs, const Files& fonts, const std::string& licence)
 {
     Files files = CommonFiles(layout, version, layout.repo / "tools" / "release" / "tools" / "QUICKSTART.md");
-    files["startup-assets.json"] = Read(layout.repo / "client" / "tools" / "startup-assets.json");
+    for (const char* name : {"startup-assets.json", "startup-assets-0.3.29k.json"}) {
+        files[name] = Read(layout.repo / "client" / "tools" / name);
+    }
     files["LICENSE-GeneralUser-GS.txt"] = licence;
     for (const auto& [name, built] : programs) {
         files[name] = Read(built);

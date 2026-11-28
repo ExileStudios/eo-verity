@@ -31,6 +31,8 @@ public:
     void Stop();
     bool Playing() const;
     void SetVolume(long attenuation);
+    // DirectSound's SetFrequency: the clip plays at `hertz` samples a second instead of its own rate (0: its own).
+    void SetFrequency(long hertz);
 
     // Adds this voice to `out` (interleaved stereo at `rate`), advancing its position.
     void MixInto(std::span<float> out, int rate);
@@ -42,6 +44,7 @@ private:
     bool playing_ = false;
     bool looping_ = false;
     float gain_ = 1.0F;
+    long frequency_ = 0;
 };
 
 // Something that renders into the mix each period (the music synthesizer).
@@ -61,6 +64,8 @@ public:
     void Add(const std::shared_ptr<Voice>& voice);
     void Remove(const std::shared_ptr<Voice>& voice);
     void SetMusic(std::shared_ptr<Source> music);
+    // The music's master volume (DirectMusic's GUID_PerfMasterVolume), in hundredths of a decibel; 0 is as rendered.
+    void SetMusicVolume(long hundredths_of_db);
 
     // Fills `out` (interleaved stereo frames at kOutputRate) with the mix.
     void Render(std::span<std::int16_t> out);
@@ -70,6 +75,8 @@ private:
     std::vector<std::shared_ptr<Voice>> voices_;
     std::shared_ptr<Source> music_;
     std::vector<float> scratch_;
+    std::vector<float> music_scratch_;
+    float music_gain_ = 1.0F;
 };
 
 } // namespace verity::audio

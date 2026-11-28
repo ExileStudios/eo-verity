@@ -15,10 +15,10 @@ using verity::tools::Environment;
 using verity::tools::test::Folder;
 using Args = std::vector<std::string>;
 
-// The replays' archive: a stop, whether none is named or the one named is missing.
-TEST(CheckArchive, NoneNamedStops)
+// The replays' archive: none when none is named, a stop when one is named but missing.
+TEST(CheckArchive, NoneNamedIsNone)
 {
-    EXPECT_THROW((void)ReplayArchive(""), std::runtime_error);
+    EXPECT_EQ(ReplayArchive(""), std::nullopt);
 }
 
 TEST(CheckArchive, ANamedFolderWithoutSrcStops)
@@ -39,6 +39,11 @@ TEST(CheckArchive, AFolderWithSrcIsUsed)
     EXPECT_EQ(ReplayArchive(f.path().string()), f.path());
 }
 
+TEST(CheckArchive, TheRefusalNamesWhatItNeeds)
+{
+    EXPECT_STREQ(kArchiveNeeds, "needs the 0.0.28 GameServer source (--archive, VERITY_ARCHIVE or VERITY_GAME_DATA)");
+}
+
 TEST(CheckOptions, TheArchiveComesFromTheEnvironmentUnlessNamed)
 {
     const std::filesystem::path repo = "/r/repo";
@@ -56,11 +61,10 @@ TEST(CheckOptions, TheArchiveComesFromTheEnvironmentUnlessNamed)
 
 TEST(CheckOptions, FlagsListsAndWhatDoesNotGoTogether)
 {
-    const Options o = ParseOptions(
-        {"--quick", "--tidy", "--presets", "a,b", "--root", "srv", "--replays", "r1,r2", "--archive", "/a"}, {},
-        "/repo");
-    EXPECT_TRUE(o.quick && o.tidy && !o.sanitizers);
-    EXPECT_THROW((void)ParseOptions({"--no-fuzz"}, {}, "/repo"), std::invalid_argument);
+    const Options o = ParseOptions({"--quick", "--tidy", "--no-fuzz", "--presets", "a,b", "--root", "srv", "--replays",
+                                    "r1,r2", "--archive", "/a"},
+                                   {}, "/repo");
+    EXPECT_TRUE(o.quick && o.tidy && !o.fuzz && !o.sanitizers);
     EXPECT_EQ(o.presets, (Args{"a", "b"}));
     EXPECT_EQ(o.replays, (Args{"r1", "r2"}));
     EXPECT_EQ(o.root, std::filesystem::path("srv"));
@@ -68,6 +72,7 @@ TEST(CheckOptions, FlagsListsAndWhatDoesNotGoTogether)
     EXPECT_THROW((void)ParseOptions({"--archive"}, {}, "/repo"), std::invalid_argument);
     EXPECT_THROW((void)ParseOptions({"--quick=yes"}, {}, "/repo"), std::invalid_argument);
     EXPECT_THROW((void)ParseOptions({"--replays", "r"}, {}, "/repo"), std::runtime_error);
+    EXPECT_THROW((void)ParseOptions({"--replays", "r", "--root", "s"}, {}, "/repo"), std::runtime_error);
     EXPECT_TRUE(ParseOptions({"--help"}, {}, "/repo").help);
 }
 

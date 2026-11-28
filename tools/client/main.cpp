@@ -28,8 +28,9 @@ namespace fs = std::filesystem;
 constexpr const char* kUsage =
     "usage: verity-clientdev <command> [arguments]\n"
     "  build web|native [--config Debug|Release|RelWithDebInfo] [--sanitize] [--target T]... [--play-lan]\n"
-    "        [--operator] [--keep-going] [--probe [stack|heap|both]] [--opt O3|Os|Oz]\n"
-    "  check [--only a,b] [--skip a,b]\n"
+    "        [--operator] [--client 0.0.28|0.3.29k|both] [--tests-only] [--jobs N] [--keep-going]\n"
+    "        [--probe [stack|heap|both]] [--opt O3|Os|Oz]\n"
+    "  check [--release-1.0.0 FOLDER] [--only a,b] [--skip a,b]\n"
     "  eval-order [--only clang,gcc,query]\n"
     "  dfm2cpp FORM.dfm FORM_HEADER OUTPUT.cpp\n";
 

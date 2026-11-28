@@ -1,11 +1,82 @@
+# What the builds, tests and tools make.
 build/
 out/
 .cache/
 node_modules/
-*.sqlite
-/assets/
-/third_party/emsdk/
 __pycache__/
-# The server's operator settings can hold a database password; only the example is tracked.
+/assets/
+/assets-0.3.29k/
+/third_party/emsdk/
+
+# Databases and their sidecars.
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.db
+
+# Secrets and certificates. The server's operator settings can hold a database password; only the example is
+# tracked. The tests make their certificates at run time, in temporary folders.
 config/verity.ini
 **/config/verity.ini
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.pfx
+*.p12
+
+# A server's run output: its logs, crash dumps and core files.
+logs/
+*.log
+*.dmp
+*.mdmp
+/core
+/core.[0-9]*
+
+# Your own game data, dropped into the tree: a client's and a GameServer's folders at the root (the repository's own
+# folders of these names are deeper, such as platform/include/verity/gfx/ and server/config/), and the game's file
+# types wherever they are. The tests write their own small stand-ins in temporary folders.
+/GameClient/
+/GameServer/
+/gfx/
+/sfx/
+/mfx/
+/jbox/
+/data/
+/help/
+/screen/
+/config/
+/maps/
+/pub/
+/quests/
+*.egf
+*.emf
+*.eif
+*.enf
+*.esf
+*.ecf
+*.edf
+*.dls
+*.sf2
+
+# Release output outside out/.
+/rel*-out/
+/dist/
+/*.zip
+/*.tar.gz
+/SHA256SUMS
+
+# Editors and operating systems.
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+CMakeUserPresets.json
+
+# Local overrides.
+*.local.*
+.claude/settings.local.json

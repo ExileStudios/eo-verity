@@ -1,0 +1,84 @@
+# 0.3.29K (mobile-away.steps for 0.0.28, the same checks; K's hotkey bar takes Shift+F1 as 0.0.28's spell bar):
+# The controls after the phone put the page away mid-touch (client/web/verity-controls.js, verity-touch.js): another
+# app taken while a pad arm or Attack is held, the finger's up never reaching the page, and the page shown again, also
+# across a lost and resumed connection. The pad and Attack work again at once, with no reload. Also the spell keys:
+# a tap is F1, a touch held 500 ms is Shift+F1 (the original's second row of the spell bar). For tester/heroine seeded
+# by mobile-away.seed.json, run as mobile-controls.steps (--server: the restart is that server's). She stands on map 40
+# at 22,10, a map with no npc spawns, and the 9x9 tiles around her have no tile spec and no warp, so only the pad can
+# keep her from walking: no figure is ever on the tile an arm walks to (each press logs it: pad ARM: at X,Y, target
+# X,Y: no figure). On map 1 by the snakes a press could meet a snake on its tile and only turn her.
+# K's hit boxes (client/game-0.3.29k/Sys_mouse.cpp, Packetcontrols.cpp): the first slot's Login 530,107, the
+# login form's account box 402,308 and password box 402,339 (141 wide), the chat line 120,309 (470 wide);
+# K's tester/heroine (k-new-player.steps) logs in with Secret12. Run with a 0.3.29K build as the 0.0.28 flow says.
+
+# In the game (as mobile-controls.steps), every key the canvas gets noted from here on.
+wait:8000
+tap:115,340
+keyboard:up
+type:tester
+key:Tab
+wait:600
+type:Secret12
+wait:800
+tap:405,402
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:530,107
+at:60
+# "Safety comment (once)": OK.
+tap:418,197
+wait:1000
+wait:1500
+eval:(window.keysSeen = [], document.getElementById('canvas').addEventListener('keydown', (event) => window.keysSeen.push(`${event.shiftKey ? 'Shift+' : ''}${event.code}`)), 'noting keys')
+
+# Away with the pad's right arm held: the arrow is let go, and the pad walks her again.
+away:pad-right
+wait:1500
+eval:(window.keysSeen.length = 0, 'cleared')
+at
+free:-1,0
+pad:left@600
+moved
+eval:(() => { const seen = window.keysSeen.splice(0).join(' '); if (seen !== 'ArrowLeft') throw new Error(`keys: ${seen}`); return seen; })()
+shot:pad-after-away
+
+# Away with Attack held: Attack swings again, and the pad still walks.
+away:attack
+wait:1500
+eval:(window.keysSeen.length = 0, 'cleared')
+hold:attack@600
+packet:out OP_ATTACK
+# The swing over first: the original walks no one who is attacking (GameController::Walk), so a press then only turns
+# her, at its end.
+wait:1500
+at
+free:0,1
+pad:down@600
+moved
+eval:(() => { const seen = window.keysSeen.splice(0).join(' '); if (seen !== 'ControlLeft ArrowDown') throw new Error(`keys: ${seen}`); return seen; })()
+
+# Away with the pad held while the connection is lost and resumed (the server restarted): the pad and Attack work.
+away:pad-up
+call:server-restart
+call:reconnect-wait
+wait:1500
+eval:(window.keysSeen.length = 0, 'cleared')
+at
+free:1,0
+pad:right@600
+moved
+hold:attack@600
+packet:out OP_ATTACK
+eval:(() => { const seen = window.keysSeen.splice(0).join(' '); if (seen !== 'ArrowRight ControlLeft') throw new Error(`keys: ${seen}`); return seen; })()
+shot:after-resume
+
+# The spell keys: a tap is F1; held, Shift+F1.
+eval:(window.keysSeen.length = 0, 'cleared')
+control:spells
+control:F1
+wait:600
+hold:F1@800
+wait:600
+control:back
+eval:(() => { const seen = window.keysSeen.join(' '); if (seen !== 'F1 Shift+ShiftLeft Shift+F1') throw new Error(`keys: ${seen}`); return seen; })()

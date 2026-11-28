@@ -289,7 +289,8 @@ String Players::Character_BuildSaveQuery(Player *player, int flags)
     query.Insert(",ident_rank = " + IntToStr(player->guild_rank_id), query.Length() + 1);
     query.Insert(",ident_guild = '" + player->guild_tag + "'", query.Length() + 1);
     query.Insert(",partner = '" + player->partner_name + "'", query.Length() + 1);
-    query.Insert(",title = '" + player->title + "'", query.Length() + 1);
+    query.Insert(",title = '" + verity::port::SqlText(player->title) + "'", // A-V03-ITEMS: a 0.3 title as typed
+        query.Length() + 1);
     query.Insert(",guild = '" + player->guild_name + "'", query.Length() + 1);
     query.Insert(",rank = '" + player->guild_rank_name + "'", query.Length() + 1);
     query.Insert(",citizenship = '" + IntToStr(player->home_id) + "'", query.Length() + 1);

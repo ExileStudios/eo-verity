@@ -1,0 +1,110 @@
+# 0.3.29K (mobile-relogin.steps for 0.0.28, the same checks):
+# The login form on a phone, first and after a lost connection (client/web/verity-touch.js), for tester/heroine
+# seeded by mobile-controls.seed.json: a tap on the Password box gives it the focus, and what is typed lands there
+# (the login only succeeds with the account name in its box and the password in Password). Run as
+# mobile-controls.steps, with --server: the connection is lost by stopping the server past the resume window
+# (call:server-expire), so the client takes the original's lost-connection path: its box, OK, the menu (the account
+# name not kept, as in the original), Play Game.
+# K's hit boxes (client/game-0.3.29k/Sys_mouse.cpp, Packetcontrols.cpp): the first slot's Login 530,107, the
+# login form's account box 402,308 and password box 402,339 (141 wide), the chat line 120,309 (470 wide);
+# K's tester/heroine (k-new-player.steps) logs in with Secret12. Run with a 0.3.29K build as the 0.0.28 flow says.
+
+# The first login: the account name typed, then at once a tap on Password (not Tab), the password typed.
+wait:8000
+tap:115,340
+keyboard:up
+wait:1000
+type:tester
+tap:470,345
+wait:1000
+type:Secret12
+wait:800
+shot:first-typed
+tap:405,402
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:530,107
+at:60
+# "Safety comment (once)": OK.
+tap:418,197
+wait:1000
+
+# The connection lost for good: the original's box; its OK goes back to the menu; Play Game opens the login form.
+# Taps on each box, each typed, and the login goes through.
+call:server-expire
+wait:3000
+shot:connection-lost
+tap:418,197
+wait:3000
+tap:115,340
+keyboard:up
+wait:1500
+shot:login-again
+tap:470,314
+wait:600
+type:tester
+tap:470,345
+wait:1000
+type:Secret12
+wait:800
+shot:login-again-typed
+tap:405,402
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:530,107
+at:60
+shot:in-game-again
+
+# The page put away twice: in the game with a finger on the map while the connection is lost, and on the login form
+# with the keyboard up (another app taken, the finger's up never reaching the page). Back, the keyboard is down (a
+# phone hides it with the page and may give the field its focus back, so a tap on a box would show no keyboard), and
+# a tap on Password brings it up there.
+away:game@300,150
+call:server-expire
+wait:3000
+tap:418,197
+wait:3000
+tap:115,340
+keyboard:up
+wait:1500
+tap:470,314
+wait:600
+type:tester
+wait:1500
+away:game@300,150
+keyboard:down
+tap:470,345
+keyboard:up
+wait:1000
+type:Secret12
+wait:800
+shot:away-typed
+tap:405,402
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:530,107
+at:60
+
+# The phone keyboard's Next on the account name goes to the password (the original's Tab): out and in once more.
+call:server-expire
+wait:3000
+tap:418,197
+wait:3000
+tap:115,340
+keyboard:up
+wait:1500
+type:tester
+key:Enter
+wait:1000
+type:Secret12
+wait:800
+shot:next-typed
+key:Enter
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:530,107
+at:60

@@ -23,19 +23,26 @@
 #define MAX_PATH 260
 #endif
 
-typedef std::uint8_t BYTE;        // NOLINT(modernize-use-using): the Win32 spelling
-typedef std::uint16_t WORD;       // NOLINT(modernize-use-using)
-typedef unsigned int UINT;        // NOLINT(modernize-use-using)
-typedef int BOOL;                 // NOLINT(modernize-use-using)
-typedef std::int32_t LONG;        // NOLINT(modernize-use-using)
+typedef std::uint8_t BYTE;  // NOLINT(modernize-use-using): the Win32 spelling
+typedef std::uint16_t WORD; // NOLINT(modernize-use-using)
+typedef unsigned int UINT;  // NOLINT(modernize-use-using)
+typedef int BOOL;           // NOLINT(modernize-use-using)
+typedef std::int32_t LONG;  // NOLINT(modernize-use-using)
+#if UINTPTR_MAX == 0xFFFFFFFFU
+// Win32's own 32-bit types, so a callback the original declared with unsigned long (the 0.3 clients' MMTimerProc)
+// is the type a DWORD_PTR one is.
+typedef unsigned long DWORD_PTR; // NOLINT(modernize-use-using)
+typedef unsigned int UINT_PTR;   // NOLINT(modernize-use-using)
+#else
 typedef std::uintptr_t DWORD_PTR; // NOLINT(modernize-use-using)
 typedef std::uintptr_t UINT_PTR;  // NOLINT(modernize-use-using)
-typedef char* LPSTR;              // NOLINT(modernize-use-using)
-typedef const char* LPCSTR;       // NOLINT(modernize-use-using)
-typedef void* LPVOID;             // NOLINT(modernize-use-using)
-typedef wchar_t WCHAR;            // NOLINT(modernize-use-using)
-typedef DWORD COLORREF;           // NOLINT(modernize-use-using)
-typedef LONG HRESULT;             // NOLINT(modernize-use-using)
+#endif
+typedef char* LPSTR;        // NOLINT(modernize-use-using)
+typedef const char* LPCSTR; // NOLINT(modernize-use-using)
+typedef void* LPVOID;       // NOLINT(modernize-use-using)
+typedef wchar_t WCHAR;      // NOLINT(modernize-use-using)
+typedef DWORD COLORREF;     // NOLINT(modernize-use-using)
+typedef LONG HRESULT;       // NOLINT(modernize-use-using)
 
 // Handles. The original was built with NO_STRICT (Endless.bpr USERDEFINES), under which windows.h makes every
 // handle type a plain `void *` and the code mixes them freely (a clipboard handle kept in a `void *`, 0 assigned to
@@ -56,12 +63,15 @@ static_assert(sizeof(void*) == 4, "the game units need a 32-bit target: x86 nati
 static_assert(sizeof(int) == 4 && sizeof(long) == 4, "int and long are 32 bits in the original");
 static_assert(sizeof(DWORD) == 4 && sizeof(LONG) == 4 && sizeof(WORD) == 2, "Win32 type widths");
 
-struct GUID {
+// Win32's own spelling, `typedef struct _GUID {...} GUID`: clang-cl declares struct _GUID itself (for __uuidof), and
+// the 0.3 units name both.
+struct _GUID { // NOLINT(bugprone-reserved-identifier): the Win32 name
     DWORD Data1;
     WORD Data2;
     WORD Data3;
     BYTE Data4[8];
 };
+typedef _GUID GUID; // NOLINT(modernize-use-using)
 inline bool operator==(const GUID& a, const GUID& b)
 {
     if (a.Data1 != b.Data1 || a.Data2 != b.Data2 || a.Data3 != b.Data3)
@@ -121,7 +131,18 @@ using Windows::TRect;  // NOLINT(google-global-names-in-headers)
 #define HKEY_CURRENT_USER ((HKEY)0x80000001U)
 #define SW_SHOWNORMAL 1
 #define SW_SHOWMAXIMIZED 3
+#define VK_F1 0x70
+#define VK_F2 0x71
+#define VK_F3 0x72
 #define VK_F4 0x73
+#define VK_F5 0x74
+#define VK_F6 0x75
+#define VK_F7 0x76
+#define VK_F8 0x77
+#define VK_F9 0x78
+#define VK_F10 0x79
+#define VK_F11 0x7A
+#define VK_F12 0x7B
 #define VK_SNAPSHOT 0x2C
 #define TIME_PERIODIC 0x0001
 #define CLSCTX_INPROC 0x3

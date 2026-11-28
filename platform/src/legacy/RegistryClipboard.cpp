@@ -1,8 +1,9 @@
 // Registry and Clipbrd stand-ins.
 //
 // The registry is a text file beside the client's data (kRegistryFile), one value per line:
-// `<root>\<key path>\t<value name>\t<integer>`. On the web the folder is in browser storage, so the values persist
-// as the registry did.
+// `<root>\<key path>\t<value name>\t<integer>`, or `...\t$<text>` for a string value (the 0.3 clients keep text in
+// the registry; a backslash, tab or line break in it is written \\, \t or \n). On the web the folder is in browser
+// storage, so the values persist as the registry did.
 #include <vcl.h>
 
 #include <Clipbrd.hpp>
@@ -57,6 +58,23 @@ public:
         Save();
     }
 
+    bool Read(const std::string& path, const std::string& name, std::string& value)
+    {
+        Load();
+        const auto found = strings_.find(Key(path, name));
+        if (found == strings_.end())
+            return false;
+        value = found->second;
+        return true;
+    }
+
+    void Write(const std::string& path, const std::string& name, const std::string& value)
+    {
+        Load();
+        strings_[Key(path, name)] = value;
+        Save();
+    }
+
 private:
     static std::string Key(const std::string& path, const std::string& name)
     {
@@ -79,7 +97,10 @@ private:
             const auto value_tab = line.rfind('\t');
             if (value_tab == std::string::npos)
                 continue;
-            values_[line.substr(0, value_tab)] = std::atoi(line.c_str() + value_tab + 1);
+            if (line[value_tab + 1] == '$')
+                strings_[line.substr(0, value_tab)] = Unescape(line.substr(value_tab + 2));
+            else
+                values_[line.substr(0, value_tab)] = std::atoi(line.c_str() + value_tab + 1);
         }
     }
 
@@ -88,10 +109,43 @@ private:
         std::ofstream file(compat::ResolvePath(kRegistryFile), std::ios::trunc);
         for (const auto& [key, value] : values_)
             file << key << '\t' << value << '\n';
+        for (const auto& [key, value] : strings_)
+            file << key << "\t$" << Escape(value) << '\n';
+    }
+
+    static std::string Escape(const std::string& text)
+    {
+        std::string out;
+        for (const char c : text) {
+            if (c == '\\')
+                out += "\\\\";
+            else if (c == '\t')
+                out += "\\t";
+            else if (c == '\n')
+                out += "\\n";
+            else
+                out += c;
+        }
+        return out;
+    }
+
+    static std::string Unescape(const std::string& text)
+    {
+        std::string out;
+        for (std::size_t i = 0; i < text.size(); ++i) {
+            if (text[i] != '\\' || i + 1 == text.size()) {
+                out += text[i];
+                continue;
+            }
+            const char next = text[++i];
+            out += next == 't' ? '\t' : next == 'n' ? '\n' : next;
+        }
+        return out;
     }
 
     bool loaded_ = false;
     std::map<std::string, int> values_;
+    std::map<std::string, std::string> strings_;
 };
 
 std::string RootName(HKEY root)
@@ -144,6 +198,20 @@ int __fastcall TRegIniFile::ReadInteger(const AnsiString& section, const AnsiStr
 void __fastcall TRegIniFile::WriteInteger(const AnsiString& section, const AnsiString& ident, int value)
 {
     RegistryStore::Instance().Write(SectionPath(section).c_str(), ident.c_str(), value);
+}
+
+AnsiString __fastcall TRegIniFile::ReadString(const AnsiString& section, const AnsiString& ident,
+                                              const AnsiString& default_value)
+{
+    std::string value;
+    if (!RegistryStore::Instance().Read(SectionPath(section).c_str(), ident.c_str(), value))
+        return default_value;
+    return value.c_str();
+}
+
+void __fastcall TRegIniFile::WriteString(const AnsiString& section, const AnsiString& ident, const AnsiString& value)
+{
+    RegistryStore::Instance().Write(SectionPath(section).c_str(), ident.c_str(), std::string(value.c_str()));
 }
 
 } // namespace Registry

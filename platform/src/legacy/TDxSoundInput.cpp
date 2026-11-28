@@ -155,6 +155,14 @@ bool __fastcall TDx_SoundBuffer::SetVolume(long volume)
     return Created;
 }
 
+bool __fastcall TDx_SoundBuffer::SetFrequency(DWORD frequency)
+{
+    if (voice_)
+        voice_->SetFrequency(static_cast<long>(frequency));
+    ErrorValue = Created ? kDsOk : kDsInvalidCall;
+    return Created;
+}
+
 // TDx_Input
 
 TDx_Input::~TDx_Input()

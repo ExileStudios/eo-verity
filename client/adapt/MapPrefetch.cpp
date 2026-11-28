@@ -4,6 +4,9 @@
 
 #include "MapPrefetch.h"
 
+#if defined(VERITY_GAME_0329K)
+#include "Fileprotection.h"
+#endif
 #include "Gfxprotection.h"
 #include "Itemvalue.h"
 #include "Itemvalues.h"
@@ -42,9 +45,28 @@ void Prefetch(int library, const std::set<std::uint16_t>& ids)
 {
     if (ids.empty())
         return;
+#if defined(VERITY_GAME_0329K)
+    const std::string path = compat::ResolvePath(MainForm->files->GetGfxPath(library).c_str()); // FileController
+#else
     const std::string path = compat::ResolvePath(MainForm->strings->GetGfxPath(library).c_str());
+#endif
     verity::asset::PrefetchBitmaps(path, std::vector<std::uint16_t>(ids.begin(), ids.end()));
 }
+
+// An npc of the game's list: 0.0.28 keeps them by value, 0.3.29K by pointer.
+const Npc& NpcOf(const Npc& npc)
+{
+    return npc;
+}
+const Npc& NpcOf(const Npc* npc)
+{
+    return *npc;
+}
+
+#if !defined(RESOURCES_PER_GRAPHIC)
+// 0.3.29K writes the same 40 inline (Gfx_mapnpcs.cpp: 40 * graphic_id + 61).
+#define RESOURCES_PER_GRAPHIC 40
+#endif
 
 } // namespace
 
@@ -69,7 +91,8 @@ void VerityPrefetchMapGraphics()
 
     // An npc's bitmaps: RESOURCES_PER_GRAPHIC from RESOURCES_PER_GRAPHIC * graphic + 61 (Sys_npcs.cpp).
     std::set<std::uint16_t> npcs;
-    for (const Npc& npc : MainForm->npcs->npcs) {
+    for (const auto& listed : MainForm->npcs->npcs) {
+        const Npc& npc = NpcOf(listed);
         if (npc.graphic <= 0)
             continue;
         const int base = RESOURCES_PER_GRAPHIC * npc.graphic + 61;

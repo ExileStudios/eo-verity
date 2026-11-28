@@ -3,6 +3,7 @@
 #include <vcl.h>
 
 #include <Controls.hpp>
+#include <Graphics.hpp>
 #include <Registry.hpp>
 
 #include <compat/Paths.h>
@@ -74,6 +75,39 @@ TEST_CASE("TRegIniFile keeps an integer per section and name, names in any case"
     CHECK(registry.ReadInteger("WINDOW", "left", -1) == 17);
     CHECK(registry.ReadInteger("Window", "Top", -1) == -1);
     (std::remove)(store);
+}
+
+TEST_CASE("TRegIniFile keeps text values beside the integers, any byte in them")
+{
+    const char* store = "./verity-registry.txt";
+    (std::remove)(store);
+    {
+        TRegIniFile registry("Software\\EO Verity Test");
+        registry.WriteInteger("", "Left", 17);
+        registry.WriteString("", "Slot1", "1:23\tback\\slash\nnext");
+        registry.WriteString("Hotkeys", "Empty", "");
+    }
+    TRegIniFile registry("Software\\EO Verity Test");
+    CHECK(registry.ReadString("", "slot1", "none") == AnsiString("1:23\tback\\slash\nnext"));
+    CHECK(registry.ReadString("Hotkeys", "Empty", "none") == AnsiString(""));
+    CHECK(registry.ReadString("", "Missing", "none") == AnsiString("none"));
+    CHECK(registry.ReadInteger("", "Left", -1) == 17);
+    // A string is not an integer, and an integer not a string: each keeps its own default.
+    CHECK(registry.ReadInteger("", "Slot1", -1) == -1);
+    CHECK(registry.ReadString("", "Left", "none") == AnsiString("none"));
+    (std::remove)(store);
+}
+
+TEST_CASE("Canvas Pixels can be written, as the 0.3 clients write them, and read back")
+{
+    Graphics::TBitmap bitmap;
+    bitmap.Width = 4;
+    bitmap.Height = 2;
+    bitmap.Canvas->Pixels[1][1] = static_cast<Graphics::TColor>(0x00336699);
+    const int read = bitmap.Canvas->Pixels[1][1];
+    CHECK((read & 0xF8F8F8) == (0x00336699 & 0xF8F8F8));            // as exact as the bitmap's pixel format keeps it
+    bitmap.Canvas->Pixels[9][9] = static_cast<Graphics::TColor>(0); // off the bitmap: nothing happens
+    CHECK(static_cast<int>(bitmap.Canvas->Pixels[9][9]) == -1);
 }
 #endif
 

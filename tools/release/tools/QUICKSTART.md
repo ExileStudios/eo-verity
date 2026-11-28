@@ -15,6 +15,7 @@ Linux.
 ## What is here
 
 - `verity-assets`, with `verity-soundfont` (the music bank) and `startup-assets.json`: the asset step.
+  `verity-egfpatch` and `startup-assets-0.3.29k.json`: the same step for the 0.3.29K client (below).
 - `fonts/`: the client's two faces, MS Sans Serif and Arial, drawn from freely licensed fonts (Wine's MS Sans Serif
   replacement, LGPL 2.1 or later, and Liberation Sans, SIL Open Font License 1.1; `fonts/README.txt`, which says what
   was changed, and the licence files beside it; `fonts/source/` holds the MS Sans Serif face's source and the
@@ -43,6 +44,23 @@ GitHub, download `GeneralUser-GS.sf2` yourself from the address the step prints 
 `--music-bank FILE`; it is checked by the same SHA-256, and the step then needs no network at all.
 
 Run the step again when your data changes; `--manifest-only` rewrites only the manifest and the compressed copies.
+
+## The 0.3.29K client
+
+No 0.3 release shipped the graphics libraries; each updated the player's 0.0.28 ones. The step does that update
+itself (`verity-egfpatch`; it never runs a program of the release), so it takes both folders:
+
+```
+verity-assets --version 0.3.29k --from <0.0.28 client folder> --update <0.3.29K release folder> \
+  --out <site>/assets-0.3.29k
+```
+
+`--update` is the folder holding the release's `gfx/`, `gfx-update/`, `data/` and `sfx/`. The 0.3.29K page reads
+its data from `assets-0.3.29k/` beside `index.html`, and `startup-assets-0.3.29k.json` gives it its start-up packs.
+Then copy the web package's `presets/0.3.29k/setup.ini` over `<site>/assets-0.3.29k/config/setup.ini`, set its
+`Host=` and `Port=`, and run `verity-assets --version 0.3.29k --out <site>/assets-0.3.29k --manifest-only`
+(it writes the compressed copies of the new file). The repository's docs/OPERATING.md, "Choosing a game version", has
+the server's side.
 
 On Windows with the source repository, the asset step can draw the fonts from the machine's own MS Sans Serif and
 Arial instead (the original's exact pixels); those files are then yours to serve, not ours to ship.

@@ -5,6 +5,56 @@ EO Verity's version is the `VERSION` file at the top of the repository. The serv
 packages carry it in their names. Versions follow [Semantic Versioning](https://semver.org/): a new major version
 when an operator has to change something to upgrade (a configuration key, the database, the site's files).
 
+## 1.1.0
+
+Adds the **0.3.29K client** alongside 0.0.28, and brings the server up to v29 as closely as the patch notes and the
+official client allow. 0.0.28 stays the default: a 1.0.x install upgraded with its own settings runs as before
+(`tests/e2e/compat-1.0.0.mjs` checks this against the 1.0.0 packages). To serve 0.3.29K, see docs/OPERATING.md,
+"Choosing a game version". Every 1.0.1 fix is included.
+
+### Server
+
+- `[game] clients` chooses which client the server speaks to: `0.0.28` (the default), `0.3.29`, or both.
+- A 0.3.29 client on a 0.0.28-only server now gets its own "Incompatible server protocol" message.
+- New `[v03]` settings section for 0.3.29K play, every key explained in docs/server/CONFIG.md:
+  `account_reply_timeout_s`, `skins`, `hair_styles`, `name_max_length`, `barber_price_per_level`, `captcha_kills`,
+  `captcha_reward_exp`, `boss_bars`, `item_lookup`, `hotswap`. A bad value stops the server at start-up.
+- 0.3.29K features the original server lacked:
+  - the login screen's account recovery button, `#item` and `#npc` lookups, title certificates;
+  - account creation without the two-minute stall;
+  - swapping a weapon or shield over a worn one;
+  - the new item types: transformation, skill book, title certificate, hair tool;
+  - boss health bars, and an optional anti-bot captcha (off by default);
+  - 0.3.29K's character creation limits, name capitals, titles, barber prices and admin command replies.
+- `verity-dbtool export` leaves resume tokens out of backups, and `import` accepts dumps that have them.
+- Failed database statements are written to the server log (never the statement's text).
+
+### Client
+
+- The 0.3.29K client in the browser, built from its own copy of the archived source (docs/client/ADAPTATIONS.md).
+  `client.version` in `verity-site.json` picks which client a page loads.
+- 0.3.29K on phones: its window menu, hotkey bar and Alt windows are usable by touch.
+- Fixed: NPCs didn't appear in 0.3.29K (A028), Alt+P read an unset field (A029), and a 0.3.29K reconnect ended on
+  "Server busy".
+- 0.0.28 and 0.3.29K pages on one site keep separate friend lists, ignore lists and settings.
+
+### Tools
+
+- `verity-assets --version 0.3.29k` prepares 0.3.29K game data from your own copies, without running any of their
+  programs.
+
+### Packages
+
+- `presets/0.0.28` and `presets/0.3.29k`: each version's settings, ready to drop in.
+- The web package adds `site-0.3.29k/`, the 0.3.29K page.
+
+### Tests
+
+- The protocol fuzzer covers 0.3.29K connections.
+- End-to-end runs for 0.3.29K on desktop and phone layouts, and an upgrade check from 1.0.0.
+- `verity-doctor` checks your setup and `verity-test` runs the whole suite. AGENTS.md guides contributors and
+  AI coding agents.
+
 ## 1.0.1
 
 A security and reliability update. Upgrading needs no changes to your files.

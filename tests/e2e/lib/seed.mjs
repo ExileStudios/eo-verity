@@ -35,7 +35,10 @@ function splitValues(text) {
   return values;
 }
 
-/** The character rows of a dump: { name: { columns, values, line } }. */
+/**
+ * The character rows of a dump: { name: { columns, values, line } }, by the name in lower case: the server matches
+ * names without case (MYSQL_CI) and a 0.3.29K character keeps the capitals it was typed with (A-V03-NAMES).
+ */
 function characterRows(lines) {
   const rows = {};
   lines.forEach((line, index) => {
@@ -49,7 +52,7 @@ function characterRows(lines) {
     const values = splitValues(line.slice(start, end));
     if (values.length !== columns.length) throw new Error(`column count mismatch in line ${index + 1}`);
     const name = values[columns.indexOf('name')].replaceAll("'", '');
-    rows[name] = { columns, values, index, start, end };
+    rows[name.toLowerCase()] = { columns, values, index, start, end };
   });
   return rows;
 }
@@ -140,7 +143,7 @@ export function editCharacters(outDir, edits, guilds = []) {
     .filter((line) => !line.startsWith('INSERT INTO `endl_resume_tokens`'));
   const rows = characterRows(lines);
   for (const [name, columns] of Object.entries(edits)) {
-    const row = rows[name];
+    const row = rows[name.toLowerCase()];
     if (!row) throw new Error(`no character ${name}`);
     for (const [column, literal] of Object.entries(withWholeLists(columns))) {
       const at = row.columns.indexOf(column);

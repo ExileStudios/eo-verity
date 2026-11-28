@@ -3,6 +3,7 @@
 #include "verity/tools/EoNumber.h"
 
 #include <chrono>
+#include <cstdio>
 #include <vector>
 
 namespace verity::flows::play {
@@ -55,16 +56,32 @@ int LoginCode(Session& s, std::string_view name, std::string_view password, bool
 long long NewCharacter(Session& s, std::string_view name)
 {
     s.Send(OP_CHARACTER, AC_REQUEST, "NEW");
-    const long long session = Number(s.Expect(OP_CHARACTER, AC_RESULT), 0, 2);
+    const std::string asked = s.Expect(OP_CHARACTER, AC_RESULT);
+    const long long session = Number(asked, 0, 2);
     // The same create cooldown as an account's (account::Create): sent again until it is answered.
     const std::string named = std::string(name) + "\xFF";
     const std::string form = Encoded(session, 2) + std::string("\x01\xFE\x02\xFE\x01\xFE\x01\xFE\xFF", 9) + named;
+    const auto started = std::chrono::steady_clock::now();
     RequestOptions options;
     options.reply = std::pair{OP_CHARACTER, AC_RESULT};
     const std::string data = s.Request(OP_CHARACTER, AC_NEW, form, options);
+    const bool resent = s.stale() == Packet{OP_CHARACTER, AC_RESULT, data}; // the reply it got after a resend
     const std::size_t at = data.find(named);
     if (at == std::string::npos) {
-        throw FlowError("create " + std::string(name) + ": CHARACTER RESULT without the new name, data " + Hex(data));
+        // CHARACTER RESULT without the new name: its reply code (CharacterReply_*, Packets.cpp) says why. Ok (5)
+        // without it: the INSERT failed, and the original answers with the list as it stands (A-DBERROR).
+        const long long code = Number(data, 0, 2);
+        const std::string why =
+            code == CHARACTER_REPLY_OK
+                ? "the server answered Ok but the character was not stored (see the database error in the server log)"
+                : "reply code " + std::to_string(code) + " (CharacterReply_*, Packets.h)";
+        char took[32];
+        std::snprintf(took, sizeof took, "%.1f",
+                      std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+        throw FlowError("create " + std::string(name) + ": " + why + ". CHARACTER RESULT (family " +
+                        std::to_string(OP_CHARACTER) + ", action " + std::to_string(AC_RESULT) + ") after " + took +
+                        " s" + (resent ? ", sent again" : "") + ", data " + Hex(data) +
+                        "; the NEW request's reply was " + Hex(asked));
     }
     return Number(data, at + named.size(), 4);
 }

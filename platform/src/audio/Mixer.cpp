@@ -99,12 +99,18 @@ void Voice::SetVolume(long attenuation)
                                                         kDecibelsPerAmplitudeDecade));
 }
 
+void Voice::SetFrequency(long hertz)
+{
+    std::lock_guard lock(mutex_);
+    frequency_ = std::max(hertz, 0L);
+}
+
 void Voice::MixInto(std::span<float> out, int rate)
 {
     std::lock_guard lock(mutex_);
     if (!playing_ || clip_->Frames() == 0)
         return;
-    const double step = static_cast<double>(clip_->rate) / rate;
+    const double step = static_cast<double>(frequency_ > 0 ? frequency_ : clip_->rate) / rate;
     const std::size_t frames = clip_->Frames();
     for (std::size_t i = 0; i + 1 < out.size(); i += 2) {
         if (position_ >= static_cast<double>(frames)) {
@@ -149,14 +155,34 @@ void Mixer::SetMusic(std::shared_ptr<Source> music)
     music_ = std::move(music);
 }
 
+void Mixer::SetMusicVolume(long hundredths_of_db)
+{
+    // DirectMusic's master volume runs from -200 dB to +20 dB.
+    constexpr long kLowest = -20000;
+    constexpr long kHighest = 2000;
+    constexpr double kHundredthsPerAmplitudeDecade = 2000.0;
+    hundredths_of_db = std::clamp(hundredths_of_db, kLowest, kHighest);
+    std::lock_guard lock(mutex_);
+    music_gain_ =
+        hundredths_of_db == 0
+            ? 1.0F
+            : static_cast<float>(std::pow(10.0, static_cast<double>(hundredths_of_db) / kHundredthsPerAmplitudeDecade));
+}
+
 void Mixer::Render(std::span<std::int16_t> out)
 {
     std::lock_guard lock(mutex_);
     scratch_.assign(out.size(), 0.0F);
     for (const auto& voice : voices_)
         voice->MixInto(scratch_, kOutputRate);
-    if (music_)
+    if (music_ && music_gain_ == 1.0F) {
         music_->MixInto(scratch_, kOutputRate);
+    } else if (music_) {
+        music_scratch_.assign(out.size(), 0.0F);
+        music_->MixInto(music_scratch_, kOutputRate);
+        for (std::size_t i = 0; i < out.size(); ++i)
+            scratch_[i] += music_scratch_[i] * music_gain_;
+    }
     for (std::size_t i = 0; i < out.size(); ++i)
         out[i] = static_cast<std::int16_t>(std::clamp(scratch_[i], -1.0F, 32767.0F / kSampleScale) * kSampleScale);
 }

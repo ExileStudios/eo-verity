@@ -39,7 +39,7 @@ As the original reads it, so any of these spellings work:
 
 | Key | Values | Default | Shipped | Meaning | In the browser |
 |---|---|---|---|---|---|
-| `Host` | host name or IPv4/IPv6 address | (none) | `game2.endless-online.com` | The game server. | The WebSocket's host; the page's connection guard decides which hosts a build may dial (README, "Connection guard"). |
+| `Host` | host name or IPv4/IPv6 address | (none) | `game2.endless-online.com` | The game server. | The WebSocket's host; the page's connection guard decides which hosts a build may dial (docs/OPERATING.md, "Connection guard"). |
 | `Port` | 1 to 65535 | (none) | `8078` | The game server's port. | The WebSocket's port (the server's `ws_port`, or 443 behind an https proxy); 8078 is refused by every build. |
 | `Fullscreen` | on, off | on | off | Full screen (640 x 480 x 16, a flipping chain) or a window. | off: the window's client area is shown; on: the full-screen picture is shown whole (docs/client/ARCHITECTURE.md, "Window"). |
 | `Sizeable` | on, off | on | off | The window can be resized. | The window frame is not drawn: no visible effect. |

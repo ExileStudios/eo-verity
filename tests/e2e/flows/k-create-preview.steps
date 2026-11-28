@@ -1,0 +1,56 @@
+# 0.3.29K's character form, after k-new-player.steps on the same server (no k-enter-game.steps): its preview shows
+# each choice at once (Sys_mouse.cpp, the CHARACTER_CREATE_DIALOG clicks: SetPreviewGender, SetPreviewSkin,
+# SetPreviewHairStyle, SetPreviewHairColor, each with ReloadGraphics), the hair styles go on past the first eight
+# (the arrow's next page), a click on the preview turns her, and Cancel sends nothing. The form is at 100,112.
+click:115,340
+packet:in raw 2@30
+wait:1000
+type:tester
+key:Tab
+type:Secret12
+wait:300
+click:405,402
+packet:in OP_LOGIN AC_RESULT@30
+wait:1000
+
+click:391,436
+packet:in OP_CHARACTER AC_RESULT@30
+wait:1500
+shot:form
+look:preview@435,150,125,165
+
+# Gender (the box at 130,140).
+click:146,156
+wait:800
+differs:preview@50
+shot:gender
+# Skin: the fourth of the twelve (from 137,200, 22 px apart).
+click:214,211
+wait:800
+differs:preview@50
+shot:skin
+# Hair: the arrow to the next eight styles, then its first.
+look:styles@145,239,248,34
+click:402,255
+wait:800
+differs:styles@50
+shot:hair-page
+click:160,255
+wait:800
+differs:preview@50
+shot:hair-style
+# Hair colour: the third of the ten (from 156,278, 22 px apart).
+click:210,288
+wait:800
+differs:preview@20
+shot:hair-colour
+# A click on the preview turns her.
+click:490,230
+wait:800
+differs:preview@50
+shot:turned
+
+click:316,342
+wait:1000
+quiet:out OP_CHARACTER@2
+shot:cancelled

@@ -1,0 +1,55 @@
+# 0.3.29K's menu features, after k-new-player.steps on the same server (client.mjs --server-reuse --server-setting
+# game.clients=0.3.29; no k-enter-game.steps before it). Coordinates are K's hit boxes (client/game-0.3.29k/
+# Sys_mouse.cpp), on the 640 x 480 frame.
+
+# The title screen changes its background by itself: MenuController::OnTimer counts the 120 ms ticks on the title
+# screen and moves to the next of the seven backgrounds (Gfxprotection.cpp, NextMenuBackground) after about 6 s. The
+# rectangle is background only, between the logo and the buttons, away from the artwork.
+look:background@20,150,200,120
+wait:14000
+differs:background@500
+shot:background-changed
+
+# Ctrl+V types the clipboard into the focused menu box (Sys_keyboard.cpp: the menu's Ctrl and V, Edits::TypeText),
+# and Enter on the login form logs in. Logged in, the character select's Password button opens its form: so the
+# pasted account and password were the right ones.
+click:115,340
+packet:in raw 2@30
+wait:1000
+paste:tester
+wait:500
+key:Tab
+paste:Secret12
+wait:500
+shot:login-pasted
+key:Enter
+packet:in OP_LOGIN AC_RESULT@30
+wait:1500
+shot:character-select
+
+# The change-password form's new password shows its strength (Edits::GetPasswordStrength; Gfx_edits.cpp draws the
+# count and the word beside the box): "abc" is 3/16, weak; with "DEF12345" after it, 11/16, good.
+click:511,436
+wait:1500
+shot:password-form
+click:400,250
+look:meter@430,238,95,20
+type:abc
+wait:500
+differs:meter@20
+shot:password-weak
+type:DEF12345
+wait:500
+differs:meter@20
+shot:password-good
+
+# Esc clears the focused box (Sys_keyboard.cpp): the meter is back to empty; Cancel closes the form and nothing went
+# to the server.
+key:Escape
+wait:800
+differs:meter@20
+shot:password-cleared
+click:456,342
+wait:1000
+quiet:out@2
+shot:password-closed

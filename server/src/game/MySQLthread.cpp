@@ -67,6 +67,7 @@ void __fastcall MySQLthread::Execute()
             }
             catch (...)
             {
+                verity::port::DatabaseStatementFailed(task->query_type); // A-DBERROR: logged, nothing else changes
             }
         }
         if (!job)

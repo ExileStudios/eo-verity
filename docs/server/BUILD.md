@@ -89,6 +89,26 @@ More test runs, all optional:
   with boundary-length, break-byte, NUL and random data, from characters that are in the game (`--admin`: with
   privilege 4, adding every `$` command). The usage line is at the top of tools/flows/FuzzFlow.h; each fault leaves
   an ASan report and the packets before it in the output folder.
+  - `--version both` (or `0.3.29`) runs a mixed server and alternates 0.0.28 and 0.3.29K connections. It adds the
+    0.3 pairs before the game, the 0.3 parsers' own payloads (the 0.3 item types held, titles, lookups, captcha
+    answers, each with junk after its fields) and families 52 (BOSS) and 249 (CAPTCHA).
+  - After each family the server must answer a new connection's init within 10 s, else the run records a hang.
+    A packet that takes over 5 s (a new login included) is printed as `slow:`.
+  - After each packet the connection must still answer (a refresh in the game, the recover button before it), or
+    it is replaced by a new one, so no packet goes into a connection that has stopped listening. The packets after
+    which one did are counted at the end (`silenced after`): still open, yet not answering. One the server closed
+    is a drop, not counted. The fuzz connections answer the server's pings, so none is removed for missing them.
+    The original's own silence: ACCOUNT NEW from a character in the game, with a name that exists or a wrong session
+    code, sets `removing` without marking the list dirty (the AccountCreate result in Packets.cpp, as in 0.0.28).
+    The connection then gets nothing, not even pings, and ignores what it is sent, until the third ping round
+    after it removes it: within a minute at 20 s a round, 62 to 99 s measured on a debug build. Other players are
+    answered as usual meanwhile.
+  - `--short` is the gate's run: `verity-check --root` runs it as its `fuzz` stage (`--no-fuzz` leaves it out), and with
+    `--sanitizers` against the asan build, whose reports fail it. It fuzzes the families the 0.3 work touches, from
+    both clients, with every 0.3 payload and 2 of the random ones per family and action, in about twelve minutes:
+    most packets end their connection, and each costs a new login.
+    The longer run is the script without `--short`: every family and payload, with `--rounds`, `--seed` and
+    `--families`, or fuzz.sh with the same options under ASan.
 - **The lockstep replay of an oracle run.** Build a `*-clang-hooks` preset (`-DVERITY_TEST_HOOKS=ON`; never a
   server for players: it adds `test.*` console commands and the replay's seed, clock and id hooks), then run
   `verity-flow replay --exe <hooks verity-server> --dbtool <verity-dbtool> --root <server folder> --trace
@@ -101,6 +121,35 @@ More test runs, all optional:
 
 `compat/core` alone has no third-party dependencies; it also builds with Emscripten (wasm32, no threads), and the
 top-level `CMakeLists.txt` forces the server off under Emscripten.
+
+## The developer suite
+
+    verity-test --only server                    # one build, every deterministic test; exit 0 or 1
+
+The quick check a developer runs while working, from a fresh clone: the server half of `verity-test`
+(tools/test/ServerHalf.h). It configures and builds the primary preset once (windows-clang, linux-clang elsewhere),
+and runs ctest on it, the developer tools' own tests (`devtools_tests`) among them. About 50 s on a built tree; a
+first build adds the compile. It needs `VCPKG_ROOT` and the toolchain of "Requirements", and nothing else: no game
+data, no archive, no network, no port. The only processes it starts are the build's own programs, on temporary
+folders (`programs_tests`, tests/server/app/programs_test.cpp). The half's last line is `server: OK (<seconds> s)` or
+`server: FAILED: <step>`.
+
+- `world_tests` is its core: the whole server in the test process (tests/server/world). TGUI is built as the server
+  builds it (LoadMainForm, FormCreate) in a fresh folder under the test's working folder, connections are in-process
+  fakes handed to the socket stand-in, the game timer fires when the test ticks it (each tick moves a fake clock on by
+  15.625 ms), and the database is SQLite made from the schema. The tests send the clients' own packets and check the
+  server's bytes.
+- Decision: the world's pub files are written from records the tests author (tests/server/world/WorldData.h), in the
+  layout the server's own loaders read, because the loaders need files (a missing one makes its loader try the next
+  file number for ever) and the licensed game data must not be needed or copied.
+- Left out, because they open a socket or start a process: the `Listeners`, `Proxies` and `SocketFixture` suites and
+  `ConsoleDeathTest`. verity-check runs them on every preset.
+- A test that needs an input it does not have prints `SKIPPED: <what>: needs <input>`, one line per input (for
+  example the MariaDB backend's tests: `needs VERITY_TEST_MYSQL=host:port`); a skip that only another build can run
+  says `needs another build (...)`.
+
+The long gates stay the release gates: verity-check below (every compiler, the sanitizers, the live flows with
+`--root`, the fuzzer, the lockstep replays).
 
 ## The check gate
 
@@ -122,8 +171,13 @@ Then, from the repository's root, every commit passes:
 The live stages (`--root`) run `verity-flow` (tools/flows), built by the primary preset.
 
 The lockstep replays (`--replays`) read the 0.0.28 archive's `GameServer` folder: `--archive DIR`, `VERITY_ARCHIVE`,
-or `VERITY_GAME_DATA` naming a folder laid out as the 0.0.28 archive (its `GameServer`). Without one they stop with an
-error.
+or `VERITY_GAME_DATA` naming a folder laid out as the 0.0.28 archive (its `GameServer`). `--replays` without one stops
+the run, as does an archive that is named but has no `src/` (tools/check/tests/check_test.cpp tests it).
+
+Two other outside inputs. `VCPKG_ROOT` must name a vcpkg checkout: without it verity-check stops at once ("verity-check:
+set VCPKG_ROOT to a vcpkg checkout"), before the format step, since every later step builds. `--oracle DIR` (default:
+`oracle-out` next to the repository, outside the clone) holds the oracle captures; only the live stages read it
+(`--root`: the packet tests' trace-confirmed files, and `--replays`).
 
 ## vcpkg overlay
 

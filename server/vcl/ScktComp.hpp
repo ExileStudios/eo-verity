@@ -54,12 +54,22 @@ public:
     void received(const std::string& bytes) { inbox_ += bytes; }
     void closeQuietly(); // closes without events (Active = false)
     verity::net::Connection& connection() const { return *connection_; }
+    // A-VERSIONS: the connection's client is a 0.3.29K client (set from its init packet).
+    bool v03() const { return v03_; }
+    void setV03(bool v03) { v03_ = v03; }
+    // A-V03-CAPTCHA: the captcha the connection's player must answer ("" for none), and its kills since the last one.
+    const std::string& v03Captcha() const { return v03Captcha_; }
+    void setV03Captcha(std::string text) { v03Captcha_ = std::move(text); }
+    int& v03Kills() { return v03Kills_; }
 
 private:
     TServerSocket* server_;
     std::shared_ptr<verity::net::Connection> connection_;
     std::string inbox_;
     bool connected_ = true;
+    bool v03_ = false;
+    std::string v03Captcha_;
+    int v03Kills_ = 0;
 };
 
 class TServerWinSocket : public TObject {
@@ -100,6 +110,10 @@ public:
     // Port internals (new code). The application gives the listeners and a way to run a call later on the loop.
     using Poster = std::function<void(std::function<void()>)>;
     void attach(verity::net::Endpoint* endpoint, Poster post);
+    // The in-process tests (tests/server/world): no listener opens; Active = true only marks the server active, and
+    // each connection is handed in by acceptInProcess, as a listener's accept would hand it.
+    void attachInProcess(Poster post);
+    void acceptInProcess(std::shared_ptr<verity::net::Connection> connection) { accepted(std::move(connection)); }
     void disconnected(TCustomWinSocket* socket); // after OnClientDisconnect: release the id, free later
     std::size_t clientCount() const { return clients_.size(); }
     // The WebSocket extension channel (docs/server/PROTOCOL-EXT.md): each text frame, and the end of each
@@ -120,6 +134,7 @@ private:
     void fireError(TCustomWinSocket* socket, TErrorEvent event, int code);
 
     bool active_ = false;
+    bool inProcess_ = false;
     int port_ = 0;
     verity::net::Endpoint* endpoint_ = nullptr;
     Poster post_;

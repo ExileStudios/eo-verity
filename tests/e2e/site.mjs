@@ -9,7 +9,7 @@
 //   4. file missing: a 404 for the file on a fresh profile draws the shipped default, Modern, with the gear there, and
 //      the console warns that the file was not read.
 // Cases 1 to 3 share one browser profile and one page origin (--profile, --web-port), so the saved choice carries.
-// README.md "Site configuration"; docs/client/ADAPTATIONS.md "The site's settings file".
+// docs/OPERATING.md "Site configuration"; docs/client/ADAPTATIONS.md "The site's settings file".
 //
 // Usage: node site.mjs <build dir>   (VERITY_SERVER_BIN names the server's binaries, as for client.mjs --server)
 import { spawnSync } from 'node:child_process';

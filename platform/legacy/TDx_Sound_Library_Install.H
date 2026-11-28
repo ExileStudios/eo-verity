@@ -16,6 +16,7 @@
 #define DSBPLAY_LOOPING 0x00000001
 #define DSBVOLUME_MAX 0
 #define DSBVOLUME_MIN (-10000)
+#define DSBCAPS_CTRLFREQUENCY 0x00000020
 #define DSBCAPS_CTRLVOLUME 0x00000080
 #define DSBCAPS_GLOBALFOCUS 0x00008000
 #define DSBCAPS_GETCURRENTPOSITION2 0x00010000
@@ -79,6 +80,8 @@ public:
     bool __fastcall Play(DWORD priority, DWORD flags);
     bool __fastcall Stop();
     bool __fastcall SetVolume(long volume);
+    // The 0.3 clients' pitch: the buffer plays at `frequency` samples a second.
+    bool __fastcall SetFrequency(DWORD frequency);
 
 private:
     friend class PlayingProperty;

@@ -1,0 +1,15 @@
+{
+  "name": "v03_config_limits",
+  "what": "S3 with [v03] skins = 6, hair_styles = 30 and name_max_length = 14: a 0.3.29K connection's login gets LOGIN CONFIG with them (07 fe 1f fe 0f), then the original's reply; a 0.0.28 connection gets the original's reply alone",
+  "provenance": "derived",
+  "env": {"VERITY_GAME_CLIENTS": "0.0.28, 0.3.29", "VERITY_V03_SKINS": "6", "VERITY_V03_HAIR_STYLES": "30", "VERITY_V03_NAME_MAX_LENGTH": "14"},
+  "steps": [
+    {"connect": "a", "version": [0, 3, 29], "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"send": "a", "packet": [4, 1, "'nosuchname' ff 'secret1' ff"]},
+    {"expect": "a", "packet": [4, 220, "07 fe 1f fe 0f"]},
+    {"expect": "a", "packet": [4, 3, "02 fe 'NO'"]},
+    {"connect": "b", "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"send": "b", "packet": [4, 1, "'nosuchname' ff 'secret1' ff"]},
+    {"expect": "b", "packet": [4, 3, "02 fe 'NO'"]}
+  ]
+}

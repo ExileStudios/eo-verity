@@ -1,5 +1,5 @@
 // verity-assets as the tools package lays it out (the program, startup-assets.json and the drawn faces in fonts/ side
-// by side), run on stand-in data; and its command line. The packages' own checks are verity-release's
+// by side), run on stand-in data for 0.3.29K; and its command line. The packages' own checks are verity-release's
 // (tools/release/tests).
 #include "Fixtures.h"
 #include "SoundFont.h"
@@ -61,6 +61,39 @@ void KeptBank(const Folder& root, const fs::path& out)
     RecordBank(step);
 }
 
+TEST(ToolsPackageTest, Version0329kRunsFromThePackage)
+{
+    Folder root;
+    const fs::path program = Package(root);
+    StandInData(root);
+    const std::string added = Dib(1, 1, 9);
+    root.write("Endless03X-K/gfx-update/002-00170.bmp", test::Bmp(added));
+    root.write("Endless03X-K/gfx/gfx026.egf", test::Library(test::BitmapTree({{101, Dib(1, 1, 2)}})));
+    root.write("Endless03X-K/data/dat013.edf", "captcha");
+    root.write("Endless03X-K/Endless.exe", "MZ never run");
+    root.write("Endless03X-K/gfx/EgfUpdater.EXE", "MZ never run");
+    // The music bank is made once per data set; a current one is kept.
+    const fs::path out = root.path() / "assets-0.3.29k";
+    KeptBank(root, out);
+    const tools::ProcessOutput done =
+        RunTool(program, {"--version", "0.3.29k", "--from", Shown(root.path() / "data-0.0.28"), "--update",
+                          Shown(root.path() / "Endless03X-K"), "--out", Shown(out)});
+    ASSERT_EQ(done.code, 0) << done.output;
+    EXPECT_NE(done.output.find("update: 2 files copied, 1 bitmaps written into the libraries"), std::string::npos)
+        << done.output;
+    EXPECT_NE(done.output.find("fonts: 1 faces copied"), std::string::npos) << done.output;
+    EXPECT_TRUE(root.has("assets-0.3.29k/gfx/gfx026.egf"));
+    EXPECT_TRUE(root.has("assets-0.3.29k/data/dat013.edf"));
+    EXPECT_FALSE(root.has("assets-0.3.29k/Endless.exe"));
+    EXPECT_FALSE(root.has("assets-0.3.29k/gfx/EgfUpdater.EXE"));
+    const auto bitmaps = test::Bitmaps(root.read("assets-0.3.29k/gfx/gfx002.egf"));
+    EXPECT_EQ(bitmaps.at(170), added);
+    EXPECT_EQ(bitmaps.at(101), Dib(1, 1, 1));
+    EXPECT_EQ(root.read("assets-0.3.29k/verity/fonts/Arial-7.eofont"), "EOFN arial 7");
+    EXPECT_TRUE(root.has("assets-0.3.29k/verity/manifest.json"));
+    EXPECT_FALSE(root.has("assets-0.3.29k/verity/startup")); // no 0.3.29K start-up list beside the program
+}
+
 TEST(ToolsPackageTest, The0028StepWithASiteServer)
 {
     Folder root;
@@ -81,6 +114,7 @@ TEST(CommandLineTest, UsageErrorsAreExit2AndFailuresExit1)
     const fs::path program = Package(root);
     for (const std::vector<std::string>& wrong :
          std::vector<std::vector<std::string>>{{"--frm", "x"},
+                                               {"--version", "0.2"},
                                                {"--server", "127.0.0.1:9000", "--site-server", "a.org:443"},
                                                {"--fonts-only=1"},
                                                {"--out"},
@@ -92,6 +126,7 @@ TEST(CommandLineTest, UsageErrorsAreExit2AndFailuresExit1)
     EXPECT_NE(site.output.find("verity-assets: --site-server: the port must be 1-65535 and not 8078"),
               std::string::npos)
         << site.output;
+    EXPECT_EQ(RunTool(program, {"--version", "0.0.28", "--update", "x", "--from", "y"}).code, 1);
     EXPECT_EQ(RunTool(program, {"--from", Shown(root.path() / "nowhere"), "--out", Shown(root.path() / "o")}).code, 1);
     const tools::ProcessOutput help = RunTool(program, {"--help"});
     EXPECT_EQ(help.code, 0);

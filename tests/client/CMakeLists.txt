@@ -34,13 +34,32 @@ add_test(NAME client_tests COMMAND client_tests)
 # The game units themselves, for the fixes made to them (ADAPTATIONS.md): built with the legacy prelude, as in the game.
 if(TARGET verity_game)
     add_executable(client_game_tests $<TARGET_OBJECTS:client_tests_main> $<TARGET_OBJECTS:client_tests_no_dialogs>
-        game/SweepTest.cpp game/DrawRateTest.cpp game/HunkTest.cpp)
+        game/SweepTest.cpp game/DrawRateTest.cpp game/HunkTest.cpp game/PacketTest.cpp game/PubTest.cpp
+        game/ConfigTest.cpp)
+    target_compile_definitions(client_game_tests PRIVATE VERITY_PRESETS_DIR="${CMAKE_CURRENT_LIST_DIR}/../../presets")
     target_link_libraries(client_game_tests PRIVATE verity_game compat::vcl verity_platform_legacy verity_doctest)
     verity_client_legacy_options(client_game_tests)
     if(EMSCRIPTEN)
         target_link_options(client_game_tests PRIVATE -sENVIRONMENT=node -sNODERAWFS=1)
     endif()
     add_test(NAME client_game_tests COMMAND client_game_tests)
+endif()
+
+# The same draw rate, packet and pub file tests on the 0.3.29K units (client/adapt/DrawRate.cpp built for that tree,
+# its 6 ms ticks), and K's own setup.ini parser on the presets.
+if(TARGET verity_game_0329k)
+    add_executable(client_game_tests_0329k $<TARGET_OBJECTS:client_tests_main>
+        $<TARGET_OBJECTS:client_tests_no_dialogs> game/DrawRateTest.cpp game/ConfigTest03.cpp game/ClockTest03.cpp
+        game/MenuTest03.cpp game/PacketTest.cpp game/PubTest.cpp game/HunkTest03.cpp)
+    target_compile_definitions(client_game_tests_0329k PRIVATE
+        VERITY_PRESETS_DIR="${CMAKE_CURRENT_LIST_DIR}/../../presets")
+    target_link_libraries(client_game_tests_0329k PRIVATE verity_game_0329k compat::vcl verity_platform_legacy
+        verity_doctest)
+    verity_client_legacy_options(client_game_tests_0329k)
+    if(EMSCRIPTEN)
+        target_link_options(client_game_tests_0329k PRIVATE -sENVIRONMENT=node -sNODERAWFS=1)
+    endif()
+    add_test(NAME client_game_tests_0329k COMMAND client_game_tests_0329k)
 endif()
 
 # The GDI oracle: compares the platform's GDI rules with this machine's GDI (Windows only, run by verity-clientdev

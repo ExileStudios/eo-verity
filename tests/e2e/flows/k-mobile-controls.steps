@@ -1,0 +1,135 @@
+# 0.3.29K on a phone (mobile-controls.steps for 0.0.28): the touch controls only, the keyboard that follows K's text
+# boxes, K's More page (Tab, Esc, its Alt shortcuts) and the window menu by touch, for K's tester/heroine (made by
+# k-new-player.steps, Secret12) seeded by mobile-controls.seed.json. Run in both orientations:
+#   client.mjs <K build> --server --server-setting game.clients=0.3.29 --steps-file flows/k-new-player.steps
+#   mobile.mjs <K build> --server --server-reuse --seed flows/mobile-controls.seed.json --steps-file THIS
+#   ... --width 412 --height 915   (portrait: the controls below the picture)
+# K's hit boxes: Play Game 115,340, Connect 405,402, the first slot's Login 530,107, the message box's OK 418,197
+# (client/game-0.3.29k/Sys_mouse.cpp); its chat line is 120,309 (Packetproces.cpp).
+
+# The login typed on the phone: Play Game gives the account box the focus, so the keyboard comes up by itself; Tab
+# moves to the password box and it stays; the tap on Connect, outside every box, puts it away.
+wait:8000
+keyboard:down
+tap:115,340
+keyboard:up
+type:tester
+key:Tab
+wait:800
+type:Secret12
+wait:800
+tap:405,402
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:530,107
+at:60
+wait:1500
+# "Safety comment (once)": OK.
+tap:418,197
+wait:1000
+shot:in-game
+pageshot:in-game
+# The chat line is there but the keyboard waits until it is asked for; a tap on a game button does not bring it up.
+keyboard:down
+tap:80,350
+wait:1500
+keyboard:down
+
+# The pad: a touch on an arm holds that arrow key, and she walks. The arm is one whose tile no npc stands on or beside
+# (free:), so none can step onto it first.
+at
+free:1,0 0,1 -1,0 0,-1
+pad:free@250
+walked:free
+shot:pad-walked
+
+# Attack: the pad turns her to a snake, Attack (Ctrl, held while touched) swings until it dies.
+attack:6
+packet:out OP_ATTACK
+shot:attacked
+
+# Sit (F11, OP_REST) and stand; an emote (the number pad's 1: Happy) from the Emote page.
+wait:1500
+control:sit
+packet:out OP_REST
+wait:2000
+pageshot:controls-sitting
+control:sit
+packet:out OP_REST
+wait:2000
+control:emotes
+wait:300
+control:emote-happy
+packet:out OP_EMOTE
+shot:emote
+
+# The More page: K's keys, each noted as the canvas gets it. Alt+P asks for the paperdoll of the player whose menu is
+# open (none here: the server answers nothing, ADAPTATIONS A029). Then her own: a long press on her figure is K's
+# right click there, which asks for it (Sys_mouse.cpp); Esc closes it. K reads no Alt key while a window is open
+# (Sys_keyboard.cpp, IsAnyWindowOpen), so Alt+P comes first. Tab toggles the minimap (twice: back as it was).
+eval:(window.keysSeen = [], document.getElementById('canvas').addEventListener('keydown', (event) => window.keysSeen.push(`${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.code}`)), 'noting keys')
+control:more
+wait:300
+pageshot:more-page
+control:more-paperdoll
+packet:out OP_PAPERDOLL
+wait:1500
+longpress:320,135
+packet:out OP_PAPERDOLL
+packet:in OP_PAPERDOLL
+wait:1500
+shot:paperdoll
+control:more
+control:more-esc
+wait:1500
+shot:paperdoll-closed
+control:more
+control:more-map
+wait:1500
+shot:minimap
+control:more
+control:more-map
+wait:1500
+control:more
+control:more-hotkeys
+wait:1000
+shot:hotkey-window
+control:more
+control:more-esc
+wait:1000
+eval:(() => { const seen = window.keysSeen.splice(0).join(' '); const want = 'Alt+AltLeft Alt+KeyP Escape Tab Tab Alt+AltLeft Alt+KeyH Escape'; if (seen !== want) throw new Error(`keys: ${seen}`); return seen; })()
+
+# The hotkey bar: a tap is F1, held it is Shift+F1 (the second row, Sys_keyboard.cpp, as 0.0.28's spell bar).
+control:spells
+control:F1
+wait:600
+hold:F1@800
+wait:600
+control:back
+eval:(() => { const seen = window.keysSeen.splice(0).join(' '); if (seen !== 'F1 Shift+ShiftLeft Shift+F1') throw new Error(`keys: ${seen}`); return seen; })()
+
+# The window menu by touch: the bar's button, then Minimap > Minimap Grid, ticked.
+press:[aria-label="Window menu"]
+press:button:has-text("Minimap ▸")
+press:[data-command="183"]
+wait:1500
+eval:(() => { const item = document.querySelector('[data-command="183"]'); if (item.getAttribute('aria-checked') !== 'true') throw new Error('Minimap Grid is not ticked after the pick'); return item.textContent; })()
+pageshot:window-menu
+press:[aria-label="Window menu"]
+
+# Chat: the Chat control brings the keyboard up on the chat line (the screen 260 px shorter, as a phone's keyboard
+# leaves it); Enter says the line and puts it away.
+control:chat
+keyboard:up
+osk:260
+pageshot:chat-keyboard
+type:hello from the phone
+key:Enter
+said:hello from the phone
+keyboard:down
+osk:0
+wait:1000
+shot:chatted
+pageshot:chatted
+touchlog

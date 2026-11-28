@@ -30,6 +30,7 @@ away:pad-right
 wait:1500
 eval:(window.keysSeen.length = 0, 'cleared')
 at
+free:-1,0
 pad:left@600
 moved
 eval:(() => { const seen = window.keysSeen.splice(0).join(' '); if (seen !== 'ArrowLeft') throw new Error(`keys: ${seen}`); return seen; })()
@@ -45,6 +46,7 @@ packet:out OP_ATTACK
 # her, at its end.
 wait:1500
 at
+free:0,1
 pad:down@600
 moved
 eval:(() => { const seen = window.keysSeen.splice(0).join(' '); if (seen !== 'ControlLeft ArrowDown') throw new Error(`keys: ${seen}`); return seen; })()
@@ -56,6 +58,7 @@ call:reconnect-wait
 wait:1500
 eval:(window.keysSeen.length = 0, 'cleared')
 at
+free:1,0
 pad:right@600
 moved
 hold:attack@600
