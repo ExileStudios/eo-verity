@@ -328,6 +328,16 @@ int RunGate(const Options& options, const fs::path& repo, Environment env)
             Run({"cmake", "--preset", primary}, env, repo);
             Run({"cmake", "--build", "--preset", primary, "-j", "4"}, env, repo);
         }
+        Line("== password flow");
+        live("account",
+             {"--mode", "legacy", "--golden", Utf8(repo / "tests" / "server" / "golden" / "account_flow_legacy.json")});
+        live("account", {"--mode", "upgrade"});
+        Line("== dbtool round trip");
+        live("dbtool");
+        Line("== sql flow");
+        live("sql");
+        Line("== folder flow");
+        live("folder");
         live("packets", {"--oracle", Utf8(options.oracle)});
         Line("== resume flow");
         live("resume");

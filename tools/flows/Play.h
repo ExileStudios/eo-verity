@@ -1,6 +1,6 @@
 // A player in the game over the WebSocket, with the extension's text frames (docs/server/PROTOCOL-EXT.md): the hello,
 // the original's character create and select, and the resume token the server sends on entering (ADAPTATIONS.md
-// A-RESUME). The resume flow plays through these.
+// A-RESUME). The resume and dbtool flows play through these.
 #pragma once
 
 #include "AccountFlow.h"
@@ -26,9 +26,10 @@ account::Started Start(const std::filesystem::path& exe, const std::filesystem::
 // A WebSocket session on 127.0.0.1:`ws`; with `hello`, the extension's hello, which must offer resume. Throws
 // FlowError when it does not.
 Session Connect(int ws, bool hello = true);
-// A login's reply code. `retryBusy`: asked again, a second later, while the server answers Busy (its login queue is
-// over its threshold), up to 20 times.
-int LoginCode(Session& s, std::string_view name, std::string_view password, bool retryBusy = false);
+// A login's reply code. `retryBusy`: asked again while the server answers Busy (its login queue is over its
+// threshold); `untilGone`: while it answers LoggedIn, as it does until it has removed the account's last connection.
+int LoginCode(Session& s, std::string_view name, std::string_view password, bool retryBusy = false,
+              bool untilGone = false);
 // A new character on the logged-in session (after the create cooldown); its id. Throws FlowError, with the reply,
 // when the server does not store it.
 long long NewCharacter(Session& s, std::string_view name);

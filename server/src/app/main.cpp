@@ -159,10 +159,11 @@ int main(int argc, char** argv)
             }
         }
         fs::current_path(options.root); // the units open "./config/...", ".\logs\..." relative to their folder
-        // The units write cache/ (the kill counts every second or two, the top lists at shut-down) and never make it:
-        // without it the log filled with "Cannot create file ./cache/kills.chk" and the shut-down ended with exit code
-        // 1. A fresh server folder has none, so it is made here (ADAPTATIONS.md A-FOLDERS).
-        for (const char* folder : {"cache"}) {
+        // The units write logs/ (boot.log first) and cache/ (the kill counts every second or two, the top lists at
+        // shut-down) and never make either. Without logs/ the first write faulted, with no message; without cache/
+        // the log filled with "Cannot create file ./cache/kills.chk" and the shut-down ended with exit code 1. A fresh
+        // server folder has neither, so both are made here (ADAPTATIONS.md A-FOLDERS).
+        for (const char* folder : {"logs", "cache"}) {
             std::error_code made;
             fs::create_directories(folder, made);
             if (made || !fs::is_directory(folder)) {

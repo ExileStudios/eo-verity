@@ -43,6 +43,11 @@ inline constexpr int AC_UPDATE = 5;
 inline constexpr int AC_NEW = 6;
 inline constexpr int AC_SET = 8;
 inline constexpr int AC_PUBLIC = 21;
+inline constexpr int AC_SYN1 = 240;
+
+// Request's pacing: how long a request waits for its reply before it is sent again, and for how long in all.
+inline constexpr Seconds kResend{3.0};
+inline constexpr Seconds kRequestTotal{60.0};
 
 inline constexpr int LOGIN_WRONG_USER = 1;
 inline constexpr int LOGIN_WRONG_PASSWORD = 2;
@@ -72,6 +77,13 @@ struct Packet {
     bool operator==(const Packet&) const = default;
 };
 
+struct RequestOptions {
+    std::optional<std::pair<int, int>> reply; // family and action; none: the request's family, AC_RESULT
+    std::vector<std::string> againOn;         // a reply starting with one of these is a "not yet"
+    Seconds every = kResend;
+    Seconds timeout = kRequestTotal;
+};
+
 class Session {
 public:
     // `preface`: raw bytes sent first (a PROXY protocol header, as a load balancer would). Throws ConnectionError.
@@ -90,10 +102,20 @@ public:
     std::string Accept(const std::string& reply);
 
     void Send(int family, int action, std::string_view data);
-    // The next packet; TimeoutError after `timeout`.
+    // The next packet; TimeoutError after `timeout`. With answerPings, a ping is answered as a client does (and still
+    // returned).
     Packet Recv(Seconds timeout = Seconds(10));
-    // The data of the next packet of this family and action (others are skipped).
+    // The data of the next packet of this family and action: others are skipped, and so is one late copy of the reply
+    // a request got after it was sent again.
     std::string Expect(int family, int action, Seconds timeout = Seconds(10));
+    // Sends a request and returns its reply's data. The original answers some requests only when it is ready for them
+    // and drops the others without a word: a create inside the create cooldown, and a query the database queue drops
+    // (the same kind from the same player as the one it last ran, until its thread has slept 25 ms after it). A
+    // request with no reply within `every` is sent again, as a player presses the button again; a reply that starts
+    // with one of `againOn` (a "not yet", such as LoggedIn while the server still removes the account's last
+    // connection) is also asked again after `every`. Each is a request the original ignores or refuses with no change,
+    // so asking again is what a player does. TimeoutError after `timeout`.
+    std::string Request(int family, int action, std::string_view data, const RequestOptions& options = {});
 
     // The extension channel (WebSocket text frames, docs/server/PROTOCOL-EXT.md).
     void SendText(std::string_view line);
@@ -103,6 +125,9 @@ public:
     void WaitClosed(Seconds timeout = Seconds(10));
     void Close();
 
+    // Off: pings are only returned, as the packet tests' exact streams expect. On: answered as a client does, for a
+    // session longer than the 40 s or so the server keeps a player who does not answer.
+    bool answerPings = false;
     int serverMultiple = 0;
     int clientMultiple = 0;
     int playerId = 0;
@@ -110,6 +135,8 @@ public:
     std::deque<std::string> texts; // text frames not read yet, in order
     std::optional<int> closeCode;  // the server's WebSocket close code, once it closed
     std::string closeReason;
+    // The reply the last request got after it was sent again (Expect skips one late copy of it), if it was.
+    const std::optional<Packet>& stale() const { return stale_; }
 
 private:
     Session(Socket socket, bool websocket) : socket_(std::move(socket)), websocket_(websocket) {}
@@ -123,6 +150,7 @@ private:
     bool websocket_ = false;
     std::string buffer_;
     int count_ = 0;
+    std::optional<Packet> stale_; // the reply a request got after it was sent again
 };
 
 } // namespace verity::flows

@@ -8,7 +8,10 @@
 //    within the Windows double-click time (500 ms) near the first lands exactly where the first did, so it is the
 //    desktop double click (the game itself decides what two clicks mean: two clicks on one inventory cell within
 //    3 of its 127 ms ticks use the item, Ctrl_inventory.cpp); a finger that moves drags with the left button held; a
-//    press held 500 ms in place is the right button, held until the finger lifts. Each button goes down REST_MS after
+//    press held 500 ms in place is the right button, held until the finger lifts. What the finger did is read from
+//    its own events' times: the long-press timer only notices, and a timer that fires late (the page stalled) may run
+//    before a lift or a move the finger made earlier; then it was a tap or a drag after all, and the right button
+//    that timer queued is dropped if it has not gone down yet. Each button goes down REST_MS after
 //    the pointer moved to the finger: the original reads the map tile under the pointer from the last move its timer
 //    handled (every 10th 12 ms tick), and a finger has no hover, so without the rest a tap on a drop, a door or a walk
 //    target acted on the last tap's tile.
@@ -20,16 +23,18 @@
 //    on a tap outside every box, on a tap on any other control, when the phone puts its keyboard away or the page
 //    is put away, and after Enter on the chat line. On the login form the phone's Next key (Enter) on the account
 //    name is the original's Tab, which moves to the password. What is typed there is replayed on the canvas as key
-//    presses of a US keyboard, one key at a time, each held across the game's 12 ms keyboard poll and let go before
-//    the next (the original types a held key once and types nothing while two keys are down); a touch's mouse events
-//    wait for the keys typed before them. Enter, Backspace, Tab, Escape and the arrows are passed on as keys.
+//    presses of a US keyboard, one key at a time, each let go in the same task it went down in: the program holds
+//    the release until a 12 ms keyboard poll has seen the key down (KeyPacing.h), and the original types a held key
+//    once, again after its 480 ms key repeat, and nothing while two keys are down. A release sent later, on a timer,
+//    would come late whenever the page stalls (a slow frame, a collection), and the game would see the key held
+//    through the stall and repeat it. A touch's mouse events wait for the keys typed before them. Enter, Backspace,
+//    Tab, Escape and the arrows are passed on as keys.
 // Desktop browsers (a fine pointer) get none of this.
 'use strict';
 
 (function () {
   if (!matchMedia('(pointer: coarse)').matches) return;
 
-  const HOLD_MS = 60; // longer than the 12 ms poll, far shorter than the 480 ms key repeat
   const GAP_MS = 40;
   const TAB_GAP_MS = 34 * 12; // the original ignores a Tab within 32 ticks of the last one (Sys_keyboard.cpp)
   const ACCOUNT_BOX = 1; // EditId_AccountName (Sys_edits.h)
@@ -107,8 +112,7 @@
       if (key.shift) send('keydown', SHIFT, true);
       send('keydown', key, key.shift);
       if (key.code === 'Tab') lastTab = performance.now();
-      await wait(HOLD_MS);
-      send('keyup', key, key.shift);
+      send('keyup', key, key.shift); // no wait between: see item 4
       if (key.shift) send('keyup', SHIFT, false);
       await wait(GAP_MS);
     }
@@ -353,6 +357,24 @@
   function mouseAfter(delayMs, ...event) {
     queued = queued.then(() => playing).then(() => (delayMs > 0 ? wait(delayMs) : null)).then(() => mouse(...event));
   }
+  // The same, for the events of a long press's right button: dropped if `right` was called off before their turn.
+  function rightAfter(right, delayMs, ...event) {
+    queued = queued.then(() => playing).then(() => (delayMs > 0 ? wait(delayMs) : null)).then(() => {
+      if (right.off) return;
+      if (event[0] === 'pointerdown') right.sent = true;
+      mouse(...event);
+    });
+  }
+  // Whether the finger's event came before the long press was due, by the event's own time (see item 2).
+  const beforeLongPress = (finger, event) => event.timeStamp - finger.t0 < LONG_PRESS_MS;
+  // A late long-press timer made `finger` a right press, but its event says it lifted or moved before the press was
+  // due: the right button is called off, unless it has already gone down (then the right press stands).
+  function callOffRight(finger, event) {
+    if (finger.mode !== 'right' || finger.right.sent || !beforeLongPress(finger, event)) return false;
+    finger.right.off = true;
+    finger.mode = 'pending';
+    return true;
+  }
   // The page put away mid-touch (letGo above): a held button is let go, and the next touch starts afresh.
   function dropFinger() {
     if (!finger) return;
@@ -375,20 +397,22 @@
       event.preventDefault(); // no compatibility mouse events, and the keyboard field keeps the focus
       if (finger) return; // a second finger does nothing
       finger = { id: event.pointerId, x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY,
-        mode: 'pending' };
+        t0: event.timeStamp, mode: 'pending' };
       canvas.setPointerCapture?.(event.pointerId);
       finger.timer = setTimeout(() => {
         if (finger?.mode !== 'pending') return;
         finger.mode = 'right';
+        finger.right = { off: false, sent: false };
         navigator.vibrate?.(15);
-        mouseAfter(0, 'pointermove', finger.x0, finger.y0, -1, 0);
-        mouseAfter(REST_MS, 'pointerdown', finger.x0, finger.y0, 2, 2);
+        rightAfter(finger.right, 0, 'pointermove', finger.x0, finger.y0, -1, 0);
+        rightAfter(finger.right, REST_MS, 'pointerdown', finger.x0, finger.y0, 2, 2);
       }, LONG_PRESS_MS);
       return;
     }
     finger.x = event.clientX;
     finger.y = event.clientY;
     if (event.type === 'pointermove') {
+      if (far(finger.x, finger.y, finger.x0, finger.y0, SLOP_PX)) callOffRight(finger, event);
       if (finger.mode === 'pending' && far(finger.x, finger.y, finger.x0, finger.y0, SLOP_PX)) {
         clearTimeout(finger.timer);
         finger.mode = 'drag';
@@ -396,13 +420,14 @@
         mouseAfter(REST_MS, 'pointerdown', finger.x0, finger.y0, 0, 1);
       }
       if (finger.mode === 'drag') mouseAfter(0, 'pointermove', finger.x, finger.y, -1, 1);
-      else if (finger.mode === 'right') mouseAfter(0, 'pointermove', finger.x, finger.y, -1, 2);
+      else if (finger.mode === 'right') rightAfter(finger.right, 0, 'pointermove', finger.x, finger.y, -1, 2);
       return;
     }
     // pointerup or pointercancel: the finger lifted
     clearTimeout(finger.timer);
     const done = finger;
     finger = null;
+    callOffRight(done, event);
     if (done.mode === 'drag') {
       mouseAfter(0, 'pointerup', done.x, done.y, 0, 0);
     } else if (done.mode === 'right') {

@@ -24,6 +24,27 @@ verity-server [--root DIR] [--config FILE] [--forbid-port N]...
   simply means every setting takes its default.
 - `--forbid-port`: adds to `[network] forbid_ports`.
 
+## Security
+
+Read this before a server is opened to the public.
+
+- **The original's password storage is readable.** `[security] password_hash = legacy` keeps 0.0.28's
+  `ENCODE(password, 'eoeokeyendl')`: reversible obfuscation with a key in the code, not hashing. Anyone who gets the
+  database, or a backup of it, reads every password.
+- **Use argon2id.** The example config sets `password_hash = argon2id`, so a new install hashes from the start: a
+  database made by `verity-dbtool init` already has the `password_hash` column it needs. An existing database (or a
+  MySQL one made from `schema.mysql.sql`) needs `verity-dbtool upgrade-schema` once; the steps are under
+  [security] below. Legacy accounts keep logging in and are hashed at their next good login (`upgrade_on_login`, on by
+  default), or all at once with `verity-dbtool migrate-passwords`.
+- **A config without the key stays legacy.** The built-in default is `legacy`, so a 1.0.0 `verity.ini`, which has no
+  `password_hash` line, behaves exactly as before.
+- **Passwords are case-insensitive.** The original lower-cases every password and drops some symbols before it
+  stores or compares it (`Db_SanitizeString`, at create, login and change), and both schemes keep that, so existing
+  accounts still log in and 0.0.28's rules hold: `Secret12` and `secret12` are the same password, and so are `pass'1`
+  and `pass1`. Tell your players.
+- **The connection is not encrypted.** The client sends the password inside the EO packet encoding, which is not
+  encryption; hashing protects the database, not the wire. Have the browser client connect with `wss://`.
+
 ## Every key
 
 The value in brackets is the default.
@@ -177,8 +198,14 @@ from.
     clamped, not refused.
   - The connection uses latin1, so the game's bytes are stored unchanged.
 - **Moving data.**
-  - `verity-dbtool import <dump.sql> <db.sqlite>` loads a mysqldump into SQLite.
-  - `verity-dbtool export <db.sqlite> <out.sql>` writes one out.
+  - `verity-dbtool import <dump.sql> <db.sqlite>` loads a mysqldump into SQLite, or an export of ours. The new database gets the
+    `password_hash` column when the dump has it, so a backup made under argon2id restores; a 1.0.0 dump, which has none,
+    imports as before.
+  - `verity-dbtool export <db.sqlite> <out.sql>` writes one out. It leaves out `endl_resume_tokens`, the server's
+    resume tokens: they are session state that lives `resume_window_s` seconds, not data worth a backup, and a
+    restored server starts without them (a player who dropped just before the backup logs in again).
+  - A dump that does have token rows (an export by 1.0.0 or 1.0.1, or a mysqldump) still imports: the table is made
+    with the server's own schema and the rows go in. The server deletes the expired ones when it starts.
   - `verity-dbtool upgrade-schema`, `migrate-passwords` and `restore-accounts`: see [security] below.
   - A missing dump, database or backup is named and nothing is made: exit code 5 for what a command reads, 4 for the
     database it changes (SCHEMA.md, "Tools").
@@ -187,7 +214,7 @@ from.
 
 | key | default | meaning |
 |---|---|---|
-| `password_hash` | `legacy` | `legacy`: the original's storage, unchanged. `argon2id`: Argon2id hashes (libsodium). |
+| `password_hash` | `legacy` | `legacy`: the original's storage, unchanged. `argon2id`: Argon2id hashes (libsodium). The default applies when the key is missing (every 1.0.0 config); the example config sets `argon2id` (Security, above). |
 | `memory_kib` | `19456` | argon2id: memory per hash, in KiB (8192 to 1048576). |
 | `iterations` | `2` | argon2id: passes over that memory (1 to 32). |
 | `parallelism` | `1` | argon2id: lanes. Must be 1: libsodium's Argon2id uses one lane. |
@@ -206,7 +233,8 @@ public server, have the browser client connect with wss:// (`wss_enabled`, or a 
 
 1. Stop the server.
 2. `verity-dbtool upgrade-schema data/endless_db.sqlite` (MySQL: `verity-dbtool upgrade-schema --config config/verity.ini`)
-   adds the `password_hash` column (SCHEMA.md). The server refuses to start under argon2id without it.
+   adds the `password_hash` column (SCHEMA.md). The server refuses to start under argon2id without it. A database
+   made by `verity-dbtool init` has it already.
 3. Set `password_hash = argon2id` and start the server. From then on:
    - new accounts and changed passwords are hashed;
    - accounts with a legacy value still log in, and are hashed at that login when `upgrade_on_login = on`.

@@ -160,7 +160,7 @@ every build). It keeps no test hooks. Everything else is configured, not built i
   - listeners, ports and bind addresses;
   - `wss://` with a certificate, and proxies;
   - MariaDB/MySQL instead of SQLite;
-  - password hashing;
+  - password hashing: read [Security](docs/server/CONFIG.md#security) before a server goes public;
   - the seamless reconnect's window.
 
   Every key has a default and can also come from the environment (`VERITY_NETWORK_WS_PORT=8080`,

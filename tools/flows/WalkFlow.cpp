@@ -112,17 +112,29 @@ void FirstSwing(const Options& o, Checks& check)
         const auto [direction, index] = *near;
         const std::vector<Packet> answers = c.Swing(direction);
         const std::vector<std::string> answered = Has(answers, OP_NPC, {AC_RESULT, AC_CONFIRM, AC_HIT});
+        // A swing at an empty tile gets no answer (Attack_Execute finds no npc there) [code]. The snake wanders on its
+        // own clock, and the swing goes out kActionGap after the view: it may step off before the swing reaches the
+        // server and back before the next view. Every step it takes in range is an NPC SET [code], so a snake that
+        // moved since the view is a new try, and one that did not must be hit.
+        const auto moved = NpcMoves(answers, index);
         if (answered.empty()) {
+            if (!moved.empty()) {
+                return false;
+            }
             const View again = c.Look();
             const Npc* now = again.Find(index);
             const Npc* then = view.Find(index);
             if (now == nullptr || now->x != then->x || now->y != then->y) {
-                return false; // the snake stepped away before the swing reached it
+                return false;
             }
+        }
+        std::string steps;
+        for (const auto& [x, y] : moved) {
+            steps += (steps.empty() ? "" : ", ") + Tile(x, y);
         }
         check(!answered.empty(), "the first swing at snake " + std::to_string(index) +
                                      " beside the player is answered (" + std::to_string(answered.size()) +
-                                     " answer(s))");
+                                     " answer(s); its steps meanwhile: [" + steps + "])");
         return true;
     });
 }

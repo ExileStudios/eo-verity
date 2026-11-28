@@ -45,7 +45,27 @@ std::string ReadPacket(Socket& socket)
     return length + ReadExact(socket, static_cast<std::size_t>(tools::DecodeEoNumber(length)));
 }
 
+// One packet from the client, read back as the server reads it: [action, family, sequence, data...].
+std::string ReadPlain(Socket& socket, int clientMultiple)
+{
+    return tools::DeinterleaveEo(clientMultiple, tools::FlipEoBytes(ReadPacket(socket).substr(2)));
+}
+
+// A packet from the server, as the server writes it.
+std::string ServerPacket(int multiple, int family, int action, std::string_view data)
+{
+    std::string plain;
+    plain += static_cast<char>(action);
+    plain += static_cast<char>(family);
+    plain += data;
+    const std::string payload = tools::FlipEoBytes(tools::InterleaveEo(multiple, plain));
+    return tools::EncodeEoNumber(payload.size(), 2) + payload;
+}
+
 // The init reply the vectors use: accepted, seq 10 * 7 + 3, server multiple 7, client multiple 9, player 1234.
+// The account family's answer to a request (Packets.cpp OP_ACCOUNT, AC_REPLY).
+constexpr int kAccountReply = 4;
+
 const std::string kReply = Hex("0101020a030709df0572657374");
 
 std::string Framed(const std::string& raw)
@@ -68,7 +88,7 @@ TEST(EoClient, FieldsAreBreakTerminated)
 TEST(EoClient, ASessionOverTcpWritesTheRecordedBytes)
 {
     Listener listener = Listener::Loopback();
-    std::string init, accept, login, eleven;
+    std::string init, accept, login, pong, eleven;
     std::thread server([&] {
         Socket peer = listener.Accept();
         init = ReadPacket(peer);
@@ -76,6 +96,7 @@ TEST(EoClient, ASessionOverTcpWritesTheRecordedBytes)
         accept = ReadPacket(peer);
         login = ReadPacket(peer);
         peer.SendAll(Hex("09fe83ef84ec83ece8e5") + Hex("06fe8895818278")); // a reply, then a ping
+        pong = ReadPacket(peer);
         for (int i = 0; i < 11; ++i) {
             eleven += ReadPacket(peer);
         }
@@ -88,8 +109,9 @@ TEST(EoClient, ASessionOverTcpWritesTheRecordedBytes)
     EXPECT_EQ(s.seqStart, 60);
     s.Send(OP_LOGIN, AC_REQUEST, Fields({"name", "pass"}));
     EXPECT_EQ(s.Recv(), (Packet{OP_LOGIN, 3, "\x03hello"}));
-    EXPECT_EQ(s.Recv(), (Packet{OP_SECURITY, AC_SET, Hex("f80215")})); // returned, not answered
-    EXPECT_EQ(s.seqStart, 60);
+    s.answerPings = true;
+    EXPECT_EQ(s.Recv(), (Packet{OP_SECURITY, AC_SET, Hex("f80215")}));
+    EXPECT_EQ(s.seqStart, 480);
     for (int i = 0; i < 11; ++i) {
         s.Send(OP_ACCOUNT, AC_REQUEST, std::string(1, static_cast<char>(i)));
     }
@@ -97,8 +119,9 @@ TEST(EoClient, ASessionOverTcpWritesTheRecordedBytes)
     EXPECT_EQ(init, InitPacket());
     EXPECT_EQ(accept, Hex("0afe8285815fbe7e8a887e"));
     EXPECT_EQ(login, Hex("0efe817f84f3bff3eee1e1f0ed7fe5"));
-    EXPECT_EQ(eleven, Hex("05fe818082c005fe818182c105fe818282c205fe818382c305fe818482c405fe818582c505fe818682c605fe8187"
-                          "82bd05fe818882be05fe81bf828905fe818a82c0"));
+    EXPECT_EQ(pong, Hex("05fe70eb8167"));
+    EXPECT_EQ(eleven, Hex("05fe8180826805fe8181826905fe8182826a05fe8183826b05fe8184826c05fe8185826d05fe8186826405fe8187"
+                          "826505fe8188826605fe8189826705fe818a8268"));
 }
 
 TEST(EoClient, ARefusedInitSaysItsCode)
@@ -129,6 +152,56 @@ TEST(EoClient, NothingInTimeIsATimeoutAndAClosedServerIsAConnectionError)
     EXPECT_THROW((void)s.Recv(Seconds(0.2)), TimeoutError);
     peer.Close();
     EXPECT_THROW((void)s.Recv(Seconds(5)), ConnectionError);
+}
+
+TEST(EoClient, ARequestWithNoReplyIsSentAgainAndTheLateCopyIsDropped)
+{
+    Listener listener = Listener::Loopback();
+    int requests = 0;
+    std::thread server([&] {
+        Socket peer = listener.Accept();
+        (void)ReadPacket(peer);
+        peer.SendAll(Framed(kReply));
+        (void)ReadPacket(peer); // the accept
+        (void)ReadPlain(peer, 9);
+        ++requests; // the first one is not answered
+        (void)ReadPlain(peer, 9);
+        ++requests;
+        // Both copies answered, then the next packet of the same kind.
+        peer.SendAll(ServerPacket(7, OP_LOGIN, AC_RESULT, "a") + ServerPacket(7, OP_LOGIN, AC_RESULT, "a") +
+                     ServerPacket(7, OP_LOGIN, AC_RESULT, "next"));
+    });
+    Session s = Session::Tcp("127.0.0.1", listener.port());
+    s.Init();
+    RequestOptions options;
+    options.every = Seconds(0.3);
+    EXPECT_EQ(s.Request(OP_LOGIN, AC_REQUEST, "x", options), "a");
+    EXPECT_EQ(s.Expect(OP_LOGIN, AC_RESULT), "next");
+    server.join();
+    EXPECT_EQ(requests, 2);
+}
+
+TEST(EoClient, ANotYetReplyIsAskedAgain)
+{
+    Listener listener = Listener::Loopback();
+    std::thread server([&] {
+        Socket peer = listener.Accept();
+        (void)ReadPacket(peer);
+        peer.SendAll(Framed(kReply));
+        (void)ReadPacket(peer);
+        (void)ReadPlain(peer, 9);
+        peer.SendAll(ServerPacket(7, OP_ACCOUNT, kAccountReply, "\x05wait"));
+        (void)ReadPlain(peer, 9);
+        peer.SendAll(ServerPacket(7, OP_ACCOUNT, kAccountReply, "\x03ok"));
+    });
+    Session s = Session::Tcp("127.0.0.1", listener.port());
+    s.Init();
+    RequestOptions options;
+    options.reply = std::pair{OP_ACCOUNT, kAccountReply};
+    options.againOn = {"\x05"};
+    options.every = Seconds(0.1);
+    EXPECT_EQ(s.Request(OP_ACCOUNT, AC_REQUEST, "y", options), "\x03ok");
+    server.join();
 }
 
 TEST(EoClient, AWebSocketSessionFramesItsPacketsAndReadsTextAndTheClose)

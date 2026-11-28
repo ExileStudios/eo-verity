@@ -336,6 +336,17 @@ int ListenersFlow(const std::vector<std::string>& args)
 
             // Bad settings: the server stops before listening, with the documented message and exit code.
             const int port = FreePort(taken);
+            // argon2id on a database without the password_hash column: a copy of the folder's without it (verity-dbtool
+            // init makes a new database with the column)
+            const fs::path noColumn = root / "data" / "smoke_no_password_hash.sqlite";
+            tools::CopyFileOver(root / "data" / "endless_db.sqlite", noColumn);
+            {
+                Database con(noColumn, Database::Mode::ReadWrite);
+                const auto columns = con.Columns("endl_accounts");
+                if (std::find(columns.begin(), columns.end(), "password_hash") != columns.end()) {
+                    con.Script("ALTER TABLE endl_accounts DROP COLUMN password_hash");
+                }
+            }
             const std::string forbidden = std::to_string(kForbiddenPort);
             const struct {
                 std::string name;
@@ -369,23 +380,28 @@ int ListenersFlow(const std::vector<std::string>& args)
                  2,
                  "[security] memory_kib must be from 8192 to 1048576, got 1024"},
                 {"argon2id without the column",
-                 {{"VERITY_SECURITY_PASSWORD_HASH", "argon2id"}},
+                 {{"VERITY_SECURITY_PASSWORD_HASH", "argon2id"},
+                  {"VERITY_DATABASE_SQLITE_PATH", "data/" + Utf8(noColumn.filename())}},
                  2,
                  "needs the password_hash column; add it with: verity-dbtool upgrade-schema"},
             };
-            for (const auto& c : cases) {
-                std::map<std::string, std::string> env = base;
-                env["VERITY_NETWORK_TCP_PORT"] = std::to_string(FreePort(taken));
-                env["VERITY_NETWORK_WS_PORT"] = std::to_string(FreePort(taken));
-                for (const auto& [key, value] : c.extra) {
-                    env[key] = value;
-                }
-                Server server(exe, root, env);
-                const auto [code, err] = server.Finish();
-                check("bad settings, " + c.name + ": exit " + std::to_string(c.code) + " with message",
-                      code == c.code && err.find(c.text) != std::string::npos,
-                      "exit " + std::to_string(code) + ": " + Stripped(err));
-            }
+            Finally(
+                [&] {
+                    for (const auto& c : cases) {
+                        std::map<std::string, std::string> env = base;
+                        env["VERITY_NETWORK_TCP_PORT"] = std::to_string(FreePort(taken));
+                        env["VERITY_NETWORK_WS_PORT"] = std::to_string(FreePort(taken));
+                        for (const auto& [key, value] : c.extra) {
+                            env[key] = value;
+                        }
+                        Server server(exe, root, env);
+                        const auto [code, err] = server.Finish();
+                        check("bad settings, " + c.name + ": exit " + std::to_string(c.code) + " with message",
+                              code == c.code && err.find(c.text) != std::string::npos,
+                              "exit " + std::to_string(code) + ": " + Stripped(err));
+                    }
+                },
+                [&] { Remove(noColumn); });
 
             // A port already taken by another listener: the server says so and stops (as the original's Terminate did).
             {

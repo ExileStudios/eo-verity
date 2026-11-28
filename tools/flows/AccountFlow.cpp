@@ -72,12 +72,11 @@ Json RunUpgrade(const Options& o)
                     result.set("login_wrong", Login(s, "tester1", "wrong12"));
                     result.set("login_ok", Login(s, "tester1", "secret12"));
                     s.Close();
-                    Sleep(Seconds(5.0)); // the first session's player must be gone, or the account counts as taken
                     result.set("stored_after_login", Stored(db, "tester1"));
                     Session again = Session::Tcp("127.0.0.1", started.tcp);
                     again.Init();
-                    // wrong first: a logged-in session
-                    result.set("login_wrong_again", Login(again, "tester1", "other99"));
+                    // wrong first: a logged-in session; asked again until the first session's player is gone
+                    result.set("login_wrong_again", Login(again, "tester1", "other99", true));
                     result.set("login_again", Login(again, "tester1", "secret12")); // takes no second login
                     again.Close();
                 },
@@ -129,7 +128,6 @@ Json RunMode(const Options& o, const std::string& mode)
             Session s = Session::Tcp("127.0.0.1", started.tcp);
             s.Init();
             result.set("create", Create(s, "tester1", "secret12"));
-            Sleep(Seconds(4.0)); // a request inside the cooldown gets no answer at all
             result.set("create_again", Create(s, "tester1", "other"));
             s.Close();
             Sleep(Seconds(1.0));
@@ -169,18 +167,21 @@ Json ReplyCode(std::string_view data)
 
 Json Create(Session& s, std::string_view name, std::string_view password)
 {
-    s.Send(OP_ACCOUNT, AC_REQUEST, name);
-    const std::string check = s.Expect(OP_ACCOUNT, AC_RESULT);
+    const std::string check = s.Request(OP_ACCOUNT, AC_REQUEST, name);
     if (check.size() >= 2 && check.compare(check.size() - 2, 2, "NO") == 0) {
         return Object({{"check", ReplyCode(check)}});
     }
     const std::string form =
         tools::EncodeEoNumber(static_cast<std::uint64_t>(Number(check)), 2) + static_cast<char>(kBreak) +
         Fields({name, password, "Real Name", "Location", "mail@example.com", "serialc", "serialh"});
-    Sleep(Seconds(4.0)); // account_create_cooldown: 6 at the request, must be down to 4 (one a second, tick aligned)
-    s.Send(OP_ACCOUNT, AC_NEW, form);
-    return Object(
-        {{"check", Object({{"tail", Json::String("OK")}})}, {"create", ReplyCode(s.Expect(OP_ACCOUNT, AC_RESULT))}});
+    // account_create_cooldown is 6 after the request and must be down to 4 when the create's query returns, or the
+    // original drops the create without a word (Packets.cpp, DbQueryType_AccountCreate); it counts down once a game
+    // second, which runs long on a starved server. The request is sent again until it is answered, as a player presses
+    // Create again (Session::Request); its own result sets the cooldown back to 6, so a copy is dropped.
+    RequestOptions options;
+    options.reply = std::pair{OP_ACCOUNT, AC_RESULT};
+    return Object({{"check", Object({{"tail", Json::String("OK")}})},
+                   {"create", ReplyCode(s.Request(OP_ACCOUNT, AC_NEW, form, options))}});
 }
 
 void Settle()
@@ -188,18 +189,19 @@ void Settle()
     Sleep(Seconds(0.3));
 }
 
-Json Login(Session& s, std::string_view name, std::string_view password)
+Json Login(Session& s, std::string_view name, std::string_view password, bool untilGone)
 {
-    Settle();
-    s.Send(OP_LOGIN, AC_REQUEST, Fields({name, password}));
-    return Object({{"code", Json::Integer(Number(s.Expect(OP_LOGIN, AC_RESULT)))}});
+    RequestOptions options;
+    if (untilGone) {
+        options.againOn = {tools::EncodeEoNumber(LOGIN_LOGGED_IN, 2)};
+    }
+    const std::string data = s.Request(OP_LOGIN, AC_REQUEST, Fields({name, password}), options);
+    return Object({{"code", Json::Integer(Number(data))}});
 }
 
 Json Change(Session& s, std::string_view name, std::string_view oldPassword, std::string_view newPassword)
 {
-    Settle();
-    s.Send(OP_ACCOUNT, AC_UPDATE, Fields({name, oldPassword, newPassword}));
-    return ReplyCode(s.Expect(OP_ACCOUNT, AC_RESULT));
+    return ReplyCode(s.Request(OP_ACCOUNT, AC_UPDATE, Fields({name, oldPassword, newPassword})));
 }
 
 Json Stored(const fs::path& db, const std::string& name)

@@ -1,6 +1,6 @@
 // A player who walks and swings in the game, taking the truth from the server's own refresh (OP_REFRESH AC_REQUEST,
-// what F12 sends): where the server has the player and every npc in view. The walk flow plays through it, and puts
-// its character where it wants it in the database before it enters the game.
+// what F12 sends): where the server has the player and every npc in view. The walk and sql flows play through it;
+// each puts its character where it wants it in the database before it enters the game.
 #pragma once
 
 #include "AccountFlow.h"
@@ -97,6 +97,10 @@ std::optional<std::pair<int, long long>> Beside(const View& view, const std::opt
 void Towards(Client& c, const View& view, const std::optional<std::set<long long>>& ids);
 // The data of the packets of `family` and one of `actions`.
 std::vector<std::string> Has(const std::vector<Packet>& packets, int family, const std::vector<int>& actions);
+// The tiles npc `index` stepped to in these packets: NPC SET's moves, before its first break, 4 bytes each (the
+// index, x, y, the direction), sent to every player in range of a moved npc (Npccontrol.cpp Tick, pos_buffer).
+std::vector<std::pair<long long, long long>> NpcMoves(const std::vector<Packet>& packets, long long index);
+
 // A server on data/<dbName> with `env` on top of the listeners' settings; throws FlowError with its log when it does
 // not start.
 account::Started Start(const std::filesystem::path& exe, const std::filesystem::path& root, const std::string& dbName,

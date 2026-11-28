@@ -5,13 +5,16 @@
 // Each flow starts its own servers on 127.0.0.1 (never port 8078 or a live play server's port), prints its result,
 // and exits 0, 1 when the result is not the expected one or the flow failed, 2 for a command line it does not take.
 #include "AccountFlow.h"
+#include "DbtoolFlow.h"
 #include "Flow.h"
+#include "FolderFlow.h"
 #include "FuzzFlow.h"
 #include "ListenersFlow.h"
 #include "PacketTests.h"
 #include "ProxyFlow.h"
 #include "ReplayFlow.h"
 #include "ResumeFlow.h"
+#include "SqlFlow.h"
 #include "WalkFlow.h"
 
 #include "verity/tools/ToolMain.h"
@@ -37,10 +40,15 @@ const std::vector<FlowCommand>& Flows()
     static const std::vector<FlowCommand> flows{
         {"account", "create, log in and change a password; the stored bytes against the recording",
          account::AccountFlow},
+        {"dbtool", "verity-dbtool's export and import round trip, on live accounts", verity::flows::dbtool::DbtoolFlow},
+        {"folder", "a server folder without data/, logs/ and cache/: dbtool init and the server make them",
+         verity::flows::folder::FolderFlow},
         {"proxy", "the original's once-per-12-seconds address rule, per client behind a trusted proxy",
          verity::flows::proxy::ProxyFlow},
         {"resume", "the seamless reconnect: drops, a ban in the window, a restart under load",
          verity::flows::resume::ResumeFlow},
+        {"sql", "client text in the server's SQL: guild kicks and ranks, and a ban's hardware id",
+         verity::flows::sql::SqlFlow},
         {"walk", "steps and swings beside npcs: the refused step's refresh, and the first swing answered",
          verity::flows::walk::WalkFlow},
         {"packets", "the packet tests of tests/server/packets, derived and trace-confirmed (run from the repository)",

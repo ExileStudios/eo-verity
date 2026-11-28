@@ -11,7 +11,8 @@
 //
 // The server folder holds the game's runtime files (config/server.ini, maps/, pub/, ...) and data/endless_db.sqlite
 // (verity-dbtool init); with --dbtool, a folder without that database gets one for the run, removed afterwards.
-// Nothing else in it is changed: every setting is given through VERITY_* environment overrides.
+// Nothing else in it is changed but a scratch copy of that database, removed afterwards: every setting is given
+// through VERITY_* environment overrides.
 //
 // Safety: listeners bind 127.0.0.1 only, on ports proven free just before (Net.h FreePort); on Windows a result counts
 // only when the PID listening on the port is the server this flow started (netstat); every server runs with no window

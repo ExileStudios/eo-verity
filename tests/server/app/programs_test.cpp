@@ -3,9 +3,12 @@
 //
 // 1. verity-dbtool: init and export in a folder the system's code page cannot spell; a dump, database or backup that is
 //    not there is named, and nothing is made.
-// 2. verity-server: a server folder without cache/ gets one before the settings are read. The run turns both
-//    listeners off, which the settings refuse (exit code 2, "nothing to listen on"), so the server stops before it
-//    opens a port; a file named cache stops it with its own message.
+// 2. verity-server (CHANGELOG 1.0.1): a server folder without logs/ and cache/ gets them before the settings are read.
+//    The run turns both listeners off, which the settings refuse (exit code 2, "nothing to listen on"), so the server
+//    stops before it opens a port; a file named logs or cache stops it with its own message.
+//
+// The live flows (verity-flow dbtool and folder) have a running server: the dbtool's round trip of the accounts it
+// made, and a server folder without those folders that starts and listens.
 #include "Flow.h"
 #include "Sqlite.h"
 
@@ -164,7 +167,6 @@ TEST_F(Dbtool, AFolderOutsideTheCodePage)
 {
     const fs::path far = folder_ / fs::path(u8"Сервер 中");
     const fs::path db = far / "endless_db.sqlite";
-    fs::create_directories(far); // 1.0.0's init makes no folder for its database
     Ok({"init", Utf8(db)});
     ASSERT_TRUE(fs::is_regular_file(db));
     const fs::path dump = far / "dump.sql";
@@ -265,13 +267,14 @@ protected:
     fs::path root_;
 };
 
-TEST_F(ServerFolder, AFolderWithoutCacheGetsOneBeforeTheSettings)
+TEST_F(ServerFolder, AFolderWithoutLogsOrCacheGetsBothBeforeTheSettings)
 {
     const ToolRun done = Start();
     EXPECT_EQ(done.code, 2) << done.err;
     EXPECT_TRUE(Contains(done.err, "nothing to listen on")) << done.err;
+    EXPECT_TRUE(fs::is_directory(root_ / "logs")) << "logs/ was made";
     EXPECT_TRUE(fs::is_directory(root_ / "cache")) << "cache/ was made";
-    EXPECT_EQ(Names(), (std::vector<std::string>{"cache"})) << "and nothing else";
+    EXPECT_EQ(Names(), (std::vector<std::string>{"cache", "logs"})) << "and nothing else";
 }
 
 // A server folder and a settings file the system's code page cannot spell (Cyrillic and CJK under Windows-1252) reach
@@ -285,7 +288,16 @@ TEST_F(ServerFolder, AFolderAndSettingsOutsideTheCodePage)
     const ToolRun done = Start(far, {"--config", Utf8(settings)});
     EXPECT_EQ(done.code, 2) << done.err;
     EXPECT_TRUE(Contains(done.err, "nothing to listen on")) << done.err;
+    EXPECT_TRUE(fs::is_directory(far / "logs")) << done.err;
     EXPECT_TRUE(fs::is_directory(far / "cache")) << done.err;
+}
+
+TEST_F(ServerFolder, AFileNamedLogsStopsItWithAMessage)
+{
+    verity::tools::WriteFile(root_ / "logs", "not a folder\n");
+    const ToolRun done = Start();
+    EXPECT_EQ(done.code, 2) << done.err;
+    EXPECT_TRUE(std::regex_search(done.err, std::regex("cannot make the logs folder .*logs"))) << done.err;
 }
 
 TEST_F(ServerFolder, AFileNamedCacheStopsItWithAMessage)

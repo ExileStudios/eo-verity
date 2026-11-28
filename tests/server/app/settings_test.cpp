@@ -83,11 +83,27 @@ TEST_F(SettingsFile, DefaultsWithoutAFile)
     EXPECT_EQ(s.database.backend, "sqlite");
 }
 
-// The shipped example lists every key with its default: loading it gives exactly the built-in defaults.
+// A 1.0.0 config has no [security] password_hash: it keeps the original's storage (CONFIG.md, Security).
+TEST_F(SettingsFile, AConfigWithoutPasswordHashIsLegacy)
+{
+    EXPECT_EQ(load("[server]\nlicence = off\n[security]\nmemory_kib = 19456\n").passwords.scheme,
+              verity::security::Scheme::Legacy);
+    EXPECT_EQ(verity::app::Settings{}.passwords.scheme, verity::security::Scheme::Legacy);
+}
+
+// The shipped example sets password_hash = argon2id, so a new install hashes (CONFIG.md, Security).
+TEST_F(SettingsFile, TheExampleFileHashesPasswords)
+{
+    EXPECT_EQ(verity::app::LoadSettings(VERITY_EXAMPLE_INI, {}).passwords.scheme, verity::security::Scheme::Argon2id);
+}
+
+// The shipped example lists every key with its default, but password_hash (above): loading it gives the built-in
+// defaults with argon2id.
 TEST_F(SettingsFile, TheExampleFileIsTheDefaults)
 {
     const auto file = verity::app::LoadSettings(VERITY_EXAMPLE_INI, {});
-    const verity::app::Settings defaults;
+    verity::app::Settings defaults;
+    defaults.passwords.scheme = verity::security::Scheme::Argon2id;
     EXPECT_EQ(file.licence, defaults.licence);
     EXPECT_DOUBLE_EQ(file.tickMs, defaults.tickMs);
     const auto& a = file.network;

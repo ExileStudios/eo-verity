@@ -5,4 +5,5 @@
 #include <Dialogs.hpp>
 #include <Forms.hpp>
 #include <verity_port.h>
+#include <verity_sql.h>
 #include <winapi_compat.h>

@@ -871,8 +871,9 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                             this->mysql_controls->Mysql_SubmitExec(ip_ban_target->account_ident,
                                 "INSERT INTO endl_banlist (bandate,permanent,executor,ipaddress,serial_h,reason) "
                                 "VALUES (NOW(),1,'" +
-                                player->name + "','" + ip_ban_target->remote_ip + "','" + ip_ban_target->hdid +
-                                "','perm-ban by HGM'");
+                                player->name + "','" + ip_ban_target->remote_ip + "','" +
+                                verity::port::SqlText(ip_ban_target->hdid) + // A-SQLTEXT
+                                "','perm-ban by HGM')"); // A-BANROW: the parenthesis the original left out
                         }
                     }
                     catch (...)
@@ -4742,7 +4743,8 @@ bool Packets::Player_HandlePacket(Player *player, String data)
             {
                 this->mysql_controls->Mysql_SubmitQuery(DbQueryType_GuildKickMember, player->player_id,
                     player->query_id, data,
-                    "SELECT ident_guild, ident_rank FROM endl_characters WHERE name = '" + kick_member_name +
+                    "SELECT ident_guild, ident_rank FROM endl_characters WHERE name = '" +
+                    verity::port::SqlText(kick_member_name) + // A-SQLTEXT
                     "' AND ident_guild = '" + player->guild_tag + "' LIMIT 1");
                 return true;
             }
@@ -6383,7 +6385,8 @@ void Packets::MysqlCallback_Dispatch(mySQLtask *query_result)
             player->guild_query_text = rank_value;
             mysql_controls->Mysql_SubmitQuery_FromCallback(DbQueryType_GuildRankTarget, player->player_id,
                 player->query_id, query_result->data,
-                "SELECT ident_guild, ident_rank FROM endl_characters WHERE name = '" + rank_lookup_char_name +
+                "SELECT ident_guild, ident_rank FROM endl_characters WHERE name = '" +
+                verity::port::SqlText(rank_lookup_char_name) + // A-SQLTEXT
                 "' AND ident_guild = '" + player->guild_tag + "' LIMIT 1");
             return;
         }
@@ -6426,7 +6429,8 @@ void Packets::MysqlCallback_Dispatch(mySQLtask *query_result)
         }
         mysql_controls->Mysql_SubmitExec_FromCallback(player->account_ident,
             "UPDATE endl_characters SET ident_rank = " + IntToStr(rank_change_token) + ", rank = '" +
-            player->guild_query_text + "' WHERE name = '" + rank_change_char_name + "' AND ident_guild = '" +
+            player->guild_query_text + "' WHERE name = '" +
+            verity::port::SqlText(rank_change_char_name) + "' AND ident_guild = '" + // A-SQLTEXT
             player->guild_tag + "'");
         Client_SendEncoded(player, AC_RESULT, OP_GUILD, EO_EncodeNumber(GuildReply_Updated, 2));
         return;
@@ -6451,7 +6455,8 @@ void Packets::MysqlCallback_Dispatch(mySQLtask *query_result)
         String guild_kick_char_name = query_result->data.SubString(5, query_result->data.Length() - 4);
         mysql_controls->Mysql_SubmitExec_FromCallback(player->account_ident,
             "UPDATE endl_characters SET ident_guild = '0', ident_rank = 9, guild = '', rank = '' WHERE name = '" +
-            guild_kick_char_name + "' AND ident_guild = '" + player->guild_tag + "'");
+            verity::port::SqlText(guild_kick_char_name) + // A-SQLTEXT
+            "' AND ident_guild = '" + player->guild_tag + "'");
         Client_SendEncoded(player, AC_RESULT, OP_GUILD, EO_EncodeNumber(GuildReply_Removed, 2));
         return;
     }

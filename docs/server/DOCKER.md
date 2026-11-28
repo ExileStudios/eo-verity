@@ -16,13 +16,14 @@ in their own stage (`deps`), so changing the server's code does not rebuild them
 The image holds no game data. Mount a server folder at `/srv/eo`. It holds:
 
 - the 0.0.28 GameServer runtime files: `config/server.ini`, `config/news.ini`, `maps/`, `pub/`, `quests/`, `cache/`;
-- `data/`, for the SQLite database.
+- `data/`, for the SQLite database;
+- `logs/`, for the server's logs (boot.log and the others the 0.0.28 server writes). The server makes it when it is
+  not there; it fails at start-up with a message naming the folder when it cannot.
 
 The container runs as the unprivileged user `verity` (uid 10001), and that user must be able to write the folder.
-Make `data/` and hand the folder over first (`verity-dbtool init` does not create the folder it writes into):
+Hand the folder over first (`verity-dbtool init` makes `data/` and the server makes `logs/` when they are not there):
 
 ```
-mkdir -p /path/to/server/data
 chown -R 10001 /path/to/server
 ```
 
