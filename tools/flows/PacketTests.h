@@ -14,14 +14,22 @@
 //         {"connect": "a"},                            # a WebSocket from a fresh forwarded address and hardware id;
 //                                                      # "version": [0, 0, 27], "init_reply": template (default
 //                                                      # ff ff 02 ..), "address": a forwarded address of its own
-//         {"account": ["fuzzaa", "secret1"], "on": "a"},  # made through the protocol (with its 4 s cooldown)
+//         {"account": ["fuzzaa", "secret1"], "on": "a"},  # made through the protocol (account::Create's steps)
 //         {"send": "a", "packet": [2, 1, "'name'"]},   # family, action, data template
 //         {"expect": "a", "packet": [2, 3, "<id:2> 'OK'"]},
+//         {"expect": "a", "packet": [2, 3, "04 fe 'GO'"], "again": true},  # the send before it is a request: sent
+//                                                      # again until it is answered (Session::Request); "again":
+//                                                      # ["05 fe"] also asks again on a reply that starts so
 //         {"silence": "a", "seconds": 1},              # nothing arrives
 //         {"closed": "a"},                             # the server closes the connection
-//         {"sleep": 0.3}
+//         {"sleep": 0.3}                               # a fixed wait: for what no reply shows (none of the tests)
 //       ]
 //     }
+//
+// A request the original answers only when it is ready (a create inside its cooldown, a query the database queue
+// drops) gets no reply at all, so a fixed wait before it would hold on an idle server and fail on a starved one. Its
+// expect carries "again" instead: the request is sent, and sent again while it gets no reply, as a player presses the
+// button again, for at most "timeout" seconds (default 60).
 //
 // Data templates are space-separated tokens: hex bytes (`01 ff`), `'text'`, `${var:N}` (a captured value as an N-byte
 // EO number), `..` (in an expectation: any remaining bytes), `??` (any one byte) and `<var:N>` (in an expectation: N

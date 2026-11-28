@@ -285,6 +285,20 @@ std::vector<std::string> Has(const std::vector<Packet>& packets, int family, con
     return out;
 }
 
+std::vector<std::pair<long long, long long>> NpcMoves(const std::vector<Packet>& packets, long long index)
+{
+    std::vector<std::pair<long long, long long>> tiles;
+    for (const std::string& data : Has(packets, OP_NPC, {AC_SET})) {
+        const std::string moves = data.substr(0, data.find(static_cast<char>(kBreak)));
+        for (std::size_t at = 0; at + 3 < moves.size(); at += 4) {
+            if (Number(moves, at, 1) == index) {
+                tiles.emplace_back(Number(moves, at + 1, 1), Number(moves, at + 2, 1));
+            }
+        }
+    }
+    return tiles;
+}
+
 account::Started Start(const fs::path& exe, const fs::path& root, const std::string& dbName,
                        const std::map<std::string, std::string>& env)
 {
@@ -304,11 +318,10 @@ Client Join(int ws, const fs::path& db, const std::string& label, const Columns&
     const long long character = play::NewCharacter(s, name);
     // The login reads the account's characters, so the new place is written between two logins.
     s.Close();
-    Sleep(Seconds(1.0));
     Place(db, character, columns);
     Session again = Session::WebSocket("127.0.0.1", ws);
     again.Init(kHdid, version);
-    if (play::LoginCode(again, account, "secret1") != LOGIN_OK) {
+    if (play::LoginCode(again, account, "secret1", false, true) != LOGIN_OK) {
         throw FlowError("second login " + account + " failed");
     }
     play::Enter(again, character);

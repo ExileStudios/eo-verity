@@ -17,7 +17,7 @@ constexpr std::size_t kTokenBytes = 32;
 bool tableThere(db::Connection& c)
 {
     try {
-        c.query("SELECT 1 FROM endl_resume_tokens LIMIT 1");
+        c.query(std::string("SELECT 1 FROM ") + kTokensTable + " LIMIT 1");
         return true;
     } catch (const db::Error&) {
         return false;
@@ -179,8 +179,7 @@ void Service::start()
     // A MariaDB user that holds only SELECT, INSERT, UPDATE and DELETE fails a CREATE TABLE IF NOT EXISTS even when the
     // table is there: MariaDB checks the CREATE right first. The table is made only when it is missing.
     if (!tableThere(*db_)) {
-        db_->exec("CREATE TABLE IF NOT EXISTS endl_resume_tokens (token_hash VARCHAR(64) NOT NULL PRIMARY KEY, "
-                  "ident_account INT NOT NULL, ident_character INT NOT NULL, issued BIGINT NOT NULL, expires BIGINT)");
+        db_->exec(kTokensSchema);
     }
     const std::int64_t now = now_();
     if (!settings_.enabled) {

@@ -6,21 +6,17 @@
   "steps": [
     {"connect": "a"},
     {"send": "a", "packet": [2, 1, "'pktaaa'"]},
-    {"expect": "a", "packet": [2, 3, "<session:2> ?? 'OK'"]},
-    {"sleep": 4},
+    {"expect": "a", "packet": [2, 3, "<session:2> ?? 'OK'"], "again": true},
     {"send": "a", "packet": [2, 6, "${session:2} ff 'pktaaa' ff 'secret1' ff 'Real Name' ff 'Location' ff 'mail@example.com' ff 'serialc' ff 'serialh' ff"]},
-    {"expect": "a", "packet": [2, 3, "04 fe 'GO'"]},
-    {"sleep": 4},
+    {"expect": "a", "packet": [2, 3, "04 fe 'GO'"], "again": true},
     {"send": "a", "packet": [2, 1, "'pktaaa'"]},
-    {"expect": "a", "packet": [2, 3, "02 fe 'NO'"]},
+    {"expect": "a", "packet": [2, 3, "02 fe 'NO'"], "again": true},
     {"connect": "b"},
     {"send": "b", "packet": [4, 1, "'nosuchname' ff 'secret1' ff"]},
-    {"expect": "b", "packet": [4, 3, "02 fe 'NO'"]},
-    {"sleep": 0.3},
+    {"expect": "b", "packet": [4, 3, "02 fe 'NO'"], "again": ["05 fe"]},
     {"send": "b", "packet": [4, 1, "'pktaaa' ff 'wrong99' ff"]},
-    {"expect": "b", "packet": [4, 3, "03 fe 'NO'"]},
-    {"sleep": 0.3},
+    {"expect": "b", "packet": [4, 3, "03 fe 'NO'"], "again": ["05 fe"]},
     {"send": "b", "packet": [4, 1, "'PKTAAA' ff 'SECRET1' ff"]},
-    {"expect": "b", "packet": [4, 3, "04 fe 01 01 ff"]}
+    {"expect": "b", "packet": [4, 3, "04 fe 01 01 ff"], "again": ["05 fe"]}
   ]
 }

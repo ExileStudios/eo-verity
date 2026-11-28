@@ -5,6 +5,32 @@ EO Verity's version is the `VERSION` file at the top of the repository. The serv
 packages carry it in their names. Versions follow [Semantic Versioning](https://semver.org/): a new major version
 when an operator has to change something to upgrade (a configuration key, the database, the site's files).
 
+## 1.0.1
+
+A security and reliability update. Upgrading needs no changes to your files.
+
+### Security
+
+- Player text is now escaped before it reaches the database. In 1.0.0 a guild leader could make a kick or rank
+  change hit every member of a rank, and the computer id in an HGM ban could rewrite the ban's command.
+- `verity.example.ini` stores passwords as argon2id (`[security] password_hash = argon2id`). Old accounts are
+  rehashed at their next login. A `verity.ini` without the key keeps 1.0.0's behaviour.
+
+### Server
+
+- HGM bans (`$>`) are now saved; in 1.0.0 the command was malformed and saved nothing.
+- Permanent bans no longer lapse 750 seconds after each server start.
+- The server creates its `logs/` folder, and `verity-dbtool` creates the database folder, instead of failing.
+
+### Client (phones)
+
+- Fixed: a letter could repeat while typing ("tester" became "teeeeeeeeester") when the page stalled briefly.
+- Fixed: a tap or drag during a stall could turn into a long-press (right click).
+
+### Tests
+
+- The live server tests wait for real replies instead of fixed pauses, so they pass on a busy machine.
+
 ## 1.0.0
 
 The first release: the original Endless Online server and client (0.0.28), rebuilt on modern compilers, with

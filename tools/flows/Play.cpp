@@ -39,29 +39,29 @@ Session Connect(int ws, bool hello)
     return s;
 }
 
-int LoginCode(Session& s, std::string_view name, std::string_view password, bool retryBusy)
+int LoginCode(Session& s, std::string_view name, std::string_view password, bool retryBusy, bool untilGone)
 {
-    for (int i = 0; i < 20; ++i) {
-        account::Settle();
-        s.Send(OP_LOGIN, AC_REQUEST, Fields({name, password}));
-        const int code = static_cast<int>(Number(s.Expect(OP_LOGIN, AC_RESULT), 0, 2));
-        if (code != LOGIN_BUSY || !retryBusy) {
-            return code;
-        }
-        Sleep(Seconds(1.0));
+    RequestOptions options;
+    if (retryBusy) {
+        options.againOn.push_back(Encoded(LOGIN_BUSY, 2));
     }
-    return LOGIN_BUSY;
+    if (untilGone) {
+        options.againOn.push_back(Encoded(account::LOGIN_LOGGED_IN, 2));
+    }
+    const std::string data = s.Request(OP_LOGIN, AC_REQUEST, Fields({name, password}), options);
+    return static_cast<int>(Number(data, 0, 2));
 }
 
 long long NewCharacter(Session& s, std::string_view name)
 {
-    account::Settle();
     s.Send(OP_CHARACTER, AC_REQUEST, "NEW");
     const long long session = Number(s.Expect(OP_CHARACTER, AC_RESULT), 0, 2);
-    Sleep(Seconds(4.0)); // the create cooldown, as account::Create
+    // The same create cooldown as an account's (account::Create): sent again until it is answered.
     const std::string named = std::string(name) + "\xFF";
-    s.Send(OP_CHARACTER, AC_NEW, Encoded(session, 2) + std::string("\x01\xFE\x02\xFE\x01\xFE\x01\xFE\xFF", 9) + named);
-    const std::string data = s.Expect(OP_CHARACTER, AC_RESULT);
+    const std::string form = Encoded(session, 2) + std::string("\x01\xFE\x02\xFE\x01\xFE\x01\xFE\xFF", 9) + named;
+    RequestOptions options;
+    options.reply = std::pair{OP_CHARACTER, AC_RESULT};
+    const std::string data = s.Request(OP_CHARACTER, AC_NEW, form, options);
     const std::size_t at = data.find(named);
     if (at == std::string::npos) {
         throw FlowError("create " + std::string(name) + ": CHARACTER RESULT without the new name, data " + Hex(data));
@@ -71,7 +71,6 @@ long long NewCharacter(Session& s, std::string_view name)
 
 std::string Enter(Session& s, long long character)
 {
-    account::Settle();
     s.Send(OP_PLAY, AC_REQUEST, Encoded(character, 4));
     std::string data = s.Expect(OP_PLAY, AC_RESULT);
     if (Number(data, 0, 2) != 1) {
@@ -89,7 +88,6 @@ std::string Enter(Session& s, long long character)
     const std::string content = " item=" + three(0) + " npc=" + three(3) + " spell=" + three(6) + " class=" + three(9) +
                                 " map=" + std::to_string(fields[0]) + "," + std::to_string(fields[1]) + "," +
                                 std::to_string(fields[2]) + "," + std::to_string(fields[3]);
-    account::Settle();
     s.Send(OP_PLAY, AC_MSG, Encoded(welcome, 3) + Encoded(character, 4));
     data = s.Expect(OP_PLAY, AC_RESULT);
     if (Number(data, 0, 2) != 2) {

@@ -6,6 +6,7 @@
 #include "db/Database.h"
 #include "db/PasswordStore.h"
 #include "security/Password.h"
+#include "verity_sql.h"
 
 #include <DBTables.hpp>
 
@@ -361,4 +362,83 @@ TEST_P(Database, MigratePasswordsRoundTrip)
     EXPECT_THROW((void)verity::db::RestoreAccounts(*c, "INSERT INTO endl_accounts (account) VALUES ('x');\n"),
                  std::runtime_error);
     EXPECT_EQ(accounts(*c), before);
+}
+
+// ADAPTATIONS.md A-SQLTEXT: client text the units paste between quotes is escaped as MySQL escapes it.
+TEST(SqlText, EscapesABackslashAQuoteAndANulOnly)
+{
+    using verity::port::SqlText;
+    EXPECT_EQ(SqlText("Hero"), AnsiString("Hero")); // the text the original stored: unchanged
+    EXPECT_EQ(SqlText("a b-c.d@e"), AnsiString("a b-c.d@e"));
+    EXPECT_EQ(SqlText("a'b"), AnsiString("a\\'b"));
+    EXPECT_EQ(SqlText("a\\b"), AnsiString("a\\\\b"));
+    EXPECT_EQ(SqlText("\\'"), AnsiString("\\\\\\'"));
+    EXPECT_EQ(SqlText(AnsiString("a\0b", 3)), AnsiString("a\\0b"));
+    EXPECT_EQ(SqlText(""), AnsiString(""));
+}
+
+namespace {
+
+// What a player could send where the units paste the text between quotes.
+const char* const kPayloads[] = {"a'b", "a\\b", "ends\\", "q\\'", "x' OR '1'='1", "x'; DROP TABLE endl_characters; --"};
+
+} // namespace
+
+// Each payload is stored and read back as the bytes sent, and matched as a whole: a lookup finds nothing, and an
+// UPDATE in the shape of the guild kick (Packets.cpp, A-SQLTEXT) changes no row, on either backend.
+TEST_P(Database, SqlTextKeepsClientTextInsideItsLiteral)
+{
+    exec("INSERT INTO endl_characters (ident_account, name, ident_guild, ident_rank) VALUES (1, 'Alice', 'TST', 1)");
+    exec("INSERT INTO endl_characters (ident_account, name, ident_guild, ident_rank) VALUES (1, 'Bobby', 'TST', 5)");
+    for (const char* payload : kPayloads) {
+        SCOPED_TRACE(payload);
+        const std::string text = verity::port::SqlText(payload).c_str();
+        exec("INSERT INTO endl_guilds (tag, name, description) VALUES ('TST', 'Testers', '" + text + "')");
+        open("SELECT description FROM endl_guilds WHERE tag = 'TST'");
+        ASSERT_FALSE(query_->Eof);
+        EXPECT_EQ(query_->FieldByName("description")->AsString, AnsiString(payload));
+        exec("DELETE FROM endl_guilds WHERE tag = 'TST'");
+
+        open("SELECT ident_guild, ident_rank FROM endl_characters WHERE name = '" + text +
+             "' AND ident_guild = 'TST' "
+             "LIMIT 1");
+        EXPECT_TRUE(query_->Eof);
+        exec("UPDATE endl_characters SET ident_guild = '0', ident_rank = 9, guild = '', rank = '' WHERE name = '" +
+             text + "' AND ident_guild = 'TST'");
+        open("SELECT COUNT(*) AS members FROM endl_characters WHERE ident_guild = 'TST'");
+        EXPECT_EQ(query_->FieldByName("members")->AsInteger, 2);
+    }
+    // A name the original took is found and kicked as before
+    const std::string bobby = verity::port::SqlText("Bobby").c_str();
+    exec("UPDATE endl_characters SET ident_guild = '0', ident_rank = 9, guild = '', rank = '' WHERE name = '" + bobby +
+         "' AND ident_guild = 'TST'");
+    open("SELECT COUNT(*) AS members FROM endl_characters WHERE ident_guild = 'TST'");
+    EXPECT_EQ(query_->FieldByName("members")->AsInteger, 1);
+}
+
+// The HGM's `$>` ban (Packets.cpp) as it is sent now: the parenthesis the original left out is there (A-BANROW), and
+// the banned player's hardware id, from their init packet, is escaped (A-SQLTEXT). Each id is written as one row, the
+// id as it was sent, even one that would end its literal and add a row of its own.
+TEST_P(Database, BanListStatementWritesTheBannedHardwareIdLiterally)
+{
+    exec("INSERT INTO endl_accounts (account) VALUES ('victim')");
+    const std::string ids[] = {"1234567890", "h'1\\'),(NOW(),1,'x','1.2.3.4'", "x');DELETE FROM endl_accounts"};
+    for (const std::string& id : ids) {
+        ASSERT_LE(id.size(), 32U); // serial_h is CHAR(32)
+        const std::string escaped = verity::port::SqlText(id.c_str()).c_str();
+        exec("DELETE FROM endl_banlist");
+        exec("INSERT INTO endl_banlist (bandate,permanent,executor,ipaddress,serial_h,reason) "
+             "VALUES (NOW(),1,'admin','127.0.0.1','" +
+             escaped + "','perm-ban by HGM')");
+        open("SELECT COUNT(*) AS bans FROM endl_banlist");
+        EXPECT_EQ(query_->FieldByName("bans")->AsInteger, 1) << id;
+        open("SELECT permanent, executor, ipaddress, serial_h, reason FROM endl_banlist");
+        EXPECT_EQ(query_->FieldByName("permanent")->AsInteger, 1);
+        EXPECT_EQ(query_->FieldByName("executor")->AsString, AnsiString("admin"));
+        EXPECT_EQ(query_->FieldByName("ipaddress")->AsString, AnsiString("127.0.0.1"));
+        EXPECT_EQ(query_->FieldByName("serial_h")->AsString, AnsiString(id.c_str()));
+        EXPECT_EQ(query_->FieldByName("reason")->AsString, AnsiString("perm-ban by HGM"));
+    }
+    open("SELECT COUNT(*) AS accounts FROM endl_accounts");
+    EXPECT_EQ(query_->FieldByName("accounts")->AsInteger, 1);
 }

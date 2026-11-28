@@ -35,16 +35,18 @@ namespace verity::flows::account {
 
 inline constexpr int LOGIN_LOGGED_IN = 5; // LoginReply_LoggedIn
 
-// The other flows' account steps (resume, walk, the packet tests, the fuzzer).
+// The other flows' account steps (dbtool, resume, sql, walk, the fuzzer).
 
 // {"code": the reply's first number, "tail": its last two bytes}.
 Json ReplyCode(std::string_view data);
 // An account check, then (when the name is free) the create, after the create cooldown.
 Json Create(Session& s, std::string_view name, std::string_view password);
-Json Login(Session& s, std::string_view name, std::string_view password);
+// `untilGone`: asked again while the server says LoggedIn, as it does until it has removed the account's last
+// connection.
+Json Login(Session& s, std::string_view name, std::string_view password, bool untilGone = false);
 Json Change(Session& s, std::string_view name, std::string_view oldPassword, std::string_view newPassword);
 // The database queue drops a query of the same type from the same player until 25 ms after the last one ended
-// (mySQLbuffer::EnqueueTask, MySQLthread's Sleep(25)): a request right after a reply would get no answer.
+// (mySQLbuffer::EnqueueTask, MySQLthread's Sleep(25)): the tools that replay packets as captured space them so.
 void Settle();
 
 // What the account `name` holds in the SQLite file `db`: whether it exists, its legacy password's bytes in hex, and

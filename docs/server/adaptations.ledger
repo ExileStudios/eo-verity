@@ -106,6 +106,42 @@
 @@ Packets.cpp A-RESUME
 +        verity::port::ResumePasswordChanged(player->account_ident);
 
+@@ Banned.cpp A-BANKEEP
+-                if (entry->duration > elapsed)
++                // A-BANKEEP: a permanent ban ( a ban-list row's permanent = 1, an HGM's $> ) holds past its duration
++                if (entry->duration > elapsed || entry->ban_type)
+
+@@ Banned.cpp A-BANKEEP
++                    if (ban_time < 1)
++                        ban_time = entry->duration / 60 + 1; // A-BANKEEP: the minutes a new one shows
+
+@@ Packets.cpp A-BANROW
+-                                player->name + "','" + ip_ban_target->remote_ip + "','" + ip_ban_target->hdid +
+-                                "','perm-ban by HGM'");
++                                player->name + "','" + ip_ban_target->remote_ip + "','" +
++                                verity::port::SqlText(ip_ban_target->hdid) + // A-SQLTEXT
++                                "','perm-ban by HGM')"); // A-BANROW: the parenthesis the original left out
+
+@@ Packets.cpp A-SQLTEXT
+-                    "SELECT ident_guild, ident_rank FROM endl_characters WHERE name = '" + kick_member_name +
++                    "SELECT ident_guild, ident_rank FROM endl_characters WHERE name = '" +
++                    verity::port::SqlText(kick_member_name) + // A-SQLTEXT
+
+@@ Packets.cpp A-SQLTEXT
+-                "SELECT ident_guild, ident_rank FROM endl_characters WHERE name = '" + rank_lookup_char_name +
++                "SELECT ident_guild, ident_rank FROM endl_characters WHERE name = '" +
++                verity::port::SqlText(rank_lookup_char_name) + // A-SQLTEXT
+
+@@ Packets.cpp A-SQLTEXT
+-            player->guild_query_text + "' WHERE name = '" + rank_change_char_name + "' AND ident_guild = '" +
++            player->guild_query_text + "' WHERE name = '" +
++            verity::port::SqlText(rank_change_char_name) + "' AND ident_guild = '" + // A-SQLTEXT
+
+@@ Packets.cpp A-SQLTEXT
+-            guild_kick_char_name + "' AND ident_guild = '" + player->guild_tag + "'");
++            verity::port::SqlText(guild_kick_char_name) + // A-SQLTEXT
++            "' AND ident_guild = '" + player->guild_tag + "'");
+
 @@ Packets.cpp A-LOGTEXT
 -    line.Insert(message, line.Length() + 1);
 +    line.Insert(verity::port::LogText(message), line.Length() + 1); // A-LOGTEXT: a control character as \xNN

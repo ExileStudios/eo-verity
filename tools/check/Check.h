@@ -8,8 +8,8 @@
 //      windows-msvc, windows-mingw-gcc; linux-clang, linux-gcc), each in Debug and as its -release preset; --quick the
 //      primary compiler only; --sanitizers adds the primary compiler's asan and ubsan presets.
 //   4. --tidy: clang-tidy over the new code with the primary preset's compile_commands.json.
-//   5. --root SERVER_FOLDER: the live flows against the primary preset's server (the packet, resume and walk
-//      flows).
+//   5. --root SERVER_FOLDER: the live flows against the primary preset's server (the password flows, the dbtool round
+//      trip, the SQL, folder, packet, resume and walk flows).
 //   6. --replays run,...: the primary compiler's -hooks preset is built and each named oracle run is replayed in
 //      lockstep (needs --root and the archive).
 // Every child runs at the lowest CPU priority with no console window, its output passed through; a failing step ends

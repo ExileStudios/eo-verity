@@ -164,9 +164,12 @@ char Banned::IsBanned(String ip, String hdid)
             }
             if (match)
             {
-                if (entry->duration > elapsed)
+                // A-BANKEEP: a permanent ban ( a ban-list row's permanent = 1, an HGM's $> ) holds past its duration
+                if (entry->duration > elapsed || entry->ban_type)
                 {
                     ban_time = (entry->duration - elapsed) / 60 + 1;
+                    if (ban_time < 1)
+                        ban_time = entry->duration / 60 + 1; // A-BANKEEP: the minutes a new one shows
                     ban_type = entry->ban_type;
                     banned = true;
                 }

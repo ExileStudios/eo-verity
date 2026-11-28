@@ -60,11 +60,12 @@ if(TARGET verity_vcl)
     # built as the units are (legacy warnings: they include the units' headers).
     add_executable(game_tests game/uninit_test.cpp game/idtable_test.cpp game/console_test.cpp game/zeroed_heap_test.cpp
         game/chest_test.cpp game/stdio_test.cpp game/missing_pub_test.cpp game/tile_spec_test.cpp
+        game/banned_test.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/Console.cpp ${PROJECT_SOURCE_DIR}/server/src/app/TestHooks.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/ZeroedHeap.cpp
         $<TARGET_OBJECTS:verity_test_no_dialogs>)
     target_include_directories(game_tests PRIVATE "${PROJECT_SOURCE_DIR}/server/src")
-    target_link_libraries(game_tests PRIVATE verity_game verity_vcl GTest::gtest GTest::gtest_main)
+    target_link_libraries(game_tests PRIVATE verity_game verity_vcl verity_schema GTest::gtest GTest::gtest_main)
     verity_legacy_warnings(game_tests)
     verity_semantics(game_tests)
     if(MSVC)
@@ -77,7 +78,7 @@ if(TARGET verity_vcl)
 endif()
 
 # The two programs' own start-up work, run as processes on temporary folders (app/programs_test.cpp): verity-dbtool's
-# commands, and verity-server's cache/ folder, with no port or game data.
+# commands, and verity-server's logs/ and cache/ folders, with no port or game data.
 if(TARGET verity-server AND TARGET verity-dbtool AND TARGET verity_flowlib)
     add_executable(programs_tests app/programs_test.cpp $<TARGET_OBJECTS:verity_test_no_dialogs>)
     target_link_libraries(programs_tests PRIVATE verity_flowlib GTest::gtest GTest::gtest_main)

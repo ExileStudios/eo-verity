@@ -27,6 +27,13 @@ inline constexpr int kExtensionVersion = 1;
 // How long after `resume-result ok` the connection's LOGIN may use the grant.
 inline constexpr int kGrantSeconds = 10;
 
+// The server's table of resume tokens, made at start-up (Service::start). It is session state: verity-dbtool export
+// leaves it out, and import makes it with this schema for a dump that has its rows (CONFIG.md, Moving data).
+inline constexpr const char* kTokensTable = "endl_resume_tokens";
+inline constexpr const char* kTokensSchema =
+    "CREATE TABLE IF NOT EXISTS endl_resume_tokens (token_hash VARCHAR(64) NOT NULL PRIMARY KEY, "
+    "ident_account INT NOT NULL, ident_character INT NOT NULL, issued BIGINT NOT NULL, expires BIGINT)";
+
 struct Settings {
     bool enabled = true;    // [network] resume
     int windowSeconds = 30; // [network] resume_window_s

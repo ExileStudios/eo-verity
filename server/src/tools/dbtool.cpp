@@ -1,8 +1,11 @@
 // verity-dbtool: the SQLite database of the port, and the way in from (and back to) the original MySQL database.
 //
-//   verity-dbtool init   <db.sqlite>                 a new, empty endless_db (server/sql/schema.sqlite.sql)
-//   verity-dbtool import <dump.sql> <db.sqlite>      the rows of a mysqldump of endless_db (into a new database)
+//   verity-dbtool init   <db.sqlite>                 a new, empty endless_db (server/sql/schema.sqlite.sql, and the
+//                                                    password_hash column)
+//   verity-dbtool import <dump.sql> <db.sqlite>      the rows of a mysqldump of endless_db (into a new database;
+//                                                    password_hash when the dump has it)
 //   verity-dbtool export <db.sqlite> <out.sql>       the rows as MySQL INSERT statements, mysqldump escaping
+//                                                    (not the resume tokens: session state)
 //   verity-dbtool verify <dump.sql> <db.sqlite>      row for row: every table of the dump equals the database
 //
 // [security] password_hash = argon2id (docs/server/CONFIG.md, SCHEMA.md); <target> is <db.sqlite>, or
@@ -21,7 +24,9 @@
 #include "db/Database.h"
 #include "db/MysqlDialect.h"
 #include "db/PasswordStore.h"
+#include "resume/Resume.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -32,6 +37,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 extern const char* const kVeritySqliteSchema; // generated from server/sql/schema.sqlite.sql
@@ -150,6 +156,34 @@ std::string insertTable(const std::string& s)
     }
     const std::size_t dot = name.rfind('.');
     return dot == std::string::npos ? name : name.substr(dot + 1);
+}
+
+// The columns an INSERT names ("INSERT INTO `t` (`a`,`b`) VALUES ..."); none for one without a column list, as
+// mysqldump writes them.
+std::vector<std::string> insertColumns(const std::string& s)
+{
+    std::size_t values = s.find("VALUES");
+    if (values == std::string::npos) {
+        values = s.find("values");
+    }
+    const std::size_t open = s.find('(');
+    if (values == std::string::npos || open == std::string::npos || open > values) {
+        return {};
+    }
+    std::vector<std::string> columns;
+    std::string name;
+    for (std::size_t i = open + 1; i < values && s[i] != ')'; ++i) {
+        if (s[i] == ',') {
+            columns.push_back(name);
+            name.clear();
+        } else if (s[i] != '`' && std::isspace(static_cast<unsigned char>(s[i])) == 0) {
+            name += s[i];
+        }
+    }
+    if (!name.empty()) {
+        columns.push_back(name);
+    }
+    return columns;
 }
 
 // The value tuples of an INSERT ... VALUES (...),(...) with MySQL literals: NULL, numbers, 'strings', 0xHEX.
@@ -286,7 +320,43 @@ void init(const std::string& path)
     if (std::filesystem::exists(path)) {
         throw std::runtime_error(path + " exists already");
     }
+    // The folder it goes in (data/ of a fresh server folder) is made first.
+    const std::filesystem::path folder = std::filesystem::absolute(path).parent_path();
+    std::error_code made;
+    std::filesystem::create_directories(folder, made);
+    if (made || !std::filesystem::is_directory(folder)) {
+        throw std::runtime_error("cannot make the folder " + folder.string() + " for " + path + ": " +
+                                 (made ? made.message() : "a file of that name is in the way"));
+    }
     verity::db::CreateSqliteDatabase(path, kVeritySqliteSchema);
+}
+
+std::size_t columnCount(verity::db::Connection& c, const std::string& table)
+{
+    return c.query("PRAGMA table_info(" + table + ")")->rows.size();
+}
+
+// What came after the base schema, made in an imported database only when its dump has it, so a 1.0.0 dump is
+// imported as before:
+// - endl_accounts.password_hash, which init and upgrade-schema add (A-PWHASH) and an export writes: named in a column
+//   list or, in a mysqldump without one, the one value past the base schema's (the column is the table's last);
+// - endl_resume_tokens, the server's own (A-RESUME), with its schema: an export leaves it out, but an older export or
+//   a mysqldump may have its rows.
+void addLaterSchema(verity::db::Connection& c, const std::string& table, const std::vector<std::string>& columns,
+                    const std::vector<Row>& rows)
+{
+    if (table == verity::resume::kTokensTable) {
+        c.exec(verity::resume::kTokensSchema);
+        return;
+    }
+    if (table != "endl_accounts" || verity::db::HasPasswordHashColumn(c)) {
+        return;
+    }
+    const bool named = std::find(columns.begin(), columns.end(), "password_hash") != columns.end();
+    const bool extra = columns.empty() && !rows.empty() && rows.front().size() == columnCount(c, table) + 1;
+    if (named || extra) {
+        verity::db::AddPasswordHashColumn(c);
+    }
 }
 
 std::vector<std::string> tableNames(verity::db::Connection& c)
@@ -421,6 +491,12 @@ int run(const std::vector<std::string>& args)
     }
     if (args.size() == 2 && args[0] == "init") {
         init(args[1]);
+        // A new database is ready for either [security] password_hash: the example config sets argon2id, which needs
+        // the password_hash column; legacy never reads it (CONFIG.md, Security). An import makes it only when its
+        // dump has it (addLaterSchema).
+        auto c = verity::db::MakeSqliteConnection(args[1]);
+        c->open();
+        verity::db::AddPasswordHashColumn(*c);
         std::printf("created %s\n", args[1].c_str());
         return 0;
     }
@@ -436,7 +512,9 @@ int run(const std::vector<std::string>& args)
                 continue;
             }
             const std::string table = insertTable(statement);
-            counts[table] += insertRows(statement).size();
+            const auto rows = insertRows(statement);
+            addLaterSchema(*c, table, insertColumns(statement), rows);
+            counts[table] += rows.size();
             c->exec(statement);
         }
         c->exec("COMMIT");
@@ -452,6 +530,9 @@ int run(const std::vector<std::string>& args)
         std::ofstream out(args[2], std::ios::binary);
         out << "-- verity-dbtool export of " << args[1] << "\n";
         for (const auto& table : tableNames(*c)) {
+            if (table == verity::resume::kTokensTable) {
+                continue; // session state, not data (CONFIG.md, Moving data)
+            }
             const auto r = c->query("SELECT * FROM " + table + " ORDER BY rowid");
             for (const auto& row : r->rows) {
                 out << "INSERT INTO `" << table << "` (";

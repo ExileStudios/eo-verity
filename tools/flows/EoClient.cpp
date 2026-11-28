@@ -338,7 +338,15 @@ Packet Session::Recv(Seconds timeout)
     if (plain.size() < 2) {
         throw ConnectionError("a packet of " + std::to_string(plain.size()) + " byte(s) from the server");
     }
-    return Packet{Byte(plain, 1), Byte(plain, 0), plain.substr(2)};
+    Packet packet{Byte(plain, 1), Byte(plain, 0), plain.substr(2)};
+    if (answerPings && packet.family == OP_SECURITY && packet.action == AC_SET && plain.size() >= 5) {
+        // The ping (Packets.cpp Connection_Ping, every 20 s): its value, sent as value + offset and the offset,
+        // starts the sequence from now on, and the answer (OP_SECURITY AC_SYN1) clears ping_timeout, which removes a
+        // player who missed two pings. The packet is still returned.
+        seqStart = Decode(std::string_view(plain).substr(2, 2)) - Decode(std::string_view(plain).substr(4, 1));
+        Send(OP_SECURITY, AC_SYN1, "k");
+    }
+    return packet;
 }
 
 std::string Session::Expect(int family, int action, Seconds timeout)
@@ -346,13 +354,46 @@ std::string Session::Expect(int family, int action, Seconds timeout)
     const auto end = After(timeout);
     for (;;) {
         Packet packet = Recv(AtLeastATenth(Left(end)));
-        if (packet.family == family && packet.action == action) {
+        if (stale_ && *stale_ == packet) {
+            stale_.reset();
+        } else if (packet.family == family && packet.action == action) {
             return std::move(packet.data);
         }
         if (Clock::now() >= end) {
             throw TimeoutError("no packet " + std::to_string(family) + "/" + std::to_string(action) +
                                " from the server");
         }
+    }
+}
+
+std::string Session::Request(int family, int action, std::string_view data, const RequestOptions& options)
+{
+    const auto [replyFamily, replyAction] = options.reply.value_or(std::pair{family, AC_RESULT});
+    const auto end = After(options.timeout);
+    bool sentAgain = false;
+    for (;;) {
+        Send(family, action, data);
+        const auto waitEnd = std::min(end, After(options.every));
+        std::string answer;
+        try {
+            answer = Expect(replyFamily, replyAction, AtLeastATenth(Left(waitEnd)));
+        } catch (const TimeoutError&) {
+            if (Clock::now() >= end) {
+                throw;
+            }
+            sentAgain = true;
+            continue;
+        }
+        const bool notYet = std::any_of(options.againOn.begin(), options.againOn.end(),
+                                        [&](const std::string& prefix) { return answer.rfind(prefix, 0) == 0; });
+        if (notYet && After(options.every) < end) {
+            std::this_thread::sleep_for(options.every);
+            continue;
+        }
+        if (sentAgain) {
+            stale_ = Packet{replyFamily, replyAction, answer};
+        }
+        return answer;
     }
 }
 

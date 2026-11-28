@@ -1,0 +1,26 @@
+# A key typed on the phone keyboard is let go in the same task it went down in (client/web/verity-touch.js, item 4;
+# ADAPTATIONS, Touch devices: typing), so a page that stalls just then does not hold it through the game's 480 ms
+# key repeat. Here the page stalls 700 ms in a task of its own 10 ms after the first "e" the keyboard sends the game
+# goes down, as a slow frame or a collection would; the account name must still come out "tester" and the login get
+# in. Before, with the release on a 60 ms timer behind the stall, it typed "teeeeeeeeester" and the server refused
+# it. For tester/heroine seeded by touch-walk.seed.json (run mobile.mjs <build> --server --server-reuse --seed
+# flows/touch-walk.seed.json).
+wait:8000
+tap:115,340
+wait:3000
+keyboard:up
+wait:500
+eval:(() => { let armed = true; addEventListener('keydown', (e) => { if (armed && e.target?.id === 'canvas' && e.key === 'e') { armed = false; setTimeout(() => { const t = performance.now(); while (performance.now() - t < 700); }, 10); } }, true); return 'armed'; })()
+type:tester
+wait:1500
+shot:typed
+key:Tab
+wait:600
+type:secret12
+wait:800
+tap:405,402
+wait:5000
+tap:555,106
+wait:15000
+shot:in-game
+at:60

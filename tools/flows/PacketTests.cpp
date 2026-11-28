@@ -1,6 +1,5 @@
 #include "PacketTests.h"
 
-#include "AccountFlow.h"
 #include "EoClient.h"
 #include "Flow.h"
 #include "SeededRandom.h"
@@ -444,6 +443,7 @@ std::string RunTest(const Options& o, const fs::path& path)
             }
             const Json* stepsValue = test.find("steps");
             const std::vector<Json> steps = stepsValue ? stepsValue->items : std::vector<Json>{};
+            Packet request; // a send an "again" expect makes
             auto session = [&](const std::string& name) -> Session& {
                 const auto it = sessions.find(name);
                 if (it == sessions.end()) {
@@ -480,23 +480,48 @@ std::string RunTest(const Options& o, const fs::path& path)
                 } else if (const Json* account = step.find("account")) {
                     const std::string& name = account->items.at(0).text;
                     const std::string& password = account->items.at(1).text;
-                    const Json made = flows::account::Create(session(Text(step, "on")), name, password);
-                    const Json* create = made.find("create");
-                    const Json* code = create ? create->find("code") : nullptr;
-                    if (!code || code->number != ACCOUNT_CREATED) {
-                        throw Mismatch("account " + name + ": " + ResultText(made));
+                    Session& s = session(Text(step, "on"));
+                    const std::string checked = s.Request(OP_ACCOUNT, AC_REQUEST, name);
+                    if (checked.size() >= 2 && checked.compare(checked.size() - 2, 2, "NO") == 0) {
+                        throw Mismatch("account " + name + ": the name check says " + SpacedHex(checked));
+                    }
+                    const std::string form =
+                        Enc(Num(checked, 0, 2), 2) + static_cast<char>(kBreak) +
+                        Fields({name, password, "Real Name", "Location", "mail@example.com", "serialc", "serialh"});
+                    RequestOptions options;
+                    options.reply = std::pair{OP_ACCOUNT, AC_RESULT};
+                    const std::string created = s.Request(OP_ACCOUNT, AC_NEW, form, options);
+                    if (Num(created, 0, 2) != ACCOUNT_CREATED) {
+                        throw Mismatch("account " + name + ": the create says " + SpacedHex(created));
                     }
                 } else if (step.find("send")) {
                     const Json& packet = *step.find("packet");
-                    session(Text(step, "send"))
-                        .Send(static_cast<int>(packet.items.at(0).number), static_cast<int>(packet.items.at(1).number),
-                              Build(packet.items.at(2).text, e.values));
+                    request = {static_cast<int>(packet.items.at(0).number), static_cast<int>(packet.items.at(1).number),
+                               Build(packet.items.at(2).text, e.values)};
+                    const bool following =
+                        i + 1 < steps.size() && steps[i + 1].find("expect") && Truthy(steps[i + 1].find("again"));
+                    if (!following) {
+                        session(Text(step, "send")).Send(request.family, request.action, request.data);
+                    }
                 } else if (step.find("expect")) {
                     const Json& packet = *step.find("packet");
                     const Key key{static_cast<int>(packet.items.at(0).number),
                                   static_cast<int>(packet.items.at(1).number)};
-                    const std::string data =
-                        session(Text(step, "expect")).Expect(key.first, key.second, SecondsOf(step, "timeout", 10));
+                    Session& s = session(Text(step, "expect"));
+                    std::string data;
+                    if (const Json* again = step.find("again"); Truthy(again)) {
+                        RequestOptions options;
+                        options.reply = key;
+                        if (again->kind == Json::Kind::Array) {
+                            for (const Json& prefix : again->items) {
+                                options.againOn.push_back(Build(prefix.text, e.values));
+                            }
+                        }
+                        options.timeout = SecondsOf(step, "timeout", kRequestTotal.count());
+                        data = s.Request(request.family, request.action, request.data, options);
+                    } else {
+                        data = s.Expect(key.first, key.second, SecondsOf(step, "timeout", 10));
+                    }
                     Check(e, packet.items.at(2).text, data, key, step.find("mask"));
                 } else if (step.find("silence")) {
                     try {
