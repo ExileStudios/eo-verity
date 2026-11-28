@@ -12,12 +12,16 @@
 //              resume_window_s
 //   [database] backend, sqlite_path, mysql_host, mysql_port, mysql_database, mysql_user, mysql_password
 //   [security] password_hash, memory_kib, iterations, parallelism, upgrade_on_login
+//   [game]     clients
+//   [v03]      account_reply_timeout_s, skins, hair_styles, name_max_length, barber_price_per_level,
+//              captcha_kills, captcha_reward_exp, boss_bars, item_lookup, hotswap (0.3 connections only)
 #pragma once
 
 #include "db/Database.h"
 #include "net/Endpoint.h"
 #include "resume/Resume.h"
 #include "security/Password.h"
+#include "versions/Versions.h"
 
 #include <functional>
 #include <optional>
@@ -35,6 +39,8 @@ struct Settings {
     resume::Settings resume; // [network] resume, resume_window_s (ADAPTATIONS.md A-RESUME)
     db::Config database;
     security::PasswordPolicy passwords;
+    versions::ClientSet clients; // [game] clients (ADAPTATIONS.md A-VERSIONS); default 0.0.28 alone
+    versions::V03Settings v03;   // [v03]: the 0.3 connections' settings
 };
 
 using Environment = std::function<std::optional<std::string>(const std::string& name)>;

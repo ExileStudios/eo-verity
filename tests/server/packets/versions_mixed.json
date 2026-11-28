@@ -1,0 +1,18 @@
+{
+  "name": "versions_mixed",
+  "what": "A-VERSIONS with [game] clients = 0.0.28, 0.3.29: both clients are accepted on one server, 0.0.27 still gets the original's reply 1, a 0.3.5 client gets reply 1 naming 0.3.29, and a 0.4.60 client goes through the original's check as in 1.0.0 (accepted) (docs/VERSIONS_PLAN.md 3.1)",
+  "provenance": "derived",
+  "env": {"VERITY_GAME_CLIENTS": "0.0.28, 0.3.29"},
+  "steps": [
+    {"connect": "a", "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"connect": "b", "version": [0, 3, 29], "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"connect": "c", "version": [0, 0, 27], "init_reply": "ff ff 01 01 01 1d"},
+    {"closed": "c"},
+    {"connect": "d", "version": [0, 4, 60], "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"connect": "e", "version": [0, 3, 5], "init_reply": "ff ff 01 01 04 1e"},
+    {"closed": "e"},
+    {"silence": "a", "seconds": 1},
+    {"silence": "b", "seconds": 1},
+    {"silence": "d", "seconds": 1}
+  ]
+}

@@ -19,7 +19,7 @@ platform/src/host/        the Host interface (clock, sleep, input, present, clip
 ```
 
 Shared non-GUI stand-ins (`AnsiString`, `TStringList`, `TList`, SysUtils, Borland `random`, path resolution) come from
-`compat/core/`, owned by the server lane; the client consumes them and keeps client-only pieces under `platform/`.
+`compat/core/`, shared with the server; the client consumes them and keeps client-only pieces under `platform/`.
 
 ## Execution model
 
@@ -41,7 +41,10 @@ the keys down at that tick's time even when a slow pass delivers many owed ticks
 `client/web/index.html` and `verity-loader.js` are the page around the program, which starts as soon as its data
 is in (the first input on the page lets the sound on). The loader puts the user's data, listed in `assets/verity/manifest.json`, into the
 virtual file system's `/game` (the large files on demand, next section), mounts `/persist` on IndexedDB for what the
-client writes (`config/` and the registry stand-in), then calls `main`. The data files are the originals, unchanged.
+client writes (`config/` and the registry stand-in), then calls `main`. Each client has its own IndexedDB database,
+named after its mount point: 0.0.28 mounts `/persist` (1.0.0's database), and 0.3.29K mounts `/persist-0.3.29k`, with
+`/persist` a link to it, so both pages on one site keep their files apart. The data files are the originals,
+unchanged.
 `verity-present.js` shows the unchanged 640 x 480 frame at the screen's size. Each Present writes the frame as RGBA
 bytes into one buffer in the program's memory (`SdlHost::Present`; a lookup table for 16-bit displays); the page puts
 the latest one on screen once per animation frame, with one upload: into SDL's canvas, scaled by CSS with nearest
@@ -166,7 +169,7 @@ glyphs with GDI's advances and underline. Arial's smoothing is the named `TextQu
 ## Network
 
 `TClientSocket` keeps Delphi 5's non-blocking event order (connect, read, disconnect, error) over a transport: TCP
-natively, a WebSocket in the browser carrying the same bytes to the server lane's listener. Every non-release build
+natively, a WebSocket in the browser carrying the same bytes to the server's listener. Every non-release build
 refuses port 8078 and any host that is not loopback (`ConnectionGuard`). The play build (`verity-clientdev build web --config Release
 --play-lan`, CMake option `VERITY_GUARD_ALLOW_LAN`) also dials a private or link-local IPv4 literal, so a phone on the
 same network reaches a server bound to this machine's LAN address; host names, public addresses and 8078 stay refused.

@@ -32,6 +32,7 @@
 #include "Mapcontrol.h"
 #include "Npcvalues.h"
 #include "PortResume.h"
+#include "PortVersions.h"
 #include "Skillvalues.h"
 
 #include <boost/asio/executor_work_guard.hpp>
@@ -178,15 +179,27 @@ int main(int argc, char** argv)
             settings.network.forbiddenPorts.insert(p);
         }
         verity::app::ValidateSettings(settings);
+        // A-VERSIONS: a mixed server's pub files must be ones the 0.0.28 client reads.
+        if (settings.clients.v0028 && settings.clients.v0329) {
+            const auto problems = verity::versions::CheckPubParts("pub");
+            if (!problems.empty()) {
+                throw std::runtime_error("[game] clients serves 0.0.28 and 0.3.29, and the 0.0.28 client cannot read " +
+                                         problems.front());
+            }
+        }
     } catch (const std::exception& e) {
         log(std::string("start-up: ") + e.what());
         return 2;
     }
     log(std::string("EO Verity ") + VERITY_VERSION);
     log("database: " + verity::app::DescribeDatabase(settings.database));
+    log("clients: " + verity::versions::Describe(settings.clients));
 
     verity::port::SetLicenceRequired(settings.licence);
     verity::port::SetRefusedStepRefresh(settings.refusedStepRefresh);
+    verity::port::SetServedClients(settings.clients);
+    verity::port::SetV03Settings(settings.v03);
+    verity::port::SetDatabaseErrorLog([](const std::string& line) { log(line); }); // A-DBERROR
     verity::db::SetConfig(settings.database);
     verity::security::SetPolicy(settings.passwords);
     if (settings.passwords.scheme == verity::security::Scheme::Argon2id) {

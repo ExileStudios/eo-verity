@@ -278,6 +278,12 @@ TColor TCanvas::GetPixel(int x, int y)
     return static_cast<TColor>(verity::gfx::ToColorRef(buffer->Get(x, y), buffer->format()));
 }
 
+void TCanvas::SetPixel(int x, int y, TColor color)
+{
+    if (PixelBuffer* buffer = Target(Handle))
+        PutPixel(*buffer, x, y, ToRgb(color));
+}
+
 // TBitmap
 
 TBitmap::TBitmap() = default;

@@ -1,0 +1,80 @@
+# 0.3.29K's inventory, after k-enter-game.steps with --seed flows/k-items.seed.json (gold, 10 small health potions,
+# a dagger, armour and gloves; 5 health, as K uses no potion that would heal nothing). The grid (Ctrl_inventory.cpp) is 17 columns of 26 px from 114,339 (0.0.28: 14); a
+# click picks an item up and a second places it, a right click uses it.
+click:418,197
+wait:1000
+
+# Alt+I opens the inventory (Sys_keyboard.cpp, the Alt shortcuts).
+key:Alt+KeyI
+wait:1500
+shot:inventory
+
+# The weight hint: the status line names the hovered item's weight, a stack's total and what she carries
+# (UpdateItemHover: "small Health Potion, 1 weight, 10 total, 17 / 70 carried.").
+look:status@100,452,440,16
+hover:179,352
+wait:800
+differs:status@50
+shot:weight-hint
+
+# The 17 columns: the dagger (column 3) placed in the last one, 16, and its hint shown there.
+drag:205,352,543,352
+wait:1000
+hover:300,420
+wait:800
+hover:543,352
+wait:800
+differs:status@50
+shot:last-column
+
+# A right click on the potions uses one (MouseDown with button 1, no locker open: UseItem; OP_ITEM AC_DO).
+rclick:179,352
+packet:out OP_ITEM AC_DO
+packet:in OP_ITEM AC_RESULT
+wait:1000
+shot:potion-used
+
+# Junk: a single item asks only to confirm ("Destroy the dagger ?", no amount box); OK destroys one.
+drag:543,352,572,434
+wait:1000
+shot:junk-confirm
+quiet:out OP_ITEM AC_JUNK@1
+click:325,197
+packet:out OP_ITEM AC_JUNK
+packet:in OP_ITEM
+wait:1000
+shot:dagger-junked
+
+# A stack on the junk button asks how many first: nothing goes until the amount box is answered. Esc closes it.
+drag:179,352,572,434
+wait:1000
+shot:junk-amount
+quiet:out OP_ITEM AC_JUNK@2
+key:Escape
+wait:800
+
+# Alt with a digit is an emote (Alt+1 to Alt+9, Alt+0); Tab shows the minimap and hides it again; Alt+H opens the
+# hotkeys window and Esc closes it.
+key:Alt+Digit1
+packet:out OP_EMOTE
+wait:1200
+key:Alt+Digit0
+packet:out OP_EMOTE
+wait:1200
+look:map@20,20,600,280
+key:Tab
+wait:1500
+differs:map@3000
+shot:minimap
+key:Tab
+wait:1500
+differs:map@3000
+look:window@100,20,440,300
+key:Alt+KeyH
+wait:1500
+differs:window@2000
+shot:hotkeys
+key:Escape
+wait:1500
+differs:window@2000
+shot:hotkeys-closed

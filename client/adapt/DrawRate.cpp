@@ -39,9 +39,15 @@ int VerityPageWantsModern()
 
 namespace {
 
-// The original's animation pass: every tenth tick of its 12 ms multimedia timer (TMainForm::HandleMMTimerEvent).
+// The original's animation pass (TMainForm::HandleMMTimerEvent): every tenth tick of 0.0.28's 12 ms multimedia timer,
+// every twentieth of 0.3.29K's 6 ms one.
+#if defined(VERITY_GAME_0329K)
+constexpr int kTicksPerStep = 20;
+constexpr double kTickMs = 6.0;
+#else
 constexpr int kTicksPerStep = 10;
 constexpr double kTickMs = 12.0;
+#endif
 // A scroll offset that moves further than this in one pass jumped (a warp, a new map): drawn at once.
 constexpr int kLargestScrollStep = 16;
 
@@ -74,6 +80,16 @@ struct DrawRate {
     compat::borland::RandomState extra_random;
     ScrollPasses scroll;
 };
+
+// An npc of the game's list: 0.0.28 keeps them by value, 0.3.29K by pointer.
+Npc& NpcOf(Npc& npc)
+{
+    return npc;
+}
+Npc& NpcOf(Npc* npc)
+{
+    return *npc;
+}
 
 DrawRate& State()
 {
@@ -111,9 +127,9 @@ void AfterIdle()
     std::vector<Player>& players = MainForm->players->players;
     for (std::size_t i = 0; i < players.size() && i < saved.player_redraw.size(); ++i)
         players[i].redraw = saved.player_redraw[i];
-    std::vector<Npc>& npcs = MainForm->npcs->npcs;
+    auto& npcs = MainForm->npcs->npcs;
     for (std::size_t i = 0; i < npcs.size() && i < saved.npc_redraw.size(); ++i)
-        npcs[i].redraw = saved.npc_redraw[i];
+        NpcOf(npcs[i]).redraw = saved.npc_redraw[i];
 }
 
 bool Installed()
@@ -129,6 +145,18 @@ bool Installed()
 const bool kInstalled = Installed();
 
 } // namespace
+
+// Every idle hook, as the platform runs them around OnIdle (platform/src/legacy/Forms.cpp): the drawing rate's
+// (installed above) and any other, such as the test builds' game-state hook (client/test_hooks).
+VerityDrawPass::VerityDrawPass()
+{
+    verity::legacy::RunBeforeIdleHook();
+}
+
+VerityDrawPass::~VerityDrawPass()
+{
+    verity::legacy::RunAfterIdleHook();
+}
 
 bool VerityInterpolating()
 {
@@ -212,8 +240,8 @@ bool VerityDrawExtra()
     for (const Player& player : MainForm->players->players)
         saved.player_redraw.push_back(player.redraw);
     saved.npc_redraw.clear();
-    for (const Npc& npc : MainForm->npcs->npcs)
-        saved.npc_redraw.push_back(npc.redraw);
+    for (auto& npc : MainForm->npcs->npcs)
+        saved.npc_redraw.push_back(NpcOf(npc).redraw);
     // The extra frame's random draws (effect flicker, wraith alpha) come from a copy of the generator, so the game's
     // own sequence is the one Classic draws from.
     state.extra_random = compat::borland::ThreadState();

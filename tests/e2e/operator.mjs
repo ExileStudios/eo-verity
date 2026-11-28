@@ -9,8 +9,8 @@
 //      The page dials wss://game.verity.test:PROXY/game and enters the game.
 //   3. guard: the test build (loopback only) on the same site refuses to dial game.verity.test: no socket is opened.
 // Each check reads NAME-packets.json: the socket URL the client built, and the server's replies (OP_PLAY AC_RESULT:
-// in the game). Port 8078 is never used. README.md "Site configuration"; docs/client/ADAPTATIONS.md "The operator
-// release build".
+// in the game). Port 8078 is never used. docs/OPERATING.md "Site configuration"; docs/client/ADAPTATIONS.md
+// "The operator release build".
 //
 // Usage: node operator.mjs <operator build dir> <test build dir>   (VERITY_SERVER_BIN as for client.mjs --server;
 //        the server needs TLS, VERITY_WITH_TLS, as in the standard presets)

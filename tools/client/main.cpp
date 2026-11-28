@@ -2,13 +2,13 @@
 //
 //   verity-clientdev build web|native [options]       configure and build the client (ClientBuild.h)
 //   verity-clientdev check [options]                  the client's gate (ClientGate.h)
-//   verity-clientdev ledger --archive <src> [options] the game tree against the archive, by its ledger
+//   verity-clientdev ledger --archive <src> [options] the game trees against the archive, by their ledgers
 //                                                     (ClientLedger.h)
 //   verity-clientdev inventory <src> [--out FILE] [--unclassified]   the platform surface the game uses
 //                                                     (ClientInventory.h)
 //   verity-clientdev features <src> [--out FILE]      the feature ledger's source tables (ClientFeatures.h)
 //   verity-clientdev eval-order [--only STAGES]       the evaluation-order audit (EvalOrder.h)
-//   verity-clientdev learn-startup <session .json>    the start-up asset list (StartupList.h)
+//   verity-clientdev learn-startup [--version V] <session .json>    the start-up asset lists (StartupList.h)
 //   verity-clientdev dfm2cpp <form.dfm> <form header> <output.cpp>  the form's creation code (Dfm.h)
 //   verity-clientdev timing-probe build|analyze ...   the BCB5 timing probe (TimingProbe.h)
 //
@@ -40,13 +40,14 @@ namespace fs = std::filesystem;
 constexpr const char* kUsage =
     "usage: verity-clientdev <command> [arguments]\n"
     "  build web|native [--config Debug|Release|RelWithDebInfo] [--sanitize] [--target T]... [--play-lan]\n"
-    "        [--operator] [--keep-going] [--probe [stack|heap|both]] [--opt O3|Os|Oz]\n"
-    "  check [--archive SRC] [--only a,b] [--skip a,b]\n"
-    "  ledger --archive SRC [--repo FOLDER] [--print-hunks] [--record A###=FILES]\n"
+    "        [--operator] [--client 0.0.28|0.3.29k|both] [--tests-only] [--jobs N] [--keep-going]\n"
+    "        [--probe [stack|heap|both]] [--opt O3|Os|Oz]\n"
+    "  check [--archive SRC] [--archive-03 SRC] [--release-1.0.0 FOLDER] [--only a,b] [--skip a,b]\n"
+    "  ledger --archive SRC [--repo FOLDER] [--tree game|game-0.3.29k] [--print-hunks] [--record A###=FILES]\n"
     "  inventory SRC [--out FILE] [--unclassified]\n"
     "  features SRC [--out FILE]\n"
     "  eval-order [--only clang,gcc,query]\n"
-    "  learn-startup SESSION.json\n"
+    "  learn-startup [--version 0.3.29k] SESSION.json\n"
     "  dfm2cpp FORM.dfm FORM_HEADER OUTPUT.cpp\n"
     "  timing-probe build [--bcb FOLDER] [--out FOLDER] | timing-probe analyze FILE... [--markdown]\n";
 

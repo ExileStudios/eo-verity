@@ -205,6 +205,65 @@ EM_JS(char*, PageClipboardText, (), {
     const text = Module.verityClipboardText ? Module.verityClipboardText() : "";
     return stringToNewUTF8(text);
 });
+
+// A message box with the program's own buttons (Host::AskMessage, the VCL's MessageDlg): the program waits in it, as
+// it did in the modal dialog, and gets the index of the button pressed. Enter presses the default button, Esc the
+// cancel one when the box has one. `buttons` is the captions, one a line.
+EM_ASYNC_JS(int, PageAskMessage, (const char* title, const char* text, const char* buttons, int default_button,
+                                  int cancel_button), {
+    const captions = UTF8ToString(buttons).split("\n");
+    console.log("[message] " + UTF8ToString(title) + ": " + UTF8ToString(text).split("\n").join(" ") + " [" +
+                captions.join("|") + "]");
+    return await new Promise((resolve) => {
+        const dialog = document.createElement("dialog");
+        dialog.className = "verity-message";
+        dialog.style.cssText = "font: 13px sans-serif; color: #000; background: #ece9d8; border: 1px solid #555;" +
+                               "padding: 12px 16px; max-width: min(480px, calc(100vw - 32px));";
+        const heading = document.createElement("div");
+        heading.textContent = UTF8ToString(title);
+        heading.style.cssText = "font-weight: bold; margin-bottom: 8px;";
+        const body = document.createElement("div");
+        body.textContent = UTF8ToString(text);
+        body.style.cssText = "white-space: pre-wrap; margin-bottom: 12px;";
+        const row = document.createElement("div");
+        row.style.cssText = "display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;";
+        let answered = false;
+        const answer = (index) => {
+            answered = true;
+            dialog.close();
+            dialog.remove();
+            resolve(index);
+        };
+        captions.forEach((caption, index) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = caption;
+            button.dataset.index = String(index);
+            button.style.cssText = "min-width: 75px; padding: 4px 8px;";
+            button.addEventListener("click", () => answer(index));
+            if (index === default_button)
+                button.autofocus = true;
+            row.appendChild(button);
+        });
+        dialog.addEventListener("cancel", (event) => {
+            event.preventDefault();
+            if (cancel_button >= 0)
+                answer(cancel_button);
+        });
+        // A browser may close a modal dialog itself (a second Esc): it is Esc's button, or the box shows again.
+        dialog.addEventListener("close", () => {
+            if (answered)
+                return;
+            if (cancel_button >= 0)
+                answer(cancel_button);
+            else
+                dialog.showModal();
+        });
+        dialog.append(heading, body, row);
+        document.body.appendChild(dialog);
+        dialog.showModal();
+    });
+});
 // clang-format on
 
 bool SDLCALL StampKeyEvents(void*, SDL_Event* event)
@@ -539,6 +598,26 @@ void SdlHost::ShowMessage(const std::string& title, const std::string& text)
 #if defined(__EMSCRIPTEN__)
     EM_ASM({ alert(UTF8ToString($0)); }, text.c_str());
 #endif
+}
+
+int SdlHost::AskMessage(const std::string& title, const std::string& text, const std::vector<std::string>& buttons,
+                        int default_button, int cancel_button)
+{
+#if defined(__EMSCRIPTEN__)
+    // One button is the page's alert, as ShowMessage shows it.
+    if (buttons.size() > 1) {
+        std::string captions;
+        for (const std::string& caption : buttons)
+            captions += (captions.empty() ? "" : "\n") + caption;
+        std::fprintf(stderr, "[%s] %s\n", title.c_str(), text.c_str());
+        return PageAskMessage(title.c_str(), text.c_str(), captions.c_str(), default_button, cancel_button);
+    }
+#endif
+    (void)buttons;
+    (void)cancel_button;
+    // Natively no box is shown (the program runs without a window of its own): the default button answers.
+    ShowMessage(title, text);
+    return default_button;
 }
 
 bool SdlHost::SaveFrame(const std::string& path) const

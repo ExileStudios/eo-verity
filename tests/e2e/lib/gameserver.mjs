@@ -1,4 +1,4 @@
-// The server lane's verity-server for the client e2e runs: a fresh server folder under out/e2e/, SQLite, the
+// The repository's verity-server for the client e2e runs: a fresh server folder under out/e2e/, SQLite, the
 // WebSocket listener only (tcp off) on 127.0.0.1 and a high port proved free, port 8078 forbidden. The harness
 // starts the process, keeps its PID, and stops only that PID.
 //
@@ -101,7 +101,9 @@ export async function startGameServer(outDir, settings = {}, reuse = false, { po
   }
   const network ={ tcp_enabled: 'off', ws_enabled: 'on', ws_bind: host, ws_port: wsPort, ws_path: '/' };
   const defaults = Object.entries(network).filter(([key]) => !Object.hasOwn(settings.network ?? {}, key));
-  const known = ['server', 'network', 'database', 'security'];
+  const known = ['server', 'network', 'database', 'security', 'game', 'v03'];
+  // The 0.3 server's sections, written only when a caller sets them, so a 0.0.28 run's ini is unchanged.
+  const optional = (section) => (settings[section] ? [`[${section}]`, ...linesOf(section)] : []);
   const unknown = Object.keys(settings).filter((section) => !known.includes(section));
   if (unknown.length) throw new Error(`unknown server setting section(s): ${unknown.join(', ')}`);
   writeFileSync(
@@ -119,6 +121,8 @@ export async function startGameServer(outDir, settings = {}, reuse = false, { po
       'backend = sqlite',
       'sqlite_path = ./data/endless_db.sqlite',
       ...linesOf('database'),
+      ...optional('game'),
+      ...optional('v03'),
       '',
     ].join('\n'),
   );

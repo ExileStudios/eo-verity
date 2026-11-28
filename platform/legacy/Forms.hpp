@@ -49,6 +49,11 @@ public:
     explicit TForm(Classes::TComponent* owner);
     ~TForm() override;
 
+    // OldCreateOrder (the forms' .dfm): the VCL ran OnCreate at the end of TCustomForm's constructor, before the body
+    // of the derived constructor. A body that reads what OnCreate did (0.3.29K's TMainForm, ADAPTATIONS.md A027) is
+    // moved here, and TApplication runs it right after OnCreate (SEMANTICS.md #20). Nothing by default.
+    virtual void __fastcall VerityAfterCreate() {}
+
     // Geometry. Writing Width or Height moves the client area with them; writing ClientWidth or ClientHeight moves
     // the outer size. Left and Top are the outer top-left on the screen.
     int GetLeft() const { return left_; }
@@ -135,6 +140,8 @@ public:
 
     Classes::TNotifyEvent OnCreate;
     Classes::TNotifyEvent OnDestroy;
+    // When the main form first shows, as Application->Run shows it (the 0.3 clients set it).
+    Classes::TNotifyEvent OnShow;
     TCloseEvent OnClose;
     Controls::TKeyEvent OnKeyDown;
     Controls::TMouseEvent OnMouseDown;
@@ -230,6 +237,14 @@ public:
     Controls::TCursor GetCursor() const { return cursor_; }
     void SetCursor(Controls::TCursor value);
     compat::Property<TScreen, Controls::TCursor, &TScreen::GetCursor, &TScreen::SetCursor> Cursor{this};
+
+    // The desktop's size: the virtual 640 x 500 desktop the window sits on (docs/client/ADAPTATIONS.md, the desktop
+    // and window frame). The 0.3 clients size a full-screen window to it.
+    int GetWidth() const;
+    int GetHeight() const;
+    void SetSize(int) {}
+    compat::Property<TScreen, int, &TScreen::GetWidth, &TScreen::SetSize> Width{this};
+    compat::Property<TScreen, int, &TScreen::GetHeight, &TScreen::SetSize> Height{this};
 
 private:
     Controls::TCursor cursor_ = Controls::crDefault;

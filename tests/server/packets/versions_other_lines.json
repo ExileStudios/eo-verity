@@ -1,0 +1,15 @@
+{
+  "name": "versions_other_lines",
+  "what": "A-VERSIONS keeps 1.0.0's init reply, byte for byte, for every client but a 0.3 one when [game] clients is not set: the original's check accepts any 0.x.y with y >= 28 (0.4.60, 0.2.29) and sends reply 1 naming 0.0.28 to the rest (0.1.0, 1.0.0). The same file passes against 1.0.0's binary (docs/VERSIONS_PLAN.md 3.1)",
+  "provenance": "derived",
+  "steps": [
+    {"connect": "a", "version": [0, 4, 60], "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"connect": "b", "version": [0, 2, 29], "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"connect": "c", "version": [0, 1, 0], "init_reply": "ff ff 01 01 01 1d"},
+    {"closed": "c"},
+    {"connect": "d", "version": [1, 0, 0], "init_reply": "ff ff 01 01 01 1d"},
+    {"closed": "d"},
+    {"silence": "a", "seconds": 1},
+    {"silence": "b", "seconds": 1}
+  ]
+}

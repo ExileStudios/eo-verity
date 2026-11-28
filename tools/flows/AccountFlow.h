@@ -35,7 +35,7 @@ namespace verity::flows::account {
 
 inline constexpr int LOGIN_LOGGED_IN = 5; // LoginReply_LoggedIn
 
-// The other flows' account steps (dbtool, resume, sql, walk, the fuzzer).
+// The other flows' account steps (dbtool, resume, sql, v03, walk, the fuzzer).
 
 // {"code": the reply's first number, "tail": its last two bytes}.
 Json ReplyCode(std::string_view data);

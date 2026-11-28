@@ -340,4 +340,133 @@ std::string BuildResourceSection(const ResourceTree& tree, std::uint32_t section
     return out;
 }
 
+std::string PatchLibrary(std::string_view egf, const std::map<std::uint32_t, std::string>& bitmaps)
+{
+    const Pe pe(egf);
+    ResourceTree tree = ReadResources(egf);
+    ResourceType& bitmapType = Slot(tree, ResourceKey::Id(kRtBitmap));
+    for (const auto& [id, dib] : bitmaps) {
+        ResourceItem& item = Slot(bitmapType.items, ResourceKey::Id(id));
+        if (item.languages.empty()) {
+            item.languages.push_back({ResourceKey::Id(0), {}, 0});
+        }
+        for (ResourceLanguage& language : item.languages) {
+            language.data = dib;
+        }
+    }
+    if (pe.sectionTable + (std::size_t{pe.sections} + 1) * 40 > pe.headersSize || pe.sections == 0xFFFF) {
+        throw AssetError("no room for another section header");
+    }
+    if (pe.table.empty()) {
+        throw AssetError("not a PE file: no sections");
+    }
+    std::uint64_t lastRva = 0;
+    std::uint64_t fileEnd = 0;
+    for (const Section& section : pe.table) {
+        lastRva = std::max(lastRva, section.virtualAddress + section.size);
+        fileEnd = std::max(fileEnd, section.rawOffset + section.rawSize);
+    }
+    const std::uint32_t sectionRva = Narrow(Align(lastRva, pe.sectionAlign));
+    const std::string section = BuildResourceSection(tree, sectionRva);
+    const std::uint64_t rawSize = Align(section.size(), pe.fileAlign);
+    const std::uint64_t rawOffset = Align(std::max<std::uint64_t>(fileEnd, egf.size()), pe.fileAlign);
+    std::string out(egf);
+    out.resize(static_cast<std::size_t>(rawOffset), '\0');
+    out += section;
+    out.resize(static_cast<std::size_t>(rawOffset + rawSize), '\0');
+    const std::size_t header = pe.sectionTable + std::size_t{pe.sections} * 40;
+    out.replace(header, 8, std::string(".rsrc2\0\0", 8));
+    PutU32(out, header + 8, Narrow(section.size()));
+    PutU32(out, header + 12, sectionRva);
+    PutU32(out, header + 16, Narrow(rawSize));
+    PutU32(out, header + 20, Narrow(rawOffset));
+    for (std::size_t at = header + 24; at < header + 36; ++at) {
+        out[at] = '\0'; // no relocations, no line numbers
+    }
+    PutU32(out, header + 36, 0x40000040U); // IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ, as .rsrc is
+    PutU16(out, pe.pe + 6, static_cast<std::uint16_t>(pe.sections + 1));
+    PutU32(out, pe.optional + 56, Narrow(Align(sectionRva + section.size(), pe.sectionAlign)));
+    PutU32(out, pe.directories + 2 * 8, sectionRva);
+    PutU32(out, pe.directories + 2 * 8 + 4, Narrow(section.size()));
+    return out;
+}
+
+std::string DibFromBmp(std::string_view bmp)
+{
+    if (bmp.size() < 54 || bmp.substr(0, 2) != "BM") {
+        throw AssetError("not a BMP file");
+    }
+    const std::uint64_t pixelsAt = U32(bmp, 10, "the BMP header");
+    const std::uint32_t headerSize = U32(bmp, 14, "the BMP header");
+    const std::uint16_t bits = U16(bmp, 28, "the BMP header");
+    const std::uint32_t compression = U32(bmp, 30, "the BMP header");
+    const std::uint64_t colorsUsed = headerSize >= 40 ? U32(bmp, 46, "the BMP header") : 0;
+    const std::uint64_t masks = compression == 3 && headerSize == 40 ? 12 : 0;
+    const std::uint64_t palette = (colorsUsed != 0 ? colorsUsed : (bits <= 8 ? std::uint64_t{1} << bits : 0)) * 4;
+    const std::uint64_t tableEnd = 14 + std::uint64_t{headerSize} + masks + palette;
+    if (pixelsAt < tableEnd || pixelsAt > bmp.size()) {
+        throw AssetError("BMP pixel offset is inside its header");
+    }
+    return std::string(bmp.substr(14, static_cast<std::size_t>(tableEnd - 14))) +
+           std::string(bmp.substr(static_cast<std::size_t>(pixelsAt)));
+}
+
+namespace {
+
+// LLL-IIIII.bmp, ignoring case: library LLL, resource id IIIII.
+bool UpdateName(const std::string& name, int& library, std::uint32_t& id)
+{
+    if (name.size() != 13 || name[3] != '-' || tools::Lower(name.substr(9)) != ".bmp") {
+        return false;
+    }
+    for (std::size_t i = 0; i < 9; ++i) {
+        if (i != 3 && !std::isdigit(static_cast<unsigned char>(name[i]))) {
+            return false;
+        }
+    }
+    library = std::stoi(name.substr(0, 3));
+    id = static_cast<std::uint32_t>(std::stoul(name.substr(4, 5)));
+    return true;
+}
+
+} // namespace
+
+std::map<int, std::map<std::uint32_t, std::string>> UpdatesIn(const fs::path& folder)
+{
+    std::map<int, std::map<std::uint32_t, std::string>> found;
+    for (const std::string& name : NamesIn(folder)) {
+        int library = 0;
+        std::uint32_t id = 0;
+        if (UpdateName(name, library, id)) {
+            const fs::path path = folder / PathFromUtf8(name);
+            try {
+                found[library][id] = DibFromBmp(ReadBytes(path));
+            } catch (const AssetError& e) {
+                throw AssetError(Shown(path) + ": " + e.what());
+            }
+        }
+    }
+    return found;
+}
+
+std::size_t PatchLibraries(const fs::path& gfx, const std::map<int, std::map<std::uint32_t, std::string>>& updates)
+{
+    std::size_t patched = 0;
+    for (const auto& [library, bitmaps] : updates) {
+        char name[16];
+        std::snprintf(name, sizeof name, "gfx%03d.egf", library);
+        const fs::path path = gfx / name;
+        if (!Exists(path)) {
+            throw AssetError(std::string("the update writes into ") + name + ", which --from does not have");
+        }
+        try {
+            WriteBytes(path, PatchLibrary(ReadBytes(path), bitmaps));
+        } catch (const AssetError& e) {
+            throw AssetError(Shown(path) + ": " + e.what());
+        }
+        patched += bitmaps.size();
+    }
+    return patched;
+}
+
 } // namespace verity::tools::assets

@@ -1,0 +1,13 @@
+# 0.3.29K's hidden #badcaptcha, after flows/k-enter-game.steps: a client-only captcha (Sys_keyboard.cpp, the chat
+# line's # commands; reward 0), kept as K has it (docs/VERSIONS_PLAN.md 1.1). The client opens its captcha window and
+# sends no CAPTCHA packet. K does not mark the line as handled, so it also goes out as an ordinary public chat line,
+# as K sent it.
+
+# "Safety comment (once)": OK.
+click:418,197
+wait:1000
+type:#badcaptcha
+key:Enter
+packet:out OP_CHAT AC_PUBLIC
+quiet:out OP_CAPTCHA@4
+shot:badcaptcha

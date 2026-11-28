@@ -14,8 +14,9 @@
 //        | longpress:x,y[@ms] | drag:x,y>x,y | touchlog (prints the mouse events the touch layer gave SDL since the
 //        last one, in game coordinates; touchlog:EXPECTED fails unless they match)
 //        | control:NAME (a tap on the control whose data-control is NAME: chat, sit, spells, F1, emotes,
-//        emote-happy, back, ...) | hold:NAME@ms (a touch held on it: attack, F1) | pad:up|down|left|right@ms (a touch
-//        held on that arm of the pad)
+//        emote-happy, back, ...) | press:SELECTOR (a tap on the page element it selects: the corner bar's window
+//        menu, button[aria-label="Window menu"], and its items) | hold:NAME@ms (a touch held on it: attack, F1)
+//        | pad:up|down|left|right@ms (a touch held on that arm of the pad)
 //        | away:NAME|pad-ARM|game@x,y (a touch held on that control, or on the game, while the page is put away, as a
 //        phone switching apps: the page hidden, its focus lost and given back, shown again; the finger's up never
 //        reaches the page)
@@ -34,9 +35,16 @@
 //        | cpu (logs the main thread's busy share since the last cpu step) | throttle:N (Chrome's CPU throttling
 //        from here on: 4, 6 a slow phone; 1 none)
 //        | at[:seconds] (notes the own figure's tile once it stands, up to 10 s by default; test builds)
+//        | free:dx,dy[ dx,dy...][@seconds] (waits, 30 s by default, until one of those tiles from her own holds no
+//        figure and none stands on a tile beside it, as the server last reported them (Module.verityWorld), so no npc
+//        can step onto it before she does, and no npc's click box holds its pixel or can in one step (a tap there
+//        would go to the npc); the first such is "the free tile", and fails the run if none comes; then tap:free
+//        (which logs a trace of what the client made of the tap), pad:free@ms and walked:free act on it; test builds)
 //        | walked:dx,dy[@seconds] (waits, 10 s by default, until the own figure stands dx,dy from the tile at the last
 //        at: and fails the run if it does not) | moved[@seconds] (the same, for any tile but the one at the last at:).
 //        ${env:NAME} takes a value from the environment, as in lib/session.mjs.
+// A 0.3.29K build (its verity-site.json's client.version) is served its assets-0.3.29k/ (lib/session.mjs), and a
+// server this run starts takes 0.3.29 clients ([game] clients = 0.3.29).
 // Prints "MOBILE RESULT ok" when every step ran and no page error came.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -49,22 +57,25 @@ import { reconnectHooks } from './lib/reconnect.mjs';
 import { tapPackets } from './lib/packets.mjs';
 import { seedCharacters } from './lib/seed.mjs';
 import { FORBIDDEN_PORT, checkBindHost, startStaticServer } from './lib/servers.mjs';
-import { readSteps, saveFrame, setupIniFor } from './lib/session.mjs';
-
-import { tilePixel } from './lib/tiles.mjs';
+import { assetsFolder, assetsPath, clientVersion, readSteps, saveFrame, setupIniFor } from './lib/session.mjs';
+import { npcTakesClick, tilePixel } from './lib/tiles.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
 const START_TIMEOUT_MS = 180_000;
 const WALKED_WAIT_S = 10;
-const KEYBOARD_WAIT_MS = 5000;
-// npc: how long to wait for a standing npc of the id in view.
 const FREE_WAIT_S = 30;
+// tap:free's trace: how long it follows what the client makes of the tap.
+const TRACE_MS = 1500;
+const KEYBOARD_WAIT_MS = 5000;
 const LABEL_WAIT_S = 10;
 const NPC_TRIES = 5;
 const PACKET_WAIT_MS = 10_000;
+// control:, press:, hold: how long the page element may take to show (the controls come back after a menu closes).
+const SHOW_WAIT_MS = 5000;
 // The steps that act on the game: a packet: or said: step counts only what came after the last of these.
-const ACTION_STEPS = new Set(['tap', 'doubletap', 'longpress', 'drag', 'control', 'hold', 'pad', 'type', 'key',
+const ACTION_STEPS = new Set(['tap', 'doubletap', 'longpress', 'drag', 'control', 'press', 'hold', 'pad', 'type',
+  'key',
   'eval', 'attack', 'call', 'away', 'npc']);
 const PAD_ARMS = { up: [0.5, 0.15], down: [0.5, 0.85], left: [0.15, 0.5], right: [0.85, 0.5] };
 const ARM_STEPS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }; // the tile each arm walks to
@@ -94,6 +105,9 @@ async function main() {
   let game = null;
   let web = null;
   let url;
+  const version = /^https?:/.test(target) ? '0.0.28' : clientVersion(resolve(target));
+  const assets = { [assetsPath(version)]: assetsFolder(REPO, version) };
+  const setupPath = `${assetsPath(version)}config/setup.ini`;
   if (/^https?:/.test(target)) {
     url = new URL(target);
     checkBindHost(url.hostname);
@@ -104,8 +118,7 @@ async function main() {
     const port = Number(option('--ws-port', ''));
     if (!(port > 1024) || port === FORBIDDEN_PORT) throw new Error(`--ws-port ${port} is not allowed`);
     const host = checkBindHost(option('--ws-host', '127.0.0.1'));
-    web = await startStaticServer(resolve(target), { 'assets/': join(REPO, 'assets') },
-      { 'assets/config/setup.ini': setupIniFor(REPO, port, host) });
+    web = await startStaticServer(resolve(target), assets, { [setupPath]: setupIniFor(REPO, port, host, version) });
     url = new URL(web.url);
     console.log(`game server ws ${host}:${port}; page ${web.url}`);
   } else {
@@ -116,9 +129,11 @@ async function main() {
       if (!reuse) throw new Error('--seed changes the characters of an earlier run: it needs --server-reuse');
       console.log(`seeded ${seedCharacters(outDir, seed).join(', ')} from ${seed}`);
     }
-    game = await startGameServer(outDir, { security: { password_hash: 'legacy' } }, reuse);
-    web = await startStaticServer(resolve(target), { 'assets/': join(REPO, 'assets') },
-      { 'assets/config/setup.ini': setupIniFor(REPO, game.wsPort) });
+    const settings = { security: { password_hash: 'legacy' } };
+    if (version === '0.3.29k') settings.game = { clients: '0.3.29' };
+    game = await startGameServer(outDir, settings, reuse);
+    web = await startStaticServer(resolve(target), assets,
+      { [setupPath]: setupIniFor(REPO, game.wsPort, undefined, version) });
     url = new URL(web.url);
     console.log(`server pid ${game.pid}, ws 127.0.0.1:${game.wsPort}; page ${web.url}`);
   }
@@ -172,8 +187,17 @@ async function main() {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
     // A touch held on a page element (a control), at a fraction of its box.
+    // The bar places itself again when its buttons change (a menu opened or closed, the controls given their band
+    // back): the touch waits up to SHOW_WAIT_MS for the element to show, then until its box holds still.
     const touchElement = async (selector, heldMs, [fx, fy] = [0.5, 0.5]) => {
-      const box = await page.locator(selector).boundingBox();
+      await page.locator(selector).first().waitFor({ state: 'visible', timeout: SHOW_WAIT_MS }).catch(() => {});
+      let box = await page.locator(selector).boundingBox();
+      for (let tries = 0; box && tries < 20; tries += 1) {
+        await page.waitForTimeout(100);
+        const again = await page.locator(selector).boundingBox();
+        if (again && ['x', 'y', 'width', 'height'].every((key) => again[key] === box[key])) break;
+        box = again;
+      }
       if (!box) throw new Error(`${selector} is not shown`);
       await touch(box.x + box.width * fx, box.y + box.height * fy, heldMs);
     };
@@ -193,6 +217,59 @@ async function main() {
       return own && !own.walking ? { x: own.x, y: own.y } : null;
     });
     let mark = null;
+    let free = null; // the free: step's tile, as an offset from her own: { dx, dy, x, y }
+    const freeTile = () => {
+      if (!free) throw new Error('no free: step before it');
+      const arm = Object.keys(ARM_STEPS).find((name) => ARM_STEPS[name].join() === `${free.dx},${free.dy}`);
+      return { ...free, arm, pixel: tilePixel(free.dx, free.dy) };
+    };
+    // free:'s test of the tile dx,dy from her own: no figure stands on it or beside it, and no npc's click box holds
+    // the tile's pixel, from where the npc stands or from a tile beside it (a tap there talks to the npc instead of
+    // walking, npcTakesClick: npcs drawn below and to the side of a tile reach up over it).
+    const isFree = (world, own, dx, dy) => {
+      const [x, y] = [own.x + dx, own.y + dy];
+      const others = [...world.npcs, ...world.players.filter((player) => !player.own)];
+      if (others.some((figure) => Math.abs(figure.x - x) + Math.abs(figure.y - y) <= 1)) return false;
+      const pixel = tilePixel(dx, dy);
+      const steps = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+      return !world.npcs.some((npc) => steps.some(([sx, sy]) =>
+        npcTakesClick({ ...npc, x: npc.x + sx, y: npc.y + sy }, own, pixel)));
+    };
+    // tap:free logs what the client made of the tap: the npcs whose click box held the tile's pixel as the finger
+    // came down (npcTakesClick), then over TRACE_MS each change of the tile under the pointer, of the clicked path
+    // and of her tile (ms from just before the touch; "w" while she walks), and the packets each way meanwhile.
+    const traceTap = async (act) => {
+      const { pixel } = freeTile();
+      const world = await page.evaluate(() => window.Module?.verityWorld ?? null);
+      const own = world?.players.find((player) => player.own);
+      const boxes = own ? world.npcs.filter((npc) => npcTakesClick(npc, own, pixel)) : [];
+      const from = packets.events.length;
+      await page.evaluate((ms) => {
+        const samples = [];
+        window.verityTapTrace = samples;
+        const start = performance.now();
+        const sample = () => {
+          const now = window.Module?.verityWorld;
+          const mine = now?.players.find((player) => player.own);
+          if (mine) {
+            const path = now.path ? 'on' : 'off';
+            const state = `cursor ${now.cursor?.x},${now.cursor?.y} path ${path} at ${mine.x},${mine.y}`
+              + (mine.walking ? 'w' : '');
+            if (samples.at(-1)?.state !== state) samples.push({ t: Math.round(performance.now() - start), state });
+          }
+          if (performance.now() - start < ms) requestAnimationFrame(sample);
+        };
+        sample();
+      }, TRACE_MS);
+      await act();
+      await page.waitForTimeout(TRACE_MS);
+      const samples = await page.evaluate(() => window.verityTapTrace ?? []);
+      const sent = packets.events.slice(from).map((event) => `${event.dir} ${event.name}`);
+      const named = boxes.map((npc) => `${npc.id}@${npc.x},${npc.y} ${npc.w}x${npc.h}`).join(' ') || 'none';
+      log(`tap trace: npc boxes on the pixel: ${named}`);
+      log(`tap trace: ${samples.map((sample) => `${sample.t}ms ${sample.state}`).join(' | ')}`);
+      log(`tap trace: packets ${sent.join(', ') || 'none'}`);
+    };
     let fullHeight = null; // the screen before an osk: step shortened it
     let cpuMark = null; // the main thread's busy time at the last cpu step
     for (const step of steps) {
@@ -205,8 +282,9 @@ async function main() {
       log(step);
       if (ACTION_STEPS.has(kind)) seenAtAction = packets.events.length;
       if (kind === 'tap') {
-        const [x, y] = await screenPoint(value);
-        await touch(x, y, 40);
+        const [x, y] = await screenPoint(value === 'free' ? freeTile().pixel.join(',') : value);
+        if (value === 'free') await traceTap(() => touch(x, y, 40));
+        else await touch(x, y, 40);
       } else if (kind === 'npc') {
         // A tap on the tile of the standing npc of that id nearest the view's centre (Module.verityWorld), as
         // lib/session.mjs's npc: clicks it; waits up to FREE_WAIT_S for one.
@@ -281,11 +359,14 @@ async function main() {
         }
       } else if (kind === 'control') {
         await touchElement(`#controls [data-control="${value}"]`, 40);
+      } else if (kind === 'press') {
+        await touchElement(value, 40);
       } else if (kind === 'hold') {
         const [control, held] = value.split('@');
         await touchElement(`#controls [data-control="${control}"]`, Number(held ?? 600));
       } else if (kind === 'pad') {
-        const [arm, held] = value.split('@');
+        const [named, held] = value.split('@');
+        const arm = named === 'free' ? freeTile().arm : named;
         if (!PAD_ARMS[arm]) throw new Error(`pad: no arm ${arm}`);
         // Logged per press: where she stood, the tile the arm walks to and what stood on it (test builds:
         // Module.verityWorld), and what the client sent while the arm was held.
@@ -405,9 +486,23 @@ async function main() {
         }
         if (!mark) throw new Error('at: the own figure is not standing on the map');
         log(`at ${mark.x},${mark.y}`);
+      } else if (kind === 'free') {
+        const [list, seconds] = value.split('@');
+        const candidates = list.trim().split(/\s+/).map((pair) => pair.split(',').map(Number));
+        free = null;
+        for (const until = Date.now() + Number(seconds ?? FREE_WAIT_S) * 1000; !free && Date.now() < until;) {
+          const world = await page.evaluate(() => window.Module?.verityWorld ?? null);
+          const own = world?.players.find((player) => player.own);
+          const pick = own && !own.walking ? candidates.find(([dx, dy]) => isFree(world, own, dx, dy)) : null;
+          if (pick) free = { dx: pick[0], dy: pick[1], x: own.x, y: own.y };
+          else await page.waitForTimeout(250);
+        }
+        if (!free) throw new Error(`free: none of ${list} came free`);
+        mark = { x: free.x, y: free.y };
+        log(`free: ${free.dx},${free.dy} from ${free.x},${free.y}`);
       } else if (kind === 'walked') {
         const [delta, seconds] = value.split('@');
-        const [dx, dy] = delta.split(',').map(Number);
+        const [dx, dy] = delta === 'free' ? [freeTile().dx, freeTile().dy] : delta.split(',').map(Number);
         const want = { x: mark.x + dx, y: mark.y + dy };
         let now = null;
         for (const until = Date.now() + Number(seconds ?? WALKED_WAIT_S) * 1000; Date.now() < until;) {

@@ -1,5 +1,4 @@
-# eo-verity client. Builds on its own (`cmake -S client -B build/client-...`) until the coordinator's top-level
-# CMakeLists.txt adds it with add_subdirectory.
+# eo-verity client. Builds on its own (`cmake -S client -B build/client-...`, through verity-clientdev build).
 cmake_minimum_required(VERSION 3.28)
 # EO Verity's version: the repository's VERSION file, its one source (the root CMakeLists.txt reads the same file).
 file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../VERSION" VERITY_VERSION LIMIT_COUNT 1)
@@ -34,9 +33,9 @@ endif()
 
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../platform ${CMAKE_CURRENT_BINARY_DIR}/platform)
 
-# The game's TMainForm.dfm (client/game) becomes the code that creates the form: verity-clientdev dfm2cpp, the program
+# Each game tree's TMainForm.dfm becomes the code that creates the form: verity-clientdev dfm2cpp, the program
 # verity-clientdev build passes itself as (tools/client). A configure without it looks for it on PATH.
-set(VERITY_CLIENT_TOOL "" CACHE FILEPATH "verity-clientdev, which turns TMainForm.dfm into code")
+set(VERITY_CLIENT_TOOL "" CACHE FILEPATH "verity-clientdev, which turns each game tree's TMainForm.dfm into code")
 function(verity_form_source tree output)
     if(NOT VERITY_CLIENT_TOOL)
         find_program(VERITY_CLIENT_TOOL_FOUND verity-clientdev)
@@ -136,6 +135,100 @@ if(VERITY_CLIENT_GAME)
         endif()
         file(GENERATE OUTPUT "$<TARGET_FILE_DIR:verity_client>/verity-build.js"
             CONTENT "self.verityTestHooks = ${_verity_test_hooks};\n")
+    endif()
+endif()
+
+# The 0.3.29K game units (client/game-0.3.29k, docs/VERSIONS_PLAN.md), on the same platform layer and client/adapt:
+# verity_client-0.3.29k beside verity_client. The 0.0.28 targets above are unchanged.
+option(VERITY_CLIENT_GAME_0329K "Build the 0.3.29K game units" OFF)
+if(VERITY_CLIENT_GAME_0329K)
+    set(_verity_tree "${CMAKE_CURRENT_LIST_DIR}/game-0.3.29k")
+    file(GLOB VERITY_GAME_0329K_SOURCES CONFIGURE_DEPENDS "${_verity_tree}/*.cpp")
+    set(VERITY_FORM_0329K_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated-0.3.29k/TMainForm_dfm.cpp")
+    verity_form_source("${_verity_tree}" "${VERITY_FORM_0329K_SOURCE}")
+    file(GLOB VERITY_ADAPT_0329K_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/adapt/*.cpp")
+    # platform/src/legacy-0.3: what the 0.3 units use of Win32 beyond the 0.0.28 client's (verity_legacy_03.h).
+    add_library(verity_game_0329k STATIC ${VERITY_GAME_0329K_SOURCES} ${VERITY_ADAPT_0329K_SOURCES}
+        "${VERITY_FORM_0329K_SOURCE}" "${CMAKE_CURRENT_LIST_DIR}/../platform/src/legacy-0.3/Legacy03.cpp")
+    # platform/legacy-0.3: the TDx 1.70 and Win32 header names the 0.3 units include, forwarding to the stand-ins.
+    target_include_directories(verity_game_0329k PUBLIC "${_verity_tree}" "${CMAKE_CURRENT_LIST_DIR}/adapt"
+        "${CMAKE_CURRENT_LIST_DIR}/../platform/legacy-0.3")
+    target_link_libraries(verity_game_0329k PUBLIC verity_platform_legacy_headers
+        PRIVATE compat::vcl verity_platform_net verity_platform_host)
+    verity_client_legacy_options(verity_game_0329k)
+    # The tree's define and prelude are public: a test that includes the 0.3 units' headers compiles them as they do.
+    target_compile_definitions(verity_game_0329k PRIVATE VERITY_LEGACY_STDIO PUBLIC VERITY_GAME_0329K)
+    # A non-void function that falls off its end is a trap in clang's code (ADAPTATIONS.md A024): none may be left.
+    if(MSVC)
+        target_compile_options(verity_game_0329k PRIVATE "/clang:-Werror=return-type")
+    else()
+        target_compile_options(verity_game_0329k PRIVATE -Werror=return-type)
+    endif()
+    set(_verity_prelude_03 "${CMAKE_CURRENT_LIST_DIR}/../platform/legacy-0.3/verity_legacy_03.h")
+    if(MSVC)
+        target_compile_options(verity_game_0329k PUBLIC "/FI${_verity_prelude_03}")
+    else()
+        target_compile_options(verity_game_0329k PUBLIC "SHELL:-include ${_verity_prelude_03}")
+    endif()
+    if(EMSCRIPTEN AND "address" IN_LIST VERITY_SANITIZE)
+        set_source_files_properties("${_verity_tree}/Packetproces.cpp" PROPERTIES COMPILE_FLAGS
+            "-fno-sanitize-address-use-after-scope -mllvm -asan-stack=0")
+    endif()
+    add_executable(verity_client_0329k $<TARGET_OBJECTS:verity_platform_entry>)
+    set_target_properties(verity_client_0329k PROPERTIES OUTPUT_NAME "verity_client-0.3.29k")
+    target_link_libraries(verity_client_0329k PRIVATE verity_game_0329k verity_platform_legacy verity_platform_sdl)
+    verity_client_target_options(verity_client_0329k)
+    verity_add_icon(verity_client_0329k "${CMAKE_CURRENT_LIST_DIR}/../branding/icons/verity-client/verity-client.ico"
+        DESCRIPTION "Endless Online 0.3.29K (EO Verity client)")
+    if(EMSCRIPTEN)
+        # The same hooks as 0.0.28's (client/web_hooks: the phone keyboard follows the game's boxes, the Sit control
+        # follows the sitting, a click draws its result), compiled against K's units, whose Edit, box ids and sit state
+        # are 0.0.28's.
+        add_library(verity_web_hooks_0329k OBJECT "${CMAKE_CURRENT_LIST_DIR}/web_hooks/EditFocus.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/web_hooks/SitState.cpp" "${CMAKE_CURRENT_LIST_DIR}/web_hooks/ClickRedraw.cpp")
+        target_link_libraries(verity_web_hooks_0329k PRIVATE verity_game_0329k compat::vcl)
+        verity_client_legacy_options(verity_web_hooks_0329k)
+        target_sources(verity_client_0329k PRIVATE $<TARGET_OBJECTS:verity_web_hooks_0329k>)
+    endif()
+    if(EMSCRIPTEN AND VERITY_TEST_HOOKS)
+        # The same game-state hook as 0.0.28's (client/test_hooks), compiled against K's units.
+        add_library(verity_test_world_0329k OBJECT "${CMAKE_CURRENT_LIST_DIR}/test_hooks/TestWorld.cpp")
+        target_link_libraries(verity_test_world_0329k PRIVATE verity_game_0329k compat::vcl)
+        verity_client_legacy_options(verity_test_world_0329k)
+        target_compile_definitions(verity_test_world_0329k PRIVATE VERITY_TEST_HOOKS)
+        target_sources(verity_client_0329k PRIVATE $<TARGET_OBJECTS:verity_test_world_0329k>)
+    endif()
+    if(EMSCRIPTEN)
+        set_target_properties(verity_client_0329k PROPERTIES SUFFIX ".js")
+        target_link_options(verity_client_0329k PRIVATE -sENVIRONMENT=web -sFORCE_FILESYSTEM=1 -lidbfs.js
+            -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain -sMAXIMUM_MEMORY=4GB)
+        # The same page as 0.0.28's, with the 0.3.29K preset's site file (client.version 0.3.29k: the page loads
+        # verity_client-0.3.29k.js), and its build id.
+        set(_verity_page_copies_03 "")
+        foreach(_verity_page index.html verity-loader.js verity-present.js verity-touch.js verity-controls.js
+                verity-site.js verity-settings.js verity-sw.js verity.webmanifest)
+            list(APPEND _verity_page_copies_03 COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_LIST_DIR}/web/${_verity_page}" "$<TARGET_FILE_DIR:verity_client_0329k>/${_verity_page}")
+        endforeach()
+        list(APPEND _verity_page_copies_03 COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+            "${CMAKE_CURRENT_LIST_DIR}/web/icons" "$<TARGET_FILE_DIR:verity_client_0329k>/icons")
+        add_custom_target(verity_client_0329k_page ALL
+            ${_verity_page_copies_03}
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_LIST_DIR}/../presets/0.3.29k/verity-site.json"
+                "$<TARGET_FILE_DIR:verity_client_0329k>/verity-site.json"
+            COMMAND ${CMAKE_COMMAND} "-DDIR=$<TARGET_FILE_DIR:verity_client_0329k>" "-DVERSION=${VERITY_VERSION}"
+                "-DFILES=verity_client-0.3.29k.wasm,verity_client-0.3.29k.js,index.html,verity-loader.js,verity-present.js,verity-touch.js,verity-controls.js,verity-site.js,verity-settings.js"
+                -P "${CMAKE_CURRENT_LIST_DIR}/cmake/BuildId.cmake"
+            VERBATIM)
+        add_dependencies(verity_client_0329k_page verity_client_0329k)
+        if(VERITY_TEST_HOOKS)
+            set(_verity_test_hooks_03 true)
+        else()
+            set(_verity_test_hooks_03 false)
+        endif()
+        file(GENERATE OUTPUT "$<TARGET_FILE_DIR:verity_client_0329k>/verity-build.js"
+            CONTENT "self.verityTestHooks = ${_verity_test_hooks_03};\n")
     endif()
 endif()
 

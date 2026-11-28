@@ -1,4 +1,5 @@
-// verity-clientdev inventory: the platform surface the 0.0.28 GameClient source uses.
+// verity-clientdev inventory: the platform surface an archived GameClient source uses (0.0.28, or 0.3.29K's
+// 0.3.x/GameClient/src).
 //
 // It reads the archived C++ Builder 5 source and counts every use of an API the game code does not define itself:
 // Borland language extensions, VCL classes and their members, the TDx DirectX wrappers, DirectX constants,

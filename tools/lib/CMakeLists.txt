@@ -1,7 +1,8 @@
 # The host tools' shared code (namespace verity::tools):
 # - verity_toollib_core: the standard library and the system only. Child processes, text and the client's code page,
 #   JSON, SHA-256, the tools' main and its exit line, the original's numbers (base 253) and packet scramble, and
-#   difflib's matcher.
+#   difflib's matcher. The bootstrap preset builds
+#   verity-doctor, verity-test and verity-clientdev on it alone, before vcpkg is set up.
 # - verity_toollib: the name the tools link, the core today.
 # Neither uses server or client code, so tools of both sides link them.
 find_package(Threads REQUIRED)
@@ -28,6 +29,10 @@ if(WIN32)
 endif()
 verity_strict_warnings(verity_toollib_core)
 verity_semantics(verity_toollib_core)
+
+if(VERITY_TOOLS_BOOTSTRAP)
+    return()
+endif()
 
 add_library(verity_toollib INTERFACE)
 target_link_libraries(verity_toollib INTERFACE verity_toollib_core)

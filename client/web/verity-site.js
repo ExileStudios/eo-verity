@@ -1,6 +1,6 @@
-// The site's own settings: verity-site.json beside index.html, which the host who serves the page edits (README.md,
-// "Site configuration"). The game's setup.ini keeps the original's format and lines; this file holds only what a site
-// decides about the page around the game.
+// The site's own settings: verity-site.json beside index.html, which the host who serves the page edits
+// (docs/OPERATING.md, "Site configuration"). The game's setup.ini keeps the original's format and lines; this file
+// holds only what a site decides about the page around the game.
 //
 // window.veritySite is a promise of the settings, each option checked against SITE_OPTIONS: a value of the wrong type
 // or out of its list keeps that option's shipped value, an unknown section or option is ignored, and a missing file,
@@ -31,6 +31,12 @@
   // Every site option: its section, its name, the values it takes and the value the shipped file has. A new option
   // (the mobile controls on or off, for one) is one more entry here and in verity-site.json.
   const SITE_OPTIONS = {
+    client: {
+      // The archived client the page runs (docs/VERSIONS_PLAN.md): "0.0.28", the original and 1.0.0's only one, or
+      // "0.3.29k". The page loads that version's build and its assets folder (assets/ for 0.0.28, assets-0.3.29k/);
+      // the server's [game] clients must accept it.
+      version: { ...oneOf('0.0.28', '0.3.29k'), shipped: '0.0.28' },
+    },
     drawing: {
       // The drawing rate a player starts with: "modern" (smooth, the author's default) or "classic" (the original's
       // rate; verity-settings.js).

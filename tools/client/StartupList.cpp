@@ -15,7 +15,7 @@ namespace {
 
 using tools::JsonValue;
 
-constexpr const char* kUsage = "usage: verity-clientdev learn-startup <session marks .json>\n";
+constexpr const char* kUsage = "usage: verity-clientdev learn-startup [--version 0.3.29k] <session marks .json>\n";
 
 const JsonValue& Member(const JsonValue& object, const char* name)
 {
@@ -60,9 +60,9 @@ Learned Learn(const std::string& sessionJson)
         }
         std::string rows;
         std::size_t count = 0;
-        for (const JsonValue& row : asked->items) {
-            if (row.kind != JsonValue::Kind::Array || row.items.size() != 3) {
-                throw std::runtime_error("an asked row is not [path, bitmap id, time]");
+        for (const JsonValue& row : asked->items) { // a row may carry more (the time the read was answered)
+            if (row.kind != JsonValue::Kind::Array || row.items.size() < 3) {
+                throw std::runtime_error("an asked row is not [path, bitmap id, time, ...]");
             }
             JsonValue item = JsonValue::Array();
             item.push(row.items[0]);
@@ -84,17 +84,24 @@ Learned Learn(const std::string& sessionJson)
 
 int Command(const std::vector<std::string>& args, const std::filesystem::path& repo)
 {
-    if (args.size() != 1) {
+    std::string version = "0.0.28";
+    std::vector<std::string> rest = args;
+    if (rest.size() == 3 && rest[0] == "--version" && (rest[1] == "0.0.28" || rest[1] == "0.3.29k")) {
+        version = rest[1];
+        rest.erase(rest.begin(), rest.begin() + 2);
+    }
+    if (rest.size() != 1) {
         std::fputs(kUsage, stderr);
         return 1;
     }
     Learned learned;
     try {
-        learned = Learn(tools::ReadFile(args[0]));
+        learned = Learn(tools::ReadFile(rest[0]));
     } catch (const tools::JsonError& error) {
-        throw std::runtime_error(args[0] + ": " + error.what());
+        throw std::runtime_error(rest[0] + ": " + error.what());
     }
-    tools::WriteFile(repo / "client" / "tools" / "startup-assets.json", learned.file);
+    const std::string name = version == "0.0.28" ? "startup-assets.json" : "startup-assets-" + version + ".json";
+    tools::WriteFile(repo / "client" / "tools" / name, learned.file);
     std::printf("%s\n", learned.summary.c_str());
     return 0;
 }

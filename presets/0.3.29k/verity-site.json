@@ -1,0 +1,12 @@
+{
+  "client": {
+    "version": "0.3.29k"
+  },
+  "drawing": {
+    "default": "modern",
+    "playerChoice": true
+  },
+  "server": {
+    "path": "/"
+  }
+}

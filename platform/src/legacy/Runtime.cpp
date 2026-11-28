@@ -189,6 +189,11 @@ std::vector<std::function<void()>>& AfterIdleHooks()
     static std::vector<std::function<void()>> hooks;
     return hooks;
 }
+std::vector<std::function<void()>>& MessageHooks()
+{
+    static std::vector<std::function<void()>> hooks;
+    return hooks;
+}
 std::vector<std::function<void()>>& MouseButtonHooks()
 {
     static std::vector<std::function<void()>> hooks;
@@ -205,6 +210,18 @@ void AddMouseButtonHook(std::function<void()> hook)
 void RunMouseButtonHooks()
 {
     for (const std::function<void()>& hook : MouseButtonHooks())
+        hook();
+}
+
+void AddMessageHook(std::function<void()> hook)
+{
+    if (hook)
+        MessageHooks().push_back(std::move(hook));
+}
+
+void RunMessageHooks()
+{
+    for (const std::function<void()>& hook : MessageHooks())
         hook();
 }
 

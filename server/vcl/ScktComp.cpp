@@ -111,6 +111,13 @@ void TServerSocket::attach(verity::net::Endpoint* endpoint, Poster post)
     post_ = std::move(post);
 }
 
+void TServerSocket::attachInProcess(Poster post)
+{
+    endpoint_ = nullptr;
+    inProcess_ = true;
+    post_ = std::move(post);
+}
+
 void TServerSocket::setExtensionHandlers(TextHandler onText, EndedHandler onEnded)
 {
     onText_ = std::move(onText);
@@ -130,6 +137,10 @@ void TServerSocket::SetActive(bool value)
         return;
     }
     if (value) {
+        if (inProcess_) {
+            active_ = true;
+            return;
+        }
         if (endpoint_ == nullptr) {
             throw ESocketError("Windows socket error: no listener configured");
         }
@@ -143,7 +154,9 @@ void TServerSocket::SetActive(bool value)
         return;
     }
     // TServerWinSocket.Disconnect: every client freed without an event; the port keeps the objects (closed).
-    endpoint_->stop();
+    if (endpoint_ != nullptr) {
+        endpoint_->stop();
+    }
     for (auto& client : clients_) {
         ids_->release(client->SocketHandle);
         client->closeQuietly();

@@ -2,9 +2,10 @@
 // for, in order, before its menu and from the menu into the game (verity-assets turns each stage into one start-up
 // pack).
 //
-// The session is tests/e2e/flows/loading.steps, cold and without the idle prefetch, so every read the game makes is
-// logged (the page's verityAskedLog: path, bitmap id or null, time); its marks "menu" and "in-game" end the two
-// stages. A read already in an earlier stage is not repeated.
+// The session is tests/e2e/flows/loading.steps (0.3.29K: k-loading.steps), cold and without the idle prefetch, so
+// every read the game makes is logged (the page's verityAskedLog: path, bitmap id or null, time); its marks "menu" and
+// "in-game" end the two stages. A read already in an earlier stage is not repeated. --version 0.3.29k writes
+// client/tools/startup-assets-0.3.29k.json, the list verity-assets --version 0.3.29k reads.
 #pragma once
 
 #include <filesystem>
@@ -21,7 +22,7 @@ struct Learned {
 };
 Learned Learn(const std::string& sessionJson);
 
-// The command: learn-startup <session marks .json>, run from the repository's root. Exit 1 for a
+// The command: learn-startup [--version 0.3.29k] <session marks .json>, run from the repository's root. Exit 1 for a
 // usage error or a session without its log.
 int Command(const std::vector<std::string>& args, const std::filesystem::path& repo);
 

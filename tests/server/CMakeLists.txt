@@ -42,12 +42,14 @@ if(TARGET verity_vcl)
         net/client_address_test.cpp
         security/password_test.cpp
         resume/resume_test.cpp
+        versions/versions_test.cpp
         app/no_dialogs_test.cpp
         app/log_text_test.cpp
         $<TARGET_OBJECTS:verity_test_no_dialogs>)
     target_link_libraries(server_tests PRIVATE verity_vcl verity_schema GTest::gtest GTest::gtest_main)
     target_compile_definitions(server_tests PRIVATE
-        VERITY_EXAMPLE_INI="${PROJECT_SOURCE_DIR}/server/config/verity.example.ini")
+        VERITY_EXAMPLE_INI="${PROJECT_SOURCE_DIR}/server/config/verity.example.ini"
+        VERITY_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")
     verity_strict_warnings(server_tests)
     verity_semantics(server_tests)
     if(MSVC)
@@ -75,6 +77,23 @@ if(TARGET verity_vcl)
     # Settings, MapContainer and mySQLdb allocate in their constructors with nothing to free it. So a test that builds
     # one leaks by design, and LeakSanitizer would fail it on Linux; memory errors still stop the run.
     gtest_discover_tests(game_tests DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+
+    # The whole server in the test process (world/World.h): the game's rules driven through its packets, with no
+    # listener, port, game data or other process. The developer suite's core (docs/server/BUILD.md).
+    add_executable(world_tests world/World.cpp world/WorldData.cpp world/Protocol.cpp world/Flows.cpp
+        world/account_test.cpp world/db_error_test.cpp
+        ${PROJECT_SOURCE_DIR}/server/src/app/MainFormLoader.cpp ${PROJECT_SOURCE_DIR}/server/src/app/TestHooks.cpp
+        ${PROJECT_SOURCE_DIR}/server/src/app/ZeroedHeap.cpp
+        $<TARGET_OBJECTS:verity_test_no_dialogs>)
+    target_include_directories(world_tests PRIVATE "${PROJECT_SOURCE_DIR}/server/src" "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(world_tests PRIVATE verity_game verity_vcl verity_schema GTest::gtest GTest::gtest_main)
+    verity_legacy_warnings(world_tests)
+    verity_semantics(world_tests)
+    if(MSVC)
+        target_compile_options(world_tests PRIVATE /EHa)
+    endif()
+    # One World at a time per process (the units' globals); ctest runs each test in its own process anyway.
+    gtest_discover_tests(world_tests DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 endif()
 
 # The two programs' own start-up work, run as processes on temporary folders (app/programs_test.cpp): verity-dbtool's

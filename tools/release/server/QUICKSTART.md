@@ -13,10 +13,13 @@ game data: you need your own copy of the 0.0.28 GameServer folder (`config/serve
 
 ## Start
 
-1. Copy `verity-server` and `verity-dbtool` (`.exe` on Windows) into your GameServer folder, beside `config/`.
-2. Create the database once:
+1. Copy `verity-server` and `verity-dbtool` (`.exe` on Windows) into your GameServer folder, beside `config/`. The
+   folder needs a `logs/` folder (the original's has one; create it if yours does not): without it the server stops
+   at start-up with exit code 3.
+2. Create the database once, in a `data/` folder (`verity-dbtool` does not create the folder):
 
    ```
+   mkdir data
    verity-dbtool init data/endless_db.sqlite
    ```
 
@@ -24,7 +27,8 @@ game data: you need your own copy of the 0.0.28 GameServer folder (`config/serve
    `config/verity.ini`.
 3. Optional: copy `config/verity.example.ini` from this package to `config/verity.ini` and change what you need.
    Every key has a default, and any key can come from the environment instead (`VERITY_NETWORK_WS_PORT=8080`;
-   the MySQL password as `VERITY_DB_PASSWORD`).
+   the MySQL password as `VERITY_DB_PASSWORD`). For the 0.3.29K client, put the lines of
+   `presets/0.3.29k/verity.ini.fragment` from this package in place of the `[game]` and `[v03]` sections there.
 4. Start the server from that folder:
 
    ```

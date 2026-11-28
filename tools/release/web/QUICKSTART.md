@@ -8,6 +8,18 @@ that comes from your own copy of the 0.0.28 client, prepared once into an `asset
 - `site/`: the page. Serve this folder as your site's root (or any folder of it).
 - `examples/setup.ini`: the client's `config/setup.ini` with `Host=` and `Port=` to fill in.
 - `site/verity-site.json`: the page's own settings (below).
+- `site-0.3.29k/`: the same page with the 0.3.29K client instead (below). A page serves one client: serve one of
+  the two folders, or each from its own address.
+- `presets/`: each client's `setup.ini` and `verity-site.json` at that client's defaults.
+
+## The 0.3.29K client
+
+`site-0.3.29k/` is set up as `site/` is, with two differences. Its data goes in `assets-0.3.29k/` beside its
+`index.html`, made by the tools package from both your 0.0.28 client and the 0.3.29K release (its QUICKSTART.md,
+"The 0.3.29K client"), with `presets/0.3.29k/setup.ini` as its `config/setup.ini`. And its game server must serve
+0.3.29K clients: `[game] clients = 0.3.29` (or `0.0.28, 0.3.29`), from the server package's
+`presets/0.3.29k/verity.ini.fragment`. Its `verity-site.json` already names its client (`"client": { "version":
+"0.3.29k" }`); keep that line when you change the rest.
 
 ## Set up
 

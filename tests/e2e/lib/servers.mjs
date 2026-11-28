@@ -128,6 +128,8 @@ async function negotiate(file, stat, acceptEncoding = '') {
  * A file with a compressed copy beside it (FILE.br, FILE.gz) is sent in the best encoding the browser accepts.
  * With `cache`, a URL that names its content (?v=HASH, as the page asks for assets) may be kept for a year; other
  * files are revalidated with an ETag. `stats`: an object whose `bytes` and `requests` count what was sent.
+ * `served`: an array that receives { path, status } (a 206 also its byte range, `range`) for each file or override
+ * answered (200, 206 or 304; the URL's path without its query), so a caller can tell what the browser downloaded.
  * `crashLog`: a file that each crash report the page POSTs to crash-log is appended to (one JSON line, at most
  * CRASH_REPORT_LIMIT bytes each, the file at most CRASH_LOG_LIMIT); `crashes` (an array) also receives them.
  * `tls`: { key, cert } (PEM) to serve https, as an operator's site does. `urlHost`: the host name the returned URL
@@ -166,7 +168,7 @@ function receiveCrash(request, response, crashLog, crashes) {
 
 export async function startStaticServer(root, mounts = {}, overrides = {},
   { cache = false, port: wanted = 0, host = LOOPBACK, stats = null, crashLog = null, crashes = null, tls = null,
-    urlHost = null } = {}) {
+    urlHost = null, served = null } = {}) {
   const roots = Object.entries(mounts).map(([prefix, folder]) => [prefix, resolve(folder)]);
   const handle = async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
@@ -186,6 +188,7 @@ export async function startStaticServer(root, mounts = {}, overrides = {},
         'Content-Length': body.length,
         'Cache-Control': 'no-store',
       });
+      served?.push({ path: url.pathname, status: 200 });
       response.end(body);
       return;
     }
@@ -233,6 +236,7 @@ export async function startStaticServer(root, mounts = {}, overrides = {},
         stats.requests = (stats.requests ?? 0) + 1;
         stats.bytes = (stats.bytes ?? 0) + last - first + 1;
       }
+      served?.push({ path: url.pathname, status: 206, range: `${first}-${last}` });
       createReadStream(file, { start: first, end: last }).pipe(response);
       return;
     }
@@ -247,10 +251,12 @@ export async function startStaticServer(root, mounts = {}, overrides = {},
     if (sent.encoding) headers['Content-Encoding'] = sent.encoding;
     if (stats) stats.requests = (stats.requests ?? 0) + 1;
     if (cache && request.headers['if-none-match'] === etag) {
+      served?.push({ path: url.pathname, status: 304 });
       response.writeHead(304, headers).end();
       return;
     }
     headers['Content-Length'] = sent.size;
+    served?.push({ path: url.pathname, status: 200 });
     response.writeHead(200, headers);
     if (stats) stats.bytes = (stats.bytes ?? 0) + sent.size;
     if (request.method === 'HEAD') {

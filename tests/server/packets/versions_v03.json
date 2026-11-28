@@ -1,0 +1,16 @@
+{
+  "name": "versions_v03",
+  "what": "A-VERSIONS with [game] clients = 0.3.29: a 0.3.29 client is accepted, a 0.0.28 client and an older 0.3 client get reply 1 naming 0.3.29, and a 0.1 client gets raw reply 20 naming protocol 3 (docs/VERSIONS_PLAN.md 3.1)",
+  "provenance": "derived",
+  "env": {"VERITY_GAME_CLIENTS": "0.3.29"},
+  "steps": [
+    {"connect": "a", "version": [0, 3, 29], "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"connect": "b", "version": [0, 0, 28], "init_reply": "ff ff 01 01 04 1e"},
+    {"closed": "b"},
+    {"connect": "c", "version": [0, 3, 28], "init_reply": "ff ff 01 01 04 1e"},
+    {"closed": "c"},
+    {"connect": "d", "version": [0, 1, 5], "init_reply": "ff ff 14 04"},
+    {"closed": "d"},
+    {"silence": "a", "seconds": 1}
+  ]
+}

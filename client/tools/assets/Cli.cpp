@@ -1,6 +1,7 @@
 #include "Cli.h"
 
 #include "Assets.h"
+#include "Egf.h"
 #include "Files.h"
 #include "SoundFont.h"
 
@@ -57,9 +58,10 @@ std::vector<std::string> Utf8Arguments(int argc, char** argv)
 namespace {
 
 constexpr const char* kAssetsUsage =
-    R"(usage: verity-assets [--from DIR] [--out DIR] [--server HOST:PORT | --site-server HOST:PORT]
-                     [--map-index DIR] [--music-bank FILE] [--fonts DIR]
-                     [--text-quality nonantialiased|antialiased|cleartype] [--fonts-only] [--manifest-only]
+    R"(usage: verity-assets [--from DIR] [--out DIR] [--version 0.0.28|0.3.29k] [--update DIR]
+                     [--server HOST:PORT | --site-server HOST:PORT] [--map-index DIR] [--music-bank FILE]
+                     [--fonts DIR] [--text-quality nonantialiased|antialiased|cleartype] [--fonts-only]
+                     [--manifest-only]
 
 The asset step: your own copy of the 0.0.28 client's data, and the fonts, into the assets/ folder a site serves
 beside the web package's index.html, with the manifest, bitmap packs, start-up packs and compressed copies the page
@@ -67,7 +69,11 @@ reads.
 
   --from DIR         the folder holding the client's gfx/, sfx/, mfx/, jbox/, data/, pub/, maps/, help/, screen/ and
                      config/ (default: VERITY_GAME_DATA's GameClient/src). The files are copied unchanged.
-  --out DIR          the assets folder to fill (default: assets/ in the current folder)
+  --out DIR          the assets folder to fill (default: assets/, or assets-0.3.29k/, in the current folder)
+  --version V        the archived client the assets are for: 0.0.28 (the default) or 0.3.29k
+  --update DIR       with --version 0.3.29k: the 0.3.29K release folder (default VERITY_GAME_DATA_03); its gfx/,
+                     data/ and sfx/ files are copied in and its gfx-update/ bitmaps written into the libraries. No
+                     program of the release is run. May be given more than once, applied in order.
   --site-server HOST:PORT  config/setup.ini's Host= and Port= for an operator's site: HOST a DNS name or an IPv4
                      address, PORT the one the page dials (443 behind an https proxy, or the server's ws_port)
   --server HOST:PORT the same two lines for the local verity-server: a loopback host and a high port
@@ -90,6 +96,14 @@ its licence.
 
   --bank FILE    a local copy of GeneralUser-GS.sf2 instead of the download
   --out DIR      where the bank goes (default: assets/verity/music/)
+)";
+
+constexpr const char* kEgfpatchUsage =
+    R"(usage: verity-egfpatch GFX_FOLDER UPDATE_FOLDER
+
+Writes a 0.3 release's graphics updates (UPDATE_FOLDER's LLL-IIIII.bmp: library LLL, resource id IIIII; the
+release's gfx-update/) into the libraries in GFX_FOLDER (gfxLLL.egf), as the release's own updater did. No program
+of the release is run.
 )";
 
 // One option: a flag, or one that takes a value (from `choices` when it has any).
@@ -225,11 +239,18 @@ int Run(const std::function<int()>& body)
 int AssetsTool(const std::vector<std::string>& args, const char* version)
 {
     const std::vector<Option> options = {
-        {"--from", true, {}},        {"--out", true, {}},
-        {"--fonts", true, {}},       {"--text-quality", true, {"nonantialiased", "antialiased", "cleartype"}},
-        {"--server", true, {}},      {"--site-server", true, {}},
-        {"--fonts-only", false, {}}, {"--manifest-only", false, {}},
-        {"--map-index", true, {}},   {"--music-bank", true, {}},
+        {"--from", true, {}},
+        {"--out", true, {}},
+        {"--fonts", true, {}},
+        {"--text-quality", true, {"nonantialiased", "antialiased", "cleartype"}},
+        {"--server", true, {}},
+        {"--site-server", true, {}},
+        {"--fonts-only", false, {}},
+        {"--manifest-only", false, {}},
+        {"--map-index", true, {}},
+        {"--music-bank", true, {}},
+        {"--version", true, {"0.0.28", "0.3.29k"}},
+        {"--update", true, {}},
     };
     const std::optional<Given> given = ReadOptions(args, options);
     if (!given) {
@@ -243,10 +264,37 @@ int AssetsTool(const std::vector<std::string>& args, const char* version)
         Usage("argument --site-server: not allowed with argument --server");
     }
     return Run([&] {
+        const std::string clientVersion = given->value("--version").value_or("0.0.28");
+        std::vector<std::string> updates;
+        if (given->values.count("--update") != 0) {
+            for (const std::string& update : given->values.at("--update")) {
+                if (!update.empty()) {
+                    updates.push_back(update);
+                }
+            }
+        }
+        if (clientVersion == "0.0.28" && !updates.empty()) {
+            throw AssetError("--update is for --version 0.3.29k");
+        }
+        if (updates.empty()) {
+            if (const std::optional<std::string> fromEnvironment = Environment("VERITY_GAME_DATA_03")) {
+                updates.push_back(*fromEnvironment);
+            }
+        }
         const bool fontsOnly = given->flag("--fonts-only");
         const bool manifestOnly = given->flag("--manifest-only");
         const fs::path repository = fs::current_path();
+        std::string startupName = "startup-assets.json";
         fs::path out = repository / "assets";
+        if (clientVersion != "0.0.28") {
+            if (updates.empty() && !fontsOnly && !manifestOnly) {
+                throw AssetError("--version " + clientVersion +
+                                 " needs --update <the 0.3.29K release folder> (or VERITY_GAME_DATA_03)");
+            }
+            out = repository / ("assets-" + clientVersion);
+            // Each version's start-up list is learned from its own client; none yet means no packs.
+            startupName = "startup-assets-" + clientVersion + ".json";
+        }
         const std::optional<std::string> siteServer = given->value("--site-server");
         if (siteServer) {
             SiteAddress(*siteServer); // a wrong address stops the run before anything is copied
@@ -275,13 +323,18 @@ int AssetsTool(const std::vector<std::string>& args, const char* version)
         if (const std::optional<std::string> maps = given->value("--map-index")) {
             step.WriteMapIndex(PathFromUtf8(*maps));
         }
-        const fs::path startupList = Beside("startup-assets.json", repository / "client" / "tools");
+        const fs::path startupList = Beside(startupName, repository / "client" / "tools");
         if (manifestOnly) {
             step.WriteManifest(startupList);
             return 0;
         }
         if (!fontsOnly) {
             step.CopyData(*source);
+            if (clientVersion != "0.0.28") {
+                for (const std::string& update : updates) {
+                    step.ApplyUpdate(PathFromUtf8(update));
+                }
+            }
             BankStep bank;
             bank.assets = out;
             bank.out = out / "verity" / "music";
@@ -337,6 +390,37 @@ int SoundfontTool(const std::vector<std::string>& args, const char* version)
         bank.say = Say;
         LowerOwnPriority();
         MakeBank(bank);
+        return 0;
+    });
+}
+
+int EgfpatchTool(const std::vector<std::string>& args, const char* version)
+{
+    if (args.size() == 1 && args[0] == "--version") {
+        std::printf("verity-egfpatch %s\n", version);
+        return 0;
+    }
+    const std::optional<Given> given = ReadOptions(args, {});
+    if (!given) {
+        std::printf("verity-egfpatch %s\n%s", version, kEgfpatchUsage);
+        return 0;
+    }
+    if (given->positional.size() != 2) {
+        Usage(given->positional.size() < 2 ? "the GFX_FOLDER and UPDATE_FOLDER are required"
+                                           : "unrecognized arguments: " + given->positional[2]);
+    }
+    return Run([&] {
+        const fs::path gfx = PathFromUtf8(given->positional[0]);
+        const fs::path update = PathFromUtf8(given->positional[1]);
+        for (const fs::path& folder : {gfx, update}) {
+            if (!IsFolder(folder)) {
+                throw AssetError(Shown(folder) + " is not a folder");
+            }
+        }
+        LowerOwnPriority();
+        const auto updates = UpdatesIn(update);
+        const std::size_t written = PatchLibraries(gfx, updates);
+        Say(std::to_string(written) + " bitmaps written into " + std::to_string(updates.size()) + " libraries");
         return 0;
     });
 }

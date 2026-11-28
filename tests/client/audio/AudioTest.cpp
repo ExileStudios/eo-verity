@@ -276,6 +276,33 @@ TEST_CASE("A wave decodes and a one-shot voice stops at its end")
     CHECK_FALSE(voice.Playing());
 }
 
+TEST_CASE("SetFrequency plays a clip at that many samples a second; 0 is its own rate")
+{
+    auto clip = std::make_shared<verity::audio::Clip>();
+    clip->rate = 22050;
+    clip->channels = 1;
+    clip->samples = {1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000};
+    verity::audio::Voice voice(clip);
+    voice.Play(false);
+    std::vector<float> own(4, 0.0F); // two output frames at 44100: half a source frame each
+    voice.MixInto(own, 44100);
+    CHECK(own[0] == doctest::Approx(1000 / 32768.0));
+    CHECK(own[2] == doctest::Approx(1000 / 32768.0));
+    voice.Stop();
+
+    verity::audio::Voice faster(clip);
+    faster.SetFrequency(88200); // twice the output rate: every second source frame
+    faster.Play(false);
+    std::vector<float> out(4, 0.0F);
+    faster.MixInto(out, 44100);
+    CHECK(out[0] == doctest::Approx(1000 / 32768.0));
+    CHECK(out[2] == doctest::Approx(3000 / 32768.0));
+    faster.SetFrequency(0);
+    std::vector<float> back(2, 0.0F);
+    faster.MixInto(back, 44100);
+    CHECK(back[0] == doctest::Approx(5000 / 32768.0)); // its own rate again: half a frame on from frame 4
+}
+
 TEST_CASE("DirectSound volume is an attenuation in hundredths of a decibel")
 {
     auto clip = std::make_shared<verity::audio::Clip>();

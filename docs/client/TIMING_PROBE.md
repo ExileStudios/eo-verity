@@ -32,7 +32,7 @@ original's toolchain, and by Microsoft's documentation where Windows 11 differs 
   - as is;
   - with `optout`: before the phases it calls `SetProcessInformation(ProcessPowerThrottling)` to turn off Windows 11's
     timer-resolution throttling of invisible processes (below), so its `timeBeginPeriod` holds as on XP.
-- Commands (verity-clientdev is in the `windows-tools` build, `build/windows-tools/tools/client/`):
+- Commands (verity-clientdev is in build/bootstrap/bin):
 
 ```
 verity-clientdev timing-probe build

@@ -4,15 +4,18 @@
 //   eo-verity-VERSION-server-linux-x64.tar.gz  verity-server, verity-dbtool (server/docker/Dockerfile, stage
 //                                              release-bin)
 //   eo-verity-VERSION-web.zip                  the operator release of the page (verity-clientdev build web
-//                                              --operator), as site/
-//   eo-verity-VERSION-tools-windows-x64.zip    the asset step (verity-assets, verity-soundfont), each built for its
-//   eo-verity-VERSION-tools-linux-x64.tar.gz   OS from the same builds as the server packages, with the start-up
-//                                              list and the client's faces drawn from freely licensed fonts
-//                                              (Fonts.h)
+//                                              --operator): site/ the 0.0.28 client's, site-0.3.29k/ the 0.3.29K
+//                                              client's, each a whole page
+//   eo-verity-VERSION-tools-windows-x64.zip    the asset step (verity-assets, verity-soundfont, verity-egfpatch),
+//   eo-verity-VERSION-tools-linux-x64.tar.gz   each built for its OS from the same builds as the server packages,
+//                                              with the start-up lists and the client's faces drawn from freely
+//                                              licensed fonts (Fonts.h)
 //   SHA256SUMS                                 the packages' SHA-256
 // A program that is not built (or has no CMake target yet) stops the release, named; nothing stands in for it.
 // Each package also holds QUICKSTART.md (tools/release/), CHANGELOG.md, VERSION, its example configs, and every
-// LICENSE*, NOTICE*, THIRD_PARTY_NOTICES* and COPYING* file at the repository's root.
+// LICENSE*, NOTICE*, THIRD_PARTY_NOTICES* and COPYING* file at the repository's root. The presets/ folder's files go
+// where what they configure is (docs/VERSIONS_PLAN.md, 3.4): setup.ini and verity-site.json in the web package,
+// verity.ini.fragment in the server packages.
 //
 // What may be in a package is an allow-list (Packages()): a file that matches none of its patterns, or a required file
 // that is missing, stops the packing. A deny-list stops it as well for anything that looks like game data, fonts,
@@ -48,6 +51,7 @@ public:
 
 inline constexpr const char* kProject = "eo-verity";
 inline constexpr const char* kManifest = "MANIFEST.txt";
+inline constexpr const char* kSite0329k = "site-0.3.29k";
 
 // Files a package requires from a version on: a package of an earlier version (1.0.0's, which Verify still checks)
 // is complete without them.
@@ -73,23 +77,30 @@ const std::vector<Package>& Packages();
 const Package& PackageOf(const std::string& key);
 
 // The lists the packages are made of (tools/release's tests check the repository against them).
+const std::vector<std::string>& ServerPresets(); // from 1.1.0
+const std::vector<std::string>& WebPresets();
 const std::vector<std::string>& WebSite();
+const std::vector<std::string>& WebSite0329k();
 const std::vector<std::string>& PageIcons();
-const std::vector<std::string>& ToolsFiles(); // the tools packages' files but the programs and the faces
+const std::vector<std::string>& ToolsFiles();    // the tools packages' files but the programs and the faces
+const std::vector<std::string>& ToolsSince1_1(); // and from 1.1.0
 // The programs of the tools package for Windows (with ".exe") or Linux.
 std::vector<std::string> ToolProgramFiles(bool windows);
+const std::vector<std::string>& PresetVersions();
 
 // Where a release reads from and builds into, under the repository's root.
 struct Layout {
     explicit Layout(fs::path root);
     fs::path repo;
-    fs::path windowsRoot;  // build/windows-clang-release, where the tools' programs are looked for
-    fs::path windowsBuild; // build/windows-clang-release/server
-    fs::path webBuild;     // build/client-web-release-operator
-    fs::path linuxBuild;   // out/release-linux-bin
-    fs::path fontgen;      // build/client-native-release/verity_fontgen.exe
-    fs::path freeFonts;    // out/release-fonts
-    fs::path cache;        // out/release-cache
+    fs::path windowsRoot;   // build/windows-clang-release, where the tools' programs are looked for
+    fs::path windowsBuild;  // build/windows-clang-release/server
+    fs::path webBuild;      // build/client-web-release-operator
+    fs::path webBuild0329k; // build/client-web-release-operator-0.3.29k
+    fs::path linuxBuild;    // out/release-linux-bin
+    fs::path fontgen;       // build/client-native-release/verity_fontgen.exe
+    fs::path freeFonts;     // out/release-fonts
+    fs::path cache;         // out/release-cache
+    fs::path presets;       // presets
 };
 
 // A version as numbers, for comparing: 1.10.0 is after 1.9.0.
@@ -142,12 +153,15 @@ const Package& PackageFor(const fs::path& path, const std::string& version);
 
 Files CommonFiles(const Layout& layout, const std::string& version, const fs::path& quickstart);
 bool ChangelogHas(const Layout& layout, const std::string& version);
+// The presets' files of these names (presets/VERSION/NAME), those that exist.
+Files PresetFiles(const Layout& layout, const std::vector<std::string>& names);
 // `binaries`: {name in the package: built file}.
 Files ServerFiles(const Layout& layout, const std::string& version, const std::map<std::string, fs::path>& binaries);
 Files WebFiles(const Layout& layout, const std::string& version);
-// The page from its operator build, as FOLDER/: checked to be that build of VERSION, and without test hooks.
+// One client's page from its operator build, as FOLDER/: checked to be that build of VERSION, of that client, and
+// without test hooks.
 Files SiteFiles(const std::string& version, const std::string& folder, const fs::path& build,
-                const std::string& program);
+                const std::string& program, const std::string& client);
 // `programs`: {name in the package: built file}; `licence`: the music bank's licence (MusicLicence); `fonts`: the
 // faces this run drew.
 Files ToolsPackageFiles(const Layout& layout, const std::string& version,

@@ -1,0 +1,42 @@
+# 0.3.29K (mobile-shop.steps for 0.0.28): one tap on Buy shows the buy list, and nothing is bought until an item is
+# tapped. K's shop window, rows and ShopController::MouseDown are 0.0.28's. For K's tester/heroine (made by
+# k-new-player.steps, Secret12) seeded by shop.seed.json (map 193 below Cyndi, npc 100):
+#   mobile.mjs <K build> --server --server-reuse --seed flows/shop.seed.json --steps-file THIS
+
+# The login typed on the phone, as k-mobile-controls.steps.
+wait:8000
+keyboard:down
+tap:115,340
+keyboard:up
+type:tester
+key:Tab
+wait:800
+type:Secret12
+wait:800
+tap:405,402
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:530,107
+at:60
+wait:1500
+# "Safety comment (once)": OK.
+tap:418,197
+wait:1000
+at:60
+
+# Cyndi's shop: a tap on her.
+npc:100
+packet:out OP_SHOP AC_OPEN
+packet:in OP_SHOP AC_OPEN@15
+wait:1500
+shot:k-shop-menu
+# One tap on Buy: the buy list is on the screen, with no question.
+tap:150,81
+wait:1500
+shot:k-shop-buy-list
+pageshot:k-shop-buy-list
+# A tap on the first item (the dagger) asks for the amount; nothing is bought before it.
+tap:150,81
+wait:1500
+shot:k-shop-buy-amount

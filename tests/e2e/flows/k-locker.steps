@@ -1,0 +1,35 @@
+# 0.3.29K's locker, after k-enter-game.steps with --seed flows/k-locker.seed.json (beside the lockers on map 84, with
+# gold and 10 small health potions). With the locker open, a right click on an inventory item stores one of it, with
+# no amount box (Ctrl_inventory.cpp, MouseDown: SendLockerAddItem(..., 1)); a right click on a locker item takes it
+# back (Ctrl_locker.cpp).
+click:418,197
+wait:1000
+key:Alt+KeyI
+wait:1500
+click:344,142
+packet:out OP_LOCKER AC_OPEN
+packet:in OP_LOCKER AC_OPEN@15
+wait:1000
+shot:locker
+
+# One potion stored: the stack's hint then says 9 (the status line).
+rclick:179,352
+packet:out OP_LOCKER AC_ADD
+packet:in OP_LOCKER AC_RESULT@15
+quiet:out OP_LOCKER AC_ADD@2
+wait:1000
+shot:one-stored
+
+# A second right click stores one more, again with no amount box.
+rclick:179,352
+packet:out OP_LOCKER AC_ADD
+packet:in OP_LOCKER AC_RESULT@15
+wait:1000
+shot:two-stored
+
+# Taken back from the locker by a right click on it.
+rclick:95,77
+packet:out OP_LOCKER AC_GET
+packet:in OP_LOCKER@15
+wait:1000
+shot:taken

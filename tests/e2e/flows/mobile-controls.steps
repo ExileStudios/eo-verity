@@ -32,10 +32,12 @@ tap:80,330
 wait:1500
 keyboard:down
 
-# The pad: a touch on its right arm holds the right arrow key, and she walks.
+# The pad: a touch on an arm holds that arrow key, and she walks. The arm is one whose tile no npc stands on or beside
+# (free:), so none can step onto it first.
 at
-pad:right@250
-moved
+free:1,0 0,1 -1,0 0,-1
+pad:free@250
+walked:free
 shot:pad-walked
 
 # Attack: the pad turns her to a snake, Attack (Ctrl, held while touched) swings until it dies.

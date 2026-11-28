@@ -1,5 +1,5 @@
-# The asset tools the tools packages ship (tools/release): verity-assets, the asset step, and verity-soundfont, its
-# music bank. Their code is one library the tests link too.
+# The asset tools the tools packages ship (tools/release): verity-assets, the asset step; verity-soundfont, its music
+# bank; verity-egfpatch, its 0.3 graphics updates. Their code is one library the tests link too.
 find_package(ZLIB REQUIRED)
 find_package(unofficial-brotli CONFIG REQUIRED)
 
@@ -29,7 +29,7 @@ endif()
 verity_strict_warnings(verity_assets)
 verity_semantics(verity_assets)
 
-foreach(_tool assets soundfont)
+foreach(_tool assets soundfont egfpatch)
     add_executable(verity-${_tool} ${_tool}_main.cpp)
     target_link_libraries(verity-${_tool} PRIVATE verity_assets)
     target_compile_definitions(verity-${_tool} PRIVATE VERITY_VERSION="${VERITY_VERSION}")
@@ -40,6 +40,8 @@ verity_add_icon(verity-assets "${PROJECT_SOURCE_DIR}/branding/icons/verity-asset
     DESCRIPTION "EO Verity asset step")
 verity_add_icon(verity-soundfont "${PROJECT_SOURCE_DIR}/branding/icons/verity-assets/verity-assets.ico"
     DESCRIPTION "EO Verity music bank")
+verity_add_icon(verity-egfpatch "${PROJECT_SOURCE_DIR}/branding/icons/verity-assets/verity-assets.ico"
+    DESCRIPTION "EO Verity graphics updates")
 
 if(VERITY_BUILD_TESTS)
     find_package(GTest CONFIG REQUIRED)

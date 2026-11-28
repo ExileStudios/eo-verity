@@ -1,5 +1,9 @@
 // The graphics libraries: an .egf is a resource-only PE file of RT_BITMAPs. Reading where each bitmap lies (the page's
-// bitmap packs), and a library's whole resource tree, read and written (the tests make their libraries with it).
+// bitmap packs), and the 0.3 releases' graphics updates written into a library as each release's updater did
+// (verity-egfpatch): the release's gfx-update/ folder holds the bitmaps it changes or adds as LLL-IIIII.bmp (library
+// LLL, resource id IIIII). Every resource of the library is read, the bitmaps replaced or added (a .bmp file's DIB: the
+// file without its 14-byte header), and the resource tree written into a new last section that the resource directory
+// then points at. The old resource section stays in the file, unused, so no other section moves.
 #pragma once
 
 #include <cstdint>
@@ -58,5 +62,20 @@ ResourceTree ReadResources(std::string_view egf);
 // A resource section for `tree` at `sectionRva`: the three directory levels (each with its names first, sorted
 // ignoring ASCII case, then its ids in order), the name strings, the data entries, then the data, each aligned to 8.
 std::string BuildResourceSection(const ResourceTree& tree, std::uint32_t sectionRva);
+
+// The library with each bitmap of `bitmaps` (resource id -> DIB) replacing the one with that id (every language of
+// it) or added (language 0).
+std::string PatchLibrary(std::string_view egf, const std::map<std::uint32_t, std::string>& bitmaps);
+
+// The DIB of a .bmp file (what a RT_BITMAP resource holds): the info header, its masks or palette, the pixels.
+std::string DibFromBmp(std::string_view bmp);
+
+// The bitmaps of a gfx-update folder (LLL-IIIII.bmp, any case) by library and resource id.
+std::map<int, std::map<std::uint32_t, std::string>> UpdatesIn(const std::filesystem::path& folder);
+
+// The bitmaps of `updates` written into `gfx`'s libraries (gfxLLL.egf); returns how many. A library the update names
+// that `gfx` lacks throws AssetError.
+std::size_t PatchLibraries(const std::filesystem::path& gfx,
+                           const std::map<int, std::map<std::uint32_t, std::string>>& updates);
 
 } // namespace verity::tools::assets

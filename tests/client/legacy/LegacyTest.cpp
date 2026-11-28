@@ -2,6 +2,7 @@
 // headers the game units include.
 #include <vcl.h>
 
+#include <Dialogs.hpp>
 #include <ExtCtrls.hpp>
 #include <Forms.hpp>
 #include <ScktComp.hpp>
@@ -41,7 +42,22 @@ public:
     std::uint64_t InputKnownMs() override { return known; }
     void Present(const verity::gfx::PixelBuffer&, const verity::gfx::Rect&) override {}
     std::string ClipboardText() override { return ""; }
-    void ShowMessage(const std::string&, const std::string&) override {}
+    void ShowMessage(const std::string&, const std::string& text) override { shown.push_back(text); }
+    std::vector<std::string> shown; // every ShowMessage's text
+    // AskMessage: the buttons it was given, Enter's and Esc's, and the one the player presses (-1: Enter's).
+    std::vector<std::string> asked_buttons;
+    int asked_default = -2;
+    int asked_cancel = -2;
+    int press = -1;
+    int AskMessage(const std::string&, const std::string& text, const std::vector<std::string>& buttons,
+                   int default_button, int cancel_button) override
+    {
+        shown.push_back(text);
+        asked_buttons = buttons;
+        asked_default = default_button;
+        asked_cancel = cancel_button;
+        return press < 0 ? default_button : press;
+    }
 };
 
 struct HostScope {
@@ -604,4 +620,74 @@ TEST_CASE("Set<> adds and removes in place and ignores elements outside its rang
     CHECK_FALSE(styles.Contains(fsBold));
     CHECK(styles.Contains(fsUnderline));
     CHECK(TFontStyles() == TFontStyles());
+}
+
+TEST_CASE("MessageDlg shows the set's buttons in the VCL's order and returns the one pressed")
+{
+    HostScope scope;
+    FakeHost& host = scope.host;
+    // 0.0.28's file-check box: OK alone, Enter's and Esc's (Delphi 5 makes OK the cancel button when there is none).
+    CHECK(MessageDlg("missing", mtError, TMsgDlgButtons() << mbOK, 0) == mrOk);
+    CHECK(host.asked_buttons == std::vector<std::string>{"OK"});
+    CHECK(host.asked_default == 0);
+    CHECK(host.asked_cancel == 0);
+    CHECK(host.shown.back() == "missing");
+    // 0.3.29K's: Abort and Ignore, in that order whichever way the set was built; no default (Retry) or cancel button.
+    host.press = 1;
+    CHECK(MessageDlg("protection", mtError, TMsgDlgButtons() << mbIgnore << mbAbort, 0) == mrIgnore);
+    CHECK(host.asked_buttons == std::vector<std::string>{"Abort", "Ignore"});
+    CHECK(host.asked_default == 0);
+    CHECK(host.asked_cancel == -1);
+    host.press = 0;
+    CHECK(MessageDlg("protection", mtError, TMsgDlgButtons() << mbAbort << mbIgnore, 0) == mrAbort);
+    // Every button's own result.
+    const TMsgDlgBtn each[] = {mbYes, mbNo, mbOK, mbCancel, mbAbort, mbRetry, mbIgnore, mbAll, mbNoToAll, mbYesToAll};
+    const int results[] = {mrYes, mrNo, mrOk, mrCancel, mrAbort, mrRetry, mrIgnore, mrAll, mrNoToAll, mrYesToAll};
+    TMsgDlgButtons all;
+    for (TMsgDlgBtn button : each)
+        all << button;
+    all << mbHelp; // not shown: no help file
+    for (int i = 0; i < 10; ++i) {
+        CAPTURE(i);
+        host.press = i;
+        CHECK(MessageDlg("all", mtConfirmation, all, 0) == results[i]);
+    }
+    CHECK(host.asked_buttons == std::vector<std::string>{"Yes", "No", "OK", "Cancel", "Abort", "Retry", "Ignore", "All",
+                                                         "No to All", "Yes to All"});
+    CHECK(host.asked_default == 2); // OK
+    CHECK(host.asked_cancel == 3);  // Cancel
+    // Yes and No: Yes is Enter's, No Esc's.
+    host.press = -1;
+    CHECK(MessageDlg("sure?", mtConfirmation, TMsgDlgButtons() << mbYes << mbNo, 0) == mrYes);
+    CHECK(host.asked_cancel == 1);
+    // Retry and Cancel: shown Cancel first (the VCL's order); Retry is Enter's, Cancel Esc's.
+    CHECK(MessageDlg("again?", mtWarning, TMsgDlgButtons() << mbRetry << mbCancel, 0) == mrRetry);
+    CHECK(host.asked_buttons == std::vector<std::string>{"Cancel", "Retry"});
+    CHECK(host.asked_default == 1);
+    CHECK(host.asked_cancel == 0);
+    // A host answer out of range (none pressed) is Enter's button.
+    host.press = 7;
+    CHECK(MessageDlg("sure?", mtConfirmation, TMsgDlgButtons() << mbYes << mbNo, 0) == mrYes);
+}
+
+TEST_CASE("MessageDlg on a host that cannot ask: the text is shown and the default button answers")
+{
+    // The base Host's AskMessage, as the native client has it: no box, the default button's result.
+    class SilentHost final : public verity::host::Host {
+    public:
+        std::uint64_t NowMs() override { return 0; }
+        void Sleep(std::uint32_t) override {}
+        std::vector<verity::host::Event> PollEvents() override { return {}; }
+        void Present(const verity::gfx::PixelBuffer&, const verity::gfx::Rect&) override {}
+        std::string ClipboardText() override { return ""; }
+        void ShowMessage(const std::string&, const std::string& text) override { shown.push_back(text); }
+        std::vector<std::string> shown;
+    } host;
+    verity::host::SetCurrent(&host);
+    CHECK(MessageDlg("missing", mtError, TMsgDlgButtons() << mbOK, 0) == mrOk);
+    CHECK(MessageDlg("protection", mtError, TMsgDlgButtons() << mbAbort << mbIgnore, 0) == mrAbort);
+    CHECK(MessageDlg("sure?", mtConfirmation, TMsgDlgButtons() << mbNo << mbYes, 0) == mrYes);
+    CHECK(MessageDlg("nothing", mtInformation, TMsgDlgButtons(), 0) == mrCancel);
+    CHECK(host.shown == std::vector<std::string>{"missing", "protection", "sure?", "nothing"});
+    verity::host::SetCurrent(nullptr);
 }

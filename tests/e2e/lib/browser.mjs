@@ -4,7 +4,7 @@
 // browser itself small: one renderer process and no GPU process (the canvas is drawn by the CPU either way).
 //
 // VERITY_BROWSER_ENGINE=firefox runs Playwright's own Firefox build instead (`node node_modules/playwright-core/cli.js
-// install firefox` once), headless too, for the checks that the game runs in Firefox (README.md, "Run"). The
+// install firefox` once), headless too, for the checks that the game runs in Firefox (docs/OPERATING.md, "Run"). The
 // Chrome-only parts of a session (its network and CPU throttles, the DevTools counters) are not available there.
 import { existsSync } from 'node:fs';
 import { chromium, firefox } from 'playwright-core';

@@ -34,7 +34,7 @@ TEST(ClientDevGate, AnUnknownStageIsAUsageErrorBeforeAnyStageRuns)
     // "format,nope": format would run first, in a folder with no sources; the typo stops the run before it starts.
     EXPECT_EQ(UsageErrorOf({"--only", "format,nope"}, folder.path()),
               "--only: no stage nope (the stages: format, inventory, ledger, native, sanitize, web, web_sanitize, "
-              "probe, present)");
+              "probe, present, compat)");
     EXPECT_EQ(UsageErrorOf({"--only=tidy"}, folder.path()).rfind("--only: no stage tidy (the stages: format,", 0), 0u);
     EXPECT_EQ(UsageErrorOf({"--skip", "native,sanitise"}, folder.path()).rfind("--skip: no stage sanitise (", 0), 0u);
     // a stage name is whole and exact
@@ -52,7 +52,7 @@ TEST(ClientDevGate, EveryStageNameIsAccepted)
         all += (all.empty() ? "" : ",") + stage;
     }
     EXPECT_EQ(Command({"--skip", all}, folder.path()), 0);
-    EXPECT_EQ(Command({"--only", "present", "--skip", "present"}, folder.path()), 0);
+    EXPECT_EQ(Command({"--only", "compat", "--skip", "compat"}, folder.path()), 0);
 }
 
 } // namespace

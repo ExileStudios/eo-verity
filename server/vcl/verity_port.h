@@ -1,7 +1,8 @@
-// Port settings the adapted units read (ADAPTATIONS.md A-LICENCE, A-PWHASH, A-RESUME, A-STEPSYNC). Set once by the
-// application from config/verity.ini.
+// Port settings the adapted units read (ADAPTATIONS.md A-LICENCE, A-PWHASH, A-RESUME, A-STEPSYNC, A-VERSIONS). Set
+// once by the application from config/verity.ini.
 #pragma once
 
+#include <functional>
 #include <string>
 
 namespace System {
@@ -25,6 +26,35 @@ void SetLicenceRequired(bool required);
 // is put back where the server has it. Off: the original's silence, exactly.
 bool RefusedStepRefresh();
 void SetRefusedStepRefresh(bool refresh);
+
+// --- A-VERSIONS: [game] clients (docs/VERSIONS_PLAN.md 3.1). With the default, 0.0.28 alone, a 0.0 client goes
+// through the original's version check exactly as before. ---
+
+// The init packet's version, before the original checks it: the raw init reply that refuses the client (reply 1
+// naming the version to get, or reply 20, an incompatible protocol), or "" to let the original's check run. A client
+// let through is marked as a 0.3 connection or not.
+AnsiString ClientVersionRefusal(Scktcomp::TCustomWinSocket* socket, int major, int minor, int patch);
+// The connection's client is a 0.3.29K client: the 0.3 behaviour applies to it.
+bool ClientIsV03(Scktcomp::TCustomWinSocket* socket);
+// [game] clients serves the 0.3.29K client (alone or with 0.0.28).
+bool ServesV03();
+// [v03] account_reply_timeout_s: the seconds a 0.3.29K client waits after the account name's check before it sends
+// the new account (ACCOUNT CONFIG).
+int V03AccountReplyTimeout();
+// [v03] skins, hair_styles, name_max_length: LOGIN CONFIG's create limits, which a 0.3 connection's create follows.
+int V03Skins();
+int V03HairStyles();
+int V03NameMaxLength();
+// [v03] barber_price_per_level: a 0.3 connection's haircut costs this times the level.
+int V03BarberPricePerLevel();
+// [v03] captcha_kills (0: off) and captcha_reward_exp: S9's captcha.
+int V03CaptchaKills();
+int V03CaptchaRewardExp();
+// [v03] boss_bars, item_lookup, hotswap: S6's boss bars, S7's lookups and S4's weapon swap (each on by default; off
+// gives the request 1.0.0's answer).
+bool V03BossBars();
+bool V03ItemLookup();
+bool V03Hotswap();
 
 // --- A-PWHASH: [security] password_hash. With legacy (the default) every function below gives the original's text
 // and behaviour exactly: the empty string, the mirrored password itself, the original comparison. ---
@@ -57,6 +87,18 @@ void ResumeEnteredGame(Scktcomp::TCustomWinSocket* socket, int accountIdent, int
 // The account's password changed: its tokens end.
 void ResumePasswordChanged(int accountIdent);
 
+// --- A-DBERROR: a failed database statement, logged (server/vcl/PortDbError.cpp). ---
+
+// Called inside the database thread's catch (...) for the task being run: writes "database: <query type> failed:
+// <error>" to the server log, at most one line per kDatabaseErrorLogIntervalMs (the failures in between are counted
+// on the next line). Never the statement's text, which can carry a password or a player's text. Nothing a client
+// receives changes.
+void DatabaseStatementFailed(int queryType);
+inline constexpr long long kDatabaseErrorLogIntervalMs = 10000;
+// Where the lines go (default: stderr as "[verity-server] ...") and the clock that spaces them (default: steady
+// clock, in ms). Also resets the spacing. The application and the tests set them.
+void SetDatabaseErrorLog(std::function<void(const std::string& line)> log, std::function<long long()> nowMs = {});
+
 // --- A-LOGTEXT: a client's text in a line-based log (server/vcl/PortLogText.cpp). Always on: a security fix. ---
 
 // The text with each control character (0x00 to 0x1F and 0x7F) written as \xNN, two capital hex digits (a newline is
@@ -66,3 +108,87 @@ std::string LogText(const std::string& text);
 AnsiString LogText(const AnsiString& text);
 
 } // namespace verity::port
+
+struct Npc;
+struct Packets;
+struct Player;
+
+// The 0.3.29K client's own requests (ADAPTATIONS.md A-V03-PAIRS, docs/VERSIONS_PLAN.md 2), in server/src/v03 and built
+// with the units: what a 0.3 connection gets for the pairs the original has no handler for.
+namespace verity::v03 {
+
+// A request from a 0.3 connection, its data decoded: true when it is one of the 0.3 pairs and was dealt with (the
+// original's dispatch must not see it), false for every other pair, which goes on to the original as before.
+bool HandlePacket(Packets* packets, Player* player, int family, int action, const System::AnsiString& data);
+
+// S4, PAPERDOLL SWAP: K's action for an equip that put the worn item back in the inventory [code: K
+// Packetcontrols.h AC_SWAP].
+inline constexpr unsigned char kActionSwap = 35;
+// Before the original's equip of a weapon or shield over a worn one, from a 0.3 connection with the new item in the
+// inventory: the worn one comes off as PAPERDOLL DELETE takes it off (into the inventory, its bonuses removed). Its
+// id, or 0 when nothing came off (a 0.0.28 connection, a free slot, a cursed item), and the original goes on as before.
+int SwapOut(Packets* packets, Player* player, int item_id);
+// SWAP's extra fields after the equip reply's slot: the item that came off and the amount of it now held; "" for 0.
+System::AnsiString SwapReturned(Packets* packets, Player* player, int returned_item_id);
+
+// A-V03-TITLE: the title a character enters the game with, from its saved one. A 0.0.28 connection gets the
+// original's Mysql_SanitizeString (letters and spaces, lowered); a 0.3 connection its title as saved, without ';'.
+System::AnsiString EnteredTitle(Packets* packets, Player* player, const System::AnsiString& saved);
+
+// A-V03-CREATE: CHARACTER NEW's limits for the connection: the original's (a name of at most 12, hair styles 1 to
+// 20, skins 0 to 3) for a 0.0.28 connection; [v03] name_max_length, hair styles 0 (bald) to hair_styles and skins for a
+// 0.3 one.
+int CreateNameMaxLength(Player* player);
+int CreateMinHairStyle(Player* player);
+int CreateHairStyles(Player* player);
+int CreateSkins(Player* player);
+
+// A-V03-CAPTCHA, S9: a kill's experience for its player, after the original's party share. With [v03] captcha_kills
+// above 0, a 0.3 player is shown a captcha after that many kills; while it is unanswered every kill gives 0. The
+// original's experience otherwise, for every 0.0.28 player and with the captcha off.
+int CaptchaKill(Packets* packets, Player* player, int experience);
+
+// A-V03-NAMES: the name a new character is saved with. A 0.0.28 connection, and any name K's box could not give: the
+// original's sanitized name (lower case). A 0.3 connection: the name as typed, when it is the sanitized one with at
+// most 2 capitals, none next to another (K's EditCaseMode_Name).
+System::AnsiString CreatedName(Player* player, const System::AnsiString& sanitized, const System::AnsiString& typed);
+
+// A-V03-LOOKS: what a 0.0.28 client is shown of a look only 0.3 gives, on a server that serves the 0.3.29K client: a
+// skin past 3 as 0, a hair style past 20 as one of 1 to 20 (bald, 0, the 0.0.28 client draws as it is). The viewer's
+// own value for any other viewer, look or server.
+int ShownSkin(Player* viewer, int skin);
+int ShownHairStyle(Player* viewer, int style);
+// Player_SerializeAvatar's text as `viewer` is shown it.
+System::AnsiString ShownAvatar(Packets* packets, Player* viewer, const System::AnsiString& avatar);
+// Server_BroadcastNearby of a packet that carries the subject's avatar from `avatar_at` (1-based), or of a PLAYER
+// UPDATE hair change (the id, 2, 0, the style, the colour) or skin change (the id, 4, 0, the skin): each 0.0.28 viewer
+// is sent its shown copy.
+void BroadcastNearbyAvatar(Packets* packets, Player* subject, unsigned char action, unsigned char family,
+                           const System::AnsiString& data, int avatar_at);
+void BroadcastNearbyHair(Packets* packets, Player* subject, unsigned char action, unsigned char family,
+                         const System::AnsiString& data);
+void BroadcastNearbySkin(Packets* packets, Player* subject, unsigned char action, unsigned char family,
+                         const System::AnsiString& data);
+
+// A-V03-ADMINCMD, S8: a $-command's reply to the admin who gave it. A 0.3 connection gets CHAT ERROR (a refusal)
+// or CHAT UPDATE (a result), which K shows as "Admin.cmd" in the admin's own chat; any other gets the original's
+// CHAT SYSTEM.
+void AdminFeedback(Packets* packets, Player* player, bool error, const System::AnsiString& text);
+
+// A-V03-GAMEBAR, S12: GAMEBAR RESULT's optional tail after a quest's GiveExp: for a 0.3 connection that went up a
+// level, the new max HP, TP and SP (2 bytes each); "" for any other.
+System::AnsiString LevelUpMaxima(Packets* packets, Player* player, int level);
+
+// A-V03-BARBER: the barber. BARBER OPEN's fields after the session for the connection: "" for a 0.0.28 one, the style
+// count ([v03] hair_styles), the base price (0) and the price per level for a 0.3 one. The styles BARBER BUY takes
+// (0 to 20, or to hair_styles), and the price of a haircut: the original's for a 0.0.28 connection, the level times
+// [v03] barber_price_per_level for a 0.3 one, as K shows it.
+System::AnsiString BarberOpenFields(Packets* packets, Player* player);
+int BarberHairStyles(Player* player);
+int BarberPrice(Player* player, int original_price);
+
+// A-V03-BOSS, S6: after the original's hit on an npc (a swing or a spell, a miss and the kill included), BOSS SYN1 to
+// every 0.3 player in the game on the map when the npc is a boss (its ENF boss value above 0); nothing otherwise.
+void BossHit(Packets* packets, int map_id, const Npc* npc, int damage);
+
+} // namespace verity::v03

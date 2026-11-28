@@ -163,6 +163,19 @@ TEST_F(ClientDevLedger, FileWithoutOriginalFails)
     EXPECT_TRUE(Any(check(), "no archive original"));
 }
 
+TEST_F(ClientDevLedger, EachTreeHasItsOwnLedger)
+{
+    // The 0.3.29K tree is checked against its own archive with its own adaptations.json; the shared doc's ids.
+    folder_.write("repo/client/game-0.3.29k/Unit.cpp", kPorted);
+    port(kOriginal);
+    doc({"A001"});
+    EXPECT_TRUE(Any(check("client/game-0.3.29k"), "unrecorded hunk"));
+    ledger({EntryJson()}, "game-0.3.29k");
+    EXPECT_EQ(check("client/game-0.3.29k"), std::vector<std::string>{});
+    // The 0.0.28 tree's ledger is untouched by it: its copy is identical, so it has no hunk.
+    EXPECT_EQ(check(), std::vector<std::string>{});
+}
+
 TEST_F(ClientDevLedger, RecordWritesTheEntriesSortedAndCounted)
 {
     port(kPorted);

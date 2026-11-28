@@ -1,8 +1,9 @@
-// verity-clientdev ledger: client/game may differ from the archive only in recorded hunks.
+// verity-clientdev ledger: the client's game trees may differ from the archived clients only in recorded hunks.
 //
-// Every file under client/game/ is a copy of the archive's GameClient/src file with the same name. Each copy is
-// compared with its original line by line (zero lines of context, so every changed run of lines is its own hunk:
-// verity/tools/Diff.h), and each hunk must be recorded in client/game/adaptations.json:
+// Every file of a game tree (client/game for 0.0.28, client/game-0.3.29k for 0.3.29K; --tree picks one) is a copy of
+// that client's archived GameClient/src file of the same name. Each copy is compared with its original line by line
+// (zero lines of context, so every changed run of lines is its own hunk: verity/tools/Diff.h), and each hunk must be
+// recorded in the tree's adaptations.json:
 //
 //     {"hunks": [{"id": "A001", "file": "Endless.cpp", "removed_sha256": "...", "added_sha256": "...", "count": 1}]}
 //
@@ -11,7 +12,7 @@
 // ("| A001 | ..."). The check fails on an unrecorded hunk, a recorded hunk that no longer exists (stale), an id with no
 // ADAPTATIONS.md row, and a game file with no archive original.
 //
-// File names are git's (`git ls-files client/game`), compared case-sensitively, so a ledger entry spelled
+// File names are git's (`git ls-files client/<tree>`), compared case-sensitively, so a ledger entry spelled
 // differently from the committed file fails here as it does on a case-sensitive file system, even on Windows, where the
 // checkout's own spelling on disk may differ from git's. The archive original is found by name ignoring case (it comes
 // from Windows, where case never mattered). The units are Latin-1, read as bytes, CRLF as LF.
@@ -57,8 +58,8 @@ std::vector<std::string> Check(const std::filesystem::path& archive, const std::
 int Record(const std::filesystem::path& archive, const std::filesystem::path& repo, const std::string& spec,
            const std::string& tree, const std::function<void(std::string_view)>& print);
 
-// The command: ledger --archive <GameClient/src> [--repo .] [--print-hunks] [--record A###=FILES]. 0 clean, 1 a
-// problem, 2 a usage error.
+// The command: ledger --archive <GameClient/src> [--repo .] [--tree game|game-0.3.29k] [--print-hunks]
+// [--record A###=FILES]. 0 clean, 1 a problem, 2 a usage error.
 int Command(const std::vector<std::string>& args);
 
 } // namespace verity::clientdev::ledger

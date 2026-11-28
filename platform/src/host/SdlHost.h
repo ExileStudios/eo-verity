@@ -42,6 +42,8 @@ public:
     void ReportTiming(const TimingReport& report) override;
     std::string ClipboardText() override;
     void ShowMessage(const std::string& title, const std::string& text) override;
+    int AskMessage(const std::string& title, const std::string& text, const std::vector<std::string>& buttons,
+                   int default_button, int cancel_button) override;
 
 private:
     Options options_;

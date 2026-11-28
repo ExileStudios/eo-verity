@@ -1,0 +1,15 @@
+{
+  "name": "versions_default",
+  "what": "A-VERSIONS with [game] clients at its default, 0.0.28: a 0.0.28 client is accepted as in 1.0.0, 0.0.27 still gets the original's reply 1 with server.ini's version, and a 0.3 client (0.3.29, 0.3.5) gets raw reply 20, an incompatible protocol, naming protocol 0: the one change from 1.0.0 (docs/VERSIONS_PLAN.md 3.1)",
+  "provenance": "derived",
+  "steps": [
+    {"connect": "a", "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"connect": "b", "version": [0, 0, 27], "init_reply": "ff ff 01 01 01 1d"},
+    {"closed": "b"},
+    {"connect": "c", "version": [0, 3, 29], "init_reply": "ff ff 14 01"},
+    {"closed": "c"},
+    {"connect": "d", "version": [0, 3, 5], "init_reply": "ff ff 14 01"},
+    {"closed": "d"},
+    {"silence": "a", "seconds": 1}
+  ]
+}

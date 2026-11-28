@@ -397,6 +397,9 @@ bool Packets::Player_HandlePacket(Player *player, String data)
         return true;
     GUI->last_family = family;
     GUI->last_action = action;
+    // A-V03-PAIRS: a 0.3.29K client's requests the original has no handler for are answered, not dropped
+    if (verity::port::ClientIsV03(player->socket) && verity::v03::HandlePacket(this, player, family, action, data))
+        return true;
     // .. Walk: a step that comes sooner than MIN_ACTION_DELAY_MS after the last waits in the action queue
     if (family == OP_MOVE)
     {
@@ -472,7 +475,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                     {
                         String message = "Action denied: " + jail_target->name +
                             " is not level 5, and is protected against admin actions.";
-                        this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT, message);
+                        verity::v03::AdminFeedback(this, player, true, message); // A-V03-ADMINCMD
                         return true;
                     }
                     if (jail_target->admin_level > AdminLevel_LightGuide)
@@ -515,7 +518,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                         {
                             String message = "Action denied: " + wall_check_target->name +
                                 " is not level 5, and is protected against admin actions.";
-                            this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT, message);
+                            verity::v03::AdminFeedback(this, player, true, message); // A-V03-ADMINCMD
                             return true;
                         }
                         MapCoord wall_check_coords;
@@ -664,7 +667,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                             comm = "on";
                         }
                         String global_toggle_message = "World communication changed to: " + comm + " -" + player->name;
-                        this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT, global_toggle_message);
+                        verity::v03::AdminFeedback(this, player, false, global_toggle_message); // A-V03-ADMINCMD
                     }
                     catch (...)
                     {
@@ -981,7 +984,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                                     lookup_target->remote_ip + ", hds: " + lookup_target->hdid + ", acc: " +
                                     lookup_target->account_name + ", kills: " +
                                     IntToStr(this->kill_counters->Get(lookup_target->name));
-                                this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT,
+                                verity::v03::AdminFeedback(this, player, false, // A-V03-ADMINCMD
                                     inventory_lookup_message);
                             }
                         }
@@ -992,13 +995,12 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                             if (lookup_target->cheater_flag)
                             {
                                 String flagged_message = lookup_target->name + " is detected as a BOT.";
-                                this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT,
-                                    flagged_message);
+                                verity::v03::AdminFeedback(this, player, false, flagged_message); // A-V03-ADMINCMD
                             }
                             else
                             {
                                 String clean_message = lookup_target->name + " is not detected as a bot.";
-                                this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT, clean_message);
+                                verity::v03::AdminFeedback(this, player, false, clean_message); // A-V03-ADMINCMD
                             }
                         }
                     }
@@ -1533,9 +1535,11 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                     character_reply.Insert(EO_EncodeNumber(character->character_id, 4), character_reply.Length() + 1);
                     character_reply.Insert(EO_EncodeNumber(character->level, 1), character_reply.Length() + 1);
                     character_reply.Insert(EO_EncodeNumber(character->gender, 1), character_reply.Length() + 1);
-                    character_reply.Insert(EO_EncodeNumber(character->hair_style, 1), character_reply.Length() + 1);
+                    character_reply.Insert(EO_EncodeNumber(verity::v03::ShownHairStyle(player, character->hair_style), 1), // A-V03-LOOKS
+                        character_reply.Length() + 1);
                     character_reply.Insert(EO_EncodeNumber(character->hair_color, 1), character_reply.Length() + 1);
-                    character_reply.Insert(EO_EncodeNumber(character->skin, 1), character_reply.Length() + 1);
+                    character_reply.Insert(EO_EncodeNumber(verity::v03::ShownSkin(player, character->skin), 1), // A-V03-LOOKS
+                        character_reply.Length() + 1);
                     character_reply.Insert(EO_EncodeNumber(character->admin_level, 1), character_reply.Length() + 1);
                     character_reply.Insert(EO_EncodeNumber(character->boots_graphic_id, 2),
                         character_reply.Length() + 1);
@@ -1585,11 +1589,12 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 this->EO_GetBreakByte(EO_BREAK_BYTE)));
             if (this->players->CharName_IsReserved(player, character_name))
                 return false;
-            if (character_name.Length() > 12)
+            if (character_name.Length() > verity::v03::CreateNameMaxLength(player)) // A-V03-CREATE
                 return false;
             // the client's ranges; a name of 4 to 12 letters
-            if (gender < 0 || gender > 1 || hair_style < 1 || hair_style > 20 || hair_color < 0 || hair_color > 9 ||
-                skin < 0 || skin > 3 || character_name.Length() < 4)
+            if (gender < 0 || gender > 1 || hair_style < verity::v03::CreateMinHairStyle(player) || // A-V03-CREATE
+                hair_style > verity::v03::CreateHairStyles(player) || hair_color < 0 || hair_color > 9 || skin < 0 ||
+                skin >= verity::v03::CreateSkins(player) || character_name.Length() < 4)
                 return false;
             else if (player->character_slots[0] && player->character_slots[1] && player->character_slots[2])
             {
@@ -1809,7 +1814,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                     player->partner_name = this->mysql_controls->Mysql_SanitizeString(welcome_enter_slot->partner_name,
                         false);
                     player->guild_tag = this->mysql_controls->Mysql_SanitizeString(welcome_enter_slot->guild_tag, true);
-                    player->title = this->mysql_controls->Mysql_SanitizeString(welcome_enter_slot->title, false);
+                    player->title = verity::v03::EnteredTitle(this, player, welcome_enter_slot->title); // A-V03-TITLE
                     player->guild_name = this->mysql_controls->Mysql_SanitizeString(welcome_enter_slot->guild_name, false);
                     player->guild_rank_name = this->mysql_controls->Mysql_SanitizeString(welcome_enter_slot->guild_rank_name,
                         false);
@@ -2131,7 +2136,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
             welcome_packet = this->EO_GetBreakByte(EO_BREAK_BYTE);
             welcome_packet.Insert(Player_SerializeAvatar(player, -1), welcome_packet.Length() + 1);
             welcome_packet.Insert(EO_EncodeNumber(1, 1), welcome_packet.Length() + 1);
-            this->Server_BroadcastNearby(player, AC_UPDATE, OP_PLAYERS, welcome_packet);
+            verity::v03::BroadcastNearbyAvatar(this, player, AC_UPDATE, OP_PLAYERS, welcome_packet, 2); // A-V03-LOOKS
             player->logged_in = true;
             player->session_id = random(50000) + 10000;
             this->mysql_controls->Mysql_SubmitExec(player->account_ident,
@@ -2220,7 +2225,8 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 if (range_target && range_target->map_id == player->map_id)
                 {
                     range_count++;
-                    range_reply.Insert(Player_SerializeAvatar(range_target, -1), range_reply.Length() + 1);
+                    range_reply.Insert(verity::v03::ShownAvatar(this, player, Player_SerializeAvatar(range_target, -1)), // A-V03-LOOKS
+                        range_reply.Length() + 1);
                 }
             }
         }
@@ -2254,7 +2260,8 @@ bool Packets::Player_HandlePacket(Player *player, String data)
         if (player_range_target->map_id != player->map_id)
             return true;
         String player_range_reply = this->EO_GetBreakByte(EO_BREAK_BYTE);
-        player_range_reply.Insert(Player_SerializeAvatar(player_range_target, -1), player_range_reply.Length() + 1);
+        player_range_reply.Insert(verity::v03::ShownAvatar(this, player, // A-V03-LOOKS
+            Player_SerializeAvatar(player_range_target, -1)), player_range_reply.Length() + 1);
         player_range_reply.Insert(EO_EncodeNumber(1, 1), 1);
         if (player_range_reply.Length() < 3)
             return true;
@@ -2982,7 +2989,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
             String warp_packet = this->EO_GetBreakByte(EO_BREAK_BYTE);
             warp_packet.Insert(Player_SerializeAvatar(player, saved_state), warp_packet.Length() + 1);
             warp_packet.Insert(EO_EncodeNumber(1, 1), warp_packet.Length() + 1);
-            this->Server_BroadcastNearby(player, AC_UPDATE, OP_PLAYERS, warp_packet);
+            verity::v03::BroadcastNearbyAvatar(this, player, AC_UPDATE, OP_PLAYERS, warp_packet, 2); // A-V03-LOOKS
             warp_packet = EO_EncodeNumber(2, 1);
             warp_packet.Insert(EO_EncodeNumber(player->map_id, 2), warp_packet.Length() + 1);
             warp_packet.Insert(EO_EncodeNumber(saved_state, 1), warp_packet.Length() + 1);
@@ -3045,6 +3052,8 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 return true;
             if (player->adj_charisma < equip_item->charisma_requirement)
                 return true;
+            // A-V03-SWAP: a 0.3.29K client's weapon or shield over a worn one: the worn one comes off first
+            const int v03_swapped_item_id = verity::v03::SwapOut(this, player, paperdoll_equip_item_id);
             if (!this->players->Player_EquipItem(player, paperdoll_equip_item_id, paperdoll_equip_slot))
                 return true;
             // .. the item's bonuses
@@ -3089,6 +3098,8 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 paperdoll_equip_packet.Length() + 1);
             paperdoll_equip_packet.Insert(EO_EncodeNumber(paperdoll_equip_slot, 1),
                 paperdoll_equip_packet.Length() + 1);
+            paperdoll_equip_packet.Insert(verity::v03::SwapReturned(this, player, v03_swapped_item_id),
+                paperdoll_equip_packet.Length() + 1); // A-V03-SWAP: the item that came off, or nothing
             paperdoll_equip_packet.Insert(EO_EncodeNumber(player->max_hp, 2), paperdoll_equip_packet.Length() + 1);
             paperdoll_equip_packet.Insert(EO_EncodeNumber(player->max_tp, 2), paperdoll_equip_packet.Length() + 1);
             paperdoll_equip_packet.Insert(EO_EncodeNumber(player->adj_strength, 2),
@@ -3106,7 +3117,8 @@ bool Packets::Player_HandlePacket(Player *player, String data)
             paperdoll_equip_packet.Insert(EO_EncodeNumber(player->accuracy, 2), paperdoll_equip_packet.Length() + 1);
             paperdoll_equip_packet.Insert(EO_EncodeNumber(player->evasion, 2), paperdoll_equip_packet.Length() + 1);
             paperdoll_equip_packet.Insert(EO_EncodeNumber(player->armor, 2), paperdoll_equip_packet.Length() + 1);
-            this->Client_SendEncoded(player, AC_UPDATE, OP_PAPERDOLL, paperdoll_equip_packet);
+            this->Client_SendEncoded(player, v03_swapped_item_id ? verity::v03::kActionSwap : AC_UPDATE, OP_PAPERDOLL,
+                paperdoll_equip_packet); // A-V03-SWAP
             return true;
         }
         if (action == AC_DELETE)
@@ -3763,7 +3775,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
             int style = this->DecodeNumber(data.SubString(1, 1));
             int color = this->DecodeNumber(data.SubString(2, 1));
             int barber_session = this->DecodeNumber(data.SubString(3, 4));
-            if (style < 0 || style > 20)
+            if (style < 0 || style > verity::v03::BarberHairStyles(player)) // A-V03-BARBER
                 return false;
             if (color < 0 || color > 9)
                 return false;
@@ -3775,6 +3787,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
             int barber_price = 200;
             if (player->level > 0)
                 barber_price = 200 * player->level;
+            barber_price = verity::v03::BarberPrice(player, barber_price); // A-V03-BARBER
             if (!this->players->Player_RemoveItem(player, 1, barber_price))
                 return true;
             player->hair_style = style;
@@ -3784,7 +3797,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
             barber_packet.Insert(EO_EncodeNumber(0, 1), barber_packet.Length() + 1);
             barber_packet.Insert(EO_EncodeNumber(style, 1), barber_packet.Length() + 1);
             barber_packet.Insert(EO_EncodeNumber(color, 1), barber_packet.Length() + 1);
-            this->Server_BroadcastNearby(player, AC_UPDATE, OP_PLAYER, barber_packet);
+            verity::v03::BroadcastNearbyHair(this, player, AC_UPDATE, OP_PLAYER, barber_packet); // A-V03-LOOKS
             barber_packet.Insert(EO_EncodeNumber(player->item_change_remaining, 4), 1);
             this->Client_SendEncoded(player, AC_UPDATE, OP_BARBER, barber_packet);
             return true;
@@ -3808,7 +3821,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 return true;
             player->session_token = random(10000) + 200001;
             this->Client_SendEncoded(player, AC_OPEN, OP_BARBER,
-                EO_EncodeNumber(player->session_token, 4));
+                EO_EncodeNumber(player->session_token, 4) + verity::v03::BarberOpenFields(this, player)); // A-V03-BARBER
             return true;
         }
     }
@@ -6245,7 +6258,8 @@ void Packets::MysqlCallback_Dispatch(mySQLtask *query_result)
             "sp_max, clientusge, money_bank ) VALUES (";
         character_create_sql = character_create_sql + IntToStr((DWORD)player->account_ident) + ",";
         character_create_sql = character_create_sql + "'0',1,'";
-        character_create_sql = character_create_sql + character_create_name + "',";
+        character_create_sql = character_create_sql + verity::v03::CreatedName(player, character_create_name, // A-V03-NAMES
+            PacketReader_GetBreakStringAt(2, query_result->data, EO_GetBreakByte(EO_BREAK_BYTE))) + "',";
         character_create_sql = character_create_sql + "'" + character_create_now.DateString() + "',";
         character_create_sql = character_create_sql + IntToStr(gender) + ",";
         character_create_sql = character_create_sql + IntToStr(hair_modal) + ",";
@@ -7003,6 +7017,7 @@ void Packets::Player_ApplyQuestActions(Player *player, PlayerQuest *tracker, cha
                 exp_gain_reply.Insert(EO_EncodeNumber(level, 1), exp_gain_reply.Length() + 1);
                 exp_gain_reply.Insert(EO_EncodeNumber(player->stat_points, 2), exp_gain_reply.Length() + 1);
                 exp_gain_reply.Insert(EO_EncodeNumber(player->skill_points, 2), exp_gain_reply.Length() + 1);
+                exp_gain_reply += verity::v03::LevelUpMaxima(this, player, level); // A-V03-GAMEBAR
                 Client_SendEncoded(player, AC_RESULT, OP_GAMEBAR, exp_gain_reply);
             }
             if ((*iter)->action == QuestActionId_RemoveExp)
@@ -7163,9 +7178,11 @@ void Packets::Login_SendCharacterList(Player *player, unsigned char action, unsi
         data.Insert(EO_EncodeNumber(mysql_controls->Db_GetInt("ident"), 4), data.Length() + 1);
         data.Insert(EO_EncodeNumber(mysql_controls->Db_GetInt("level"), 1), data.Length() + 1);
         data.Insert(EO_EncodeNumber(mysql_controls->Db_GetInt("gender"), 1), data.Length() + 1);
-        data.Insert(EO_EncodeNumber(mysql_controls->Db_GetInt("hairmodal"), 1), data.Length() + 1);
+        data.Insert(EO_EncodeNumber(verity::v03::ShownHairStyle(player, mysql_controls->Db_GetInt("hairmodal")), 1), // A-V03-LOOKS
+            data.Length() + 1);
         data.Insert(EO_EncodeNumber(mysql_controls->Db_GetInt("haircolor"), 1), data.Length() + 1);
-        data.Insert(EO_EncodeNumber(mysql_controls->Db_GetInt("skincolor"), 1), data.Length() + 1);
+        data.Insert(EO_EncodeNumber(verity::v03::ShownSkin(player, mysql_controls->Db_GetInt("skincolor")), 1), // A-V03-LOOKS
+            data.Length() + 1);
         data.Insert(EO_EncodeNumber(mysql_controls->Db_GetInt("privilege"), 1), data.Length() + 1);
         data.Insert(EO_EncodeNumber(GUI->item_values->GetSpecValueForTypes(mysql_controls->Db_GetInt("eq_boots")), 2),
             data.Length() + 1);
@@ -7289,9 +7306,9 @@ String Packets::Refresh_BuildReply(Player *player)
                 data.Insert("   ", data.Length() + 1);
             data.Insert(EO_EncodeNumber((*it)->level, 1), data.Length() + 1);
             data.Insert(EO_EncodeNumber((*it)->gender, 1), data.Length() + 1);
-            data.Insert(EO_EncodeNumber((*it)->hair_style, 1), data.Length() + 1);
+            data.Insert(EO_EncodeNumber(verity::v03::ShownHairStyle(player, (*it)->hair_style), 1), data.Length() + 1); // A-V03-LOOKS
             data.Insert(EO_EncodeNumber((*it)->hair_color, 1), data.Length() + 1);
-            data.Insert(EO_EncodeNumber((*it)->skin, 1), data.Length() + 1);
+            data.Insert(EO_EncodeNumber(verity::v03::ShownSkin(player, (*it)->skin), 1), data.Length() + 1); // A-V03-LOOKS
             data.Insert(EO_EncodeNumber((*it)->max_hp, 2), data.Length() + 1);
             data.Insert(EO_EncodeNumber((*it)->hp, 2), data.Length() + 1);
             data.Insert(EO_EncodeNumber((*it)->max_tp, 2), data.Length() + 1);
@@ -7762,6 +7779,13 @@ bool Packets::Server_HandleInit(Player *player, String data)
                     int minor = DecodeNumber(String(data[7]));
                     int patch = DecodeNumber(String(data[8]));
                     int magic = DecodeNumber(String(data[9]));
+                    // A-VERSIONS: a client of a version [game] clients does not serve is refused here
+                    String refusal = verity::port::ClientVersionRefusal(player->socket, major, minor, patch);
+                    if (refusal.Length() > 0)
+                    {
+                        player->socket->SendText(refusal);
+                        return false;
+                    }
                     if (major >= version_major && minor >= version_minor && patch >= version_patch && magic == 112)
                     {
                         if (major < 10)
@@ -9214,12 +9238,14 @@ bool Packets::Attack_Execute(Player *attacker, int action, String *data)
                             (*npc)->chase_target_id = attacker->player_id;
                         (*npc)->hp -= npc_hit_damage;
                         (*npc)->hp_percent = 100 * (*npc)->hp / GUI->npc_values->GetMaxHp((*npc)->id);
+                        verity::v03::BossHit(this, attacker->map_id, *npc, npc_hit_damage); // A-V03-BOSS
                         // .. the kill: the shared experience, the drop theirs for 61 seconds, a boss's children die
                         if ((*npc)->hp < 1)
                         {
                             int exp_gain = GUI->npc_values->GetExp((*npc)->id);
                             int drop_result = 0;
                             exp_gain = Party_ShareExp(attacker, exp_gain);
+                            exp_gain = verity::v03::CaptchaKill(this, attacker, exp_gain); // A-V03-CAPTCHA
                             if ((*npc)->drop_item_id > 0 && (*npc)->drop_amount > 0)
                                 drop_result = map_control->AddGroundItem(attacker->map_id, (*npc)->drop_item_id,
                                     (*npc)->x, (*npc)->y, (*npc)->drop_amount, attacker->account_ident, 61);
@@ -9661,11 +9687,13 @@ bool Packets::Spell_Execute(Player *caster, int action, String *data)
                             (*iter)->chase_target_id = caster->player_id;
                         (*iter)->hp -= npc_damage;
                         (*iter)->hp_percent = 100 * (*iter)->hp / GUI->npc_values->GetMaxHp((*iter)->id);
+                        verity::v03::BossHit(this, caster->map_id, *iter, npc_damage); // A-V03-BOSS
                         if ((*iter)->hp < 1)
                         {
                             int exp_gain = GUI->npc_values->GetExp((*iter)->id);
                             int drop_index = 0;
                             exp_gain = Party_ShareExp(caster, exp_gain);
+                            exp_gain = verity::v03::CaptchaKill(this, caster, exp_gain); // A-V03-CAPTCHA
                             if ((*iter)->drop_item_id > 0 && (*iter)->drop_amount > 0)
                                 drop_index = map_control->AddGroundItem(caster->map_id, (*iter)->drop_item_id,
                                     (*iter)->x, (*iter)->y, (*iter)->drop_amount, caster->account_ident, 61);

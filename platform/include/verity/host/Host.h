@@ -93,6 +93,17 @@ public:
     virtual std::string ClipboardText() = 0;
     // A modal message box: shows `text` and waits for the player's OK.
     virtual void ShowMessage(const std::string& title, const std::string& text) = 0;
+    // A modal message box with these buttons (their captions, left to right): waits for one and returns its index.
+    // Enter presses `default_button`, Esc `cancel_button` (-1: Esc does nothing). A host that cannot ask (natively:
+    // no box is ever shown) shows the text as ShowMessage does and answers `default_button`.
+    virtual int AskMessage(const std::string& title, const std::string& text, const std::vector<std::string>& buttons,
+                           int default_button, int cancel_button)
+    {
+        (void)buttons;
+        (void)cancel_button;
+        ShowMessage(title, text);
+        return default_button;
+    }
 };
 
 // The host the stand-ins use; set once at start-up (Entry.cpp) or by a test.

@@ -1,7 +1,7 @@
-// A path-routing WebSocket proxy for the harness, standing in for an operator's nginx or Caddy (README.md, "Site
-// configuration"): it listens on 127.0.0.1 (over TLS with a certificate, as a proxy that ends TLS), answers only an
-// upgrade on its one path, and passes that connection to the game server's plain WebSocket listener, request and bytes
-// unchanged but for an X-Forwarded-For header. Any other path gets 404, as a proxy with one `location` would.
+// A path-routing WebSocket proxy for the harness, standing in for an operator's nginx or Caddy
+// (docs/OPERATING.md, "Site configuration"): it listens on 127.0.0.1 (over TLS with a certificate, as a proxy that
+// ends TLS), answers only an upgrade on its one path, and passes that connection to the game server's plain WebSocket
+// listener, request and bytes unchanged but for an X-Forwarded-For header. Any other path gets 404, as a proxy with one `location` would.
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { connect } from 'node:net';

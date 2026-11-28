@@ -1,0 +1,22 @@
+# 0.3.29K's paperdoll, after k-enter-game.steps (--seed flows/items.seed.json: she wears nothing, carries armour).
+# A right click on her own figure asks for her own paperdoll (Sys_mouse.cpp); Alt+P asks for the paperdoll of the
+# player whose menu is open (Sys_keyboard.cpp), so with none open the server answers nothing (ADAPTATIONS A029).
+click:418,197
+wait:1000
+
+key:Alt+KeyP
+packet:out OP_PAPERDOLL AC_REQUEST
+quiet:in OP_PAPERDOLL@3
+
+rclick:320,135
+packet:out OP_PAPERDOLL AC_REQUEST
+packet:in OP_PAPERDOLL AC_RESULT
+wait:1500
+shot:paperdoll
+
+# Esc closes it (CloseTopWindow).
+look:paperdoll@100,20,440,300
+key:Escape
+wait:1500
+differs:paperdoll@2000
+shot:paperdoll-closed

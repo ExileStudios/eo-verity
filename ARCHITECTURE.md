@@ -77,4 +77,4 @@ Details: [docs/client/ARCHITECTURE.md](docs/client/ARCHITECTURE.md).
 | Behaviour kept from the original's platform | [docs/client/SEMANTICS.md](docs/client/SEMANTICS.md) | [docs/server/SEMANTICS.md](docs/server/SEMANTICS.md) |
 | Features and their proof | [docs/client/FEATURES.md](docs/client/FEATURES.md) | [docs/server/FEATURES.md](docs/server/FEATURES.md) |
 | Every name the code uses, classified | [docs/client/INVENTORY.md](docs/client/INVENTORY.md) | [docs/server/INVENTORY.md](docs/server/INVENTORY.md) |
-| Build, configuration | [README.md](README.md) | [docs/server/BUILD.md](docs/server/BUILD.md), [docs/server/CONFIG.md](docs/server/CONFIG.md), [docs/server/DOCKER.md](docs/server/DOCKER.md) |
+| Build, configuration | [client/README.md](client/README.md), [docs/OPERATING.md](docs/OPERATING.md) | [docs/server/BUILD.md](docs/server/BUILD.md), [docs/server/CONFIG.md](docs/server/CONFIG.md), [docs/server/DOCKER.md](docs/server/DOCKER.md) |

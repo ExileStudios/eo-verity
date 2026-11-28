@@ -1,9 +1,10 @@
 // verity-check: the gate every commit passes (Check.h). Run from the repository's root:
 //
 //   verity-check [--archive DIR] [--presets a,b,...] [--sanitizers] [--tidy] [--quick]
-//                [--root SERVER_FOLDER [--oracle DIR] [--replays run,...]]
+//                [--root SERVER_FOLDER [--oracle DIR] [--replays run,...] [--no-fuzz]]
 //
-// Exit 0 when every step passed ("check: OK"), 1 when one failed, 2 for a command line it does not take.
+// Exit 0 when every step passed ("check: OK", with the steps it skipped named), 1 when one failed, 2 for a command
+// line it does not take.
 #include "Check.h"
 
 #include "verity/tools/ToolMain.h"

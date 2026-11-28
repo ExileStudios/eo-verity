@@ -11,6 +11,9 @@
 -                    Synchronize(OnResult);
 +                    Synchronize([this] { OnResult(); });
 
+@@ MySQLthread.cpp A-DBERROR
++                verity::port::DatabaseStatementFailed(task->query_type); // A-DBERROR: logged, nothing else changes
+
 @@ Packets.cpp A-STRITER
 -    data = EO_Decode_Deinterleave(player->client_encryption_multiple, range.begin(), range.end());
 +    data = EO_Decode_Deinterleave(player->client_encryption_multiple, range.data(), range.data() + range.size());
@@ -249,3 +252,156 @@
 
 @@ Packets.cpp A-STEPSYNC
 +    }
+
+@@ Packets.cpp A-VERSIONS
++                    // A-VERSIONS: a client of a version [game] clients does not serve is refused here
++                    String refusal = verity::port::ClientVersionRefusal(player->socket, major, minor, patch);
++                    if (refusal.Length() > 0)
++                    {
++                        player->socket->SendText(refusal);
++                        return false;
++                    }
+
+@@ Packets.cpp A-V03-PAIRS
++    // A-V03-PAIRS: a 0.3.29K client's requests the original has no handler for are answered, not dropped
++    if (verity::port::ClientIsV03(player->socket) && verity::v03::HandlePacket(this, player, family, action, data))
++        return true;
+
+@@ Packets.cpp A-V03-SWAP
++            // A-V03-SWAP: a 0.3.29K client's weapon or shield over a worn one: the worn one comes off first
++            const int v03_swapped_item_id = verity::v03::SwapOut(this, player, paperdoll_equip_item_id);
+
+@@ Packets.cpp A-V03-SWAP
++            paperdoll_equip_packet.Insert(verity::v03::SwapReturned(this, player, v03_swapped_item_id),
++                paperdoll_equip_packet.Length() + 1); // A-V03-SWAP: the item that came off, or nothing
+
+@@ Packets.cpp A-V03-SWAP
+-            this->Client_SendEncoded(player, AC_UPDATE, OP_PAPERDOLL, paperdoll_equip_packet);
++            this->Client_SendEncoded(player, v03_swapped_item_id ? verity::v03::kActionSwap : AC_UPDATE, OP_PAPERDOLL,
++                paperdoll_equip_packet); // A-V03-SWAP
+
+@@ Players.cpp A-V03-ITEMS
+-    query.Insert(",title = '" + player->title + "'", query.Length() + 1);
++    query.Insert(",title = '" + verity::port::SqlText(player->title) + "'", // A-V03-ITEMS: a 0.3 title as typed
++        query.Length() + 1);
+
+@@ Packets.cpp A-V03-TITLE
+-                    player->title = this->mysql_controls->Mysql_SanitizeString(welcome_enter_slot->title, false);
++                    player->title = verity::v03::EnteredTitle(this, player, welcome_enter_slot->title); // A-V03-TITLE
+
+@@ Packets.cpp A-V03-BOSS
++                        verity::v03::BossHit(this, attacker->map_id, *npc, npc_hit_damage); // A-V03-BOSS
+
+@@ Packets.cpp A-V03-BOSS
++                        verity::v03::BossHit(this, caster->map_id, *iter, npc_damage); // A-V03-BOSS
+
+@@ Packets.cpp A-V03-CREATE
+-            if (character_name.Length() > 12)
++            if (character_name.Length() > verity::v03::CreateNameMaxLength(player)) // A-V03-CREATE
+
+@@ Packets.cpp A-V03-CREATE
+-            if (gender < 0 || gender > 1 || hair_style < 1 || hair_style > 20 || hair_color < 0 || hair_color > 9 ||
+-                skin < 0 || skin > 3 || character_name.Length() < 4)
++            if (gender < 0 || gender > 1 || hair_style < verity::v03::CreateMinHairStyle(player) || // A-V03-CREATE
++                hair_style > verity::v03::CreateHairStyles(player) || hair_color < 0 || hair_color > 9 || skin < 0 ||
++                skin >= verity::v03::CreateSkins(player) || character_name.Length() < 4)
+
+@@ Packets.cpp A-V03-BARBER
+-            if (style < 0 || style > 20)
++            if (style < 0 || style > verity::v03::BarberHairStyles(player)) // A-V03-BARBER
+
+@@ Packets.cpp A-V03-BARBER
++            barber_price = verity::v03::BarberPrice(player, barber_price); // A-V03-BARBER
+
+@@ Packets.cpp A-V03-BARBER
+-                EO_EncodeNumber(player->session_token, 4));
++                EO_EncodeNumber(player->session_token, 4) + verity::v03::BarberOpenFields(this, player)); // A-V03-BARBER
+
+@@ Packets.cpp A-V03-NAMES
+-        character_create_sql = character_create_sql + character_create_name + "',";
++        character_create_sql = character_create_sql + verity::v03::CreatedName(player, character_create_name, // A-V03-NAMES
++            PacketReader_GetBreakStringAt(2, query_result->data, EO_GetBreakByte(EO_BREAK_BYTE))) + "',";
+
+@@ Packets.cpp A-V03-LOOKS
+-                    character_reply.Insert(EO_EncodeNumber(character->hair_style, 1), character_reply.Length() + 1);
++                    character_reply.Insert(EO_EncodeNumber(verity::v03::ShownHairStyle(player, character->hair_style), 1), // A-V03-LOOKS
++                        character_reply.Length() + 1);
+
+@@ Packets.cpp A-V03-LOOKS
+-                    character_reply.Insert(EO_EncodeNumber(character->skin, 1), character_reply.Length() + 1);
++                    character_reply.Insert(EO_EncodeNumber(verity::v03::ShownSkin(player, character->skin), 1), // A-V03-LOOKS
++                        character_reply.Length() + 1);
+
+@@ Packets.cpp A-V03-LOOKS
+-            this->Server_BroadcastNearby(player, AC_UPDATE, OP_PLAYERS, welcome_packet);
++            verity::v03::BroadcastNearbyAvatar(this, player, AC_UPDATE, OP_PLAYERS, welcome_packet, 2); // A-V03-LOOKS
+
+@@ Packets.cpp A-V03-LOOKS
+-                    range_reply.Insert(Player_SerializeAvatar(range_target, -1), range_reply.Length() + 1);
++                    range_reply.Insert(verity::v03::ShownAvatar(this, player, Player_SerializeAvatar(range_target, -1)), // A-V03-LOOKS
++                        range_reply.Length() + 1);
+
+@@ Packets.cpp A-V03-LOOKS
+-        player_range_reply.Insert(Player_SerializeAvatar(player_range_target, -1), player_range_reply.Length() + 1);
++        player_range_reply.Insert(verity::v03::ShownAvatar(this, player, // A-V03-LOOKS
++            Player_SerializeAvatar(player_range_target, -1)), player_range_reply.Length() + 1);
+
+@@ Packets.cpp A-V03-LOOKS
+-            this->Server_BroadcastNearby(player, AC_UPDATE, OP_PLAYERS, warp_packet);
++            verity::v03::BroadcastNearbyAvatar(this, player, AC_UPDATE, OP_PLAYERS, warp_packet, 2); // A-V03-LOOKS
+
+@@ Packets.cpp A-V03-LOOKS
+-            this->Server_BroadcastNearby(player, AC_UPDATE, OP_PLAYER, barber_packet);
++            verity::v03::BroadcastNearbyHair(this, player, AC_UPDATE, OP_PLAYER, barber_packet); // A-V03-LOOKS
+
+@@ Packets.cpp A-V03-LOOKS
+-        data.Insert(EO_EncodeNumber(mysql_controls->Db_GetInt("hairmodal"), 1), data.Length() + 1);
++        data.Insert(EO_EncodeNumber(verity::v03::ShownHairStyle(player, mysql_controls->Db_GetInt("hairmodal")), 1), // A-V03-LOOKS
++            data.Length() + 1);
+
+@@ Packets.cpp A-V03-LOOKS
+-        data.Insert(EO_EncodeNumber(mysql_controls->Db_GetInt("skincolor"), 1), data.Length() + 1);
++        data.Insert(EO_EncodeNumber(verity::v03::ShownSkin(player, mysql_controls->Db_GetInt("skincolor")), 1), // A-V03-LOOKS
++            data.Length() + 1);
+
+@@ Packets.cpp A-V03-LOOKS
+-            data.Insert(EO_EncodeNumber((*it)->hair_style, 1), data.Length() + 1);
++            data.Insert(EO_EncodeNumber(verity::v03::ShownHairStyle(player, (*it)->hair_style), 1), data.Length() + 1); // A-V03-LOOKS
+
+@@ Packets.cpp A-V03-LOOKS
+-            data.Insert(EO_EncodeNumber((*it)->skin, 1), data.Length() + 1);
++            data.Insert(EO_EncodeNumber(verity::v03::ShownSkin(player, (*it)->skin), 1), data.Length() + 1); // A-V03-LOOKS
+
+@@ Packets.cpp A-V03-CAPTCHA
++                            exp_gain = verity::v03::CaptchaKill(this, attacker, exp_gain); // A-V03-CAPTCHA
+
+@@ Packets.cpp A-V03-CAPTCHA
++                            exp_gain = verity::v03::CaptchaKill(this, caster, exp_gain); // A-V03-CAPTCHA
+
+@@ Packets.cpp A-V03-GAMEBAR
++                exp_gain_reply += verity::v03::LevelUpMaxima(this, player, level); // A-V03-GAMEBAR
+
+@@ Packets.cpp A-V03-ADMINCMD
+-                        this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT, message);
++                        verity::v03::AdminFeedback(this, player, true, message); // A-V03-ADMINCMD
+
+@@ Packets.cpp A-V03-ADMINCMD
+-                            this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT, message);
++                            verity::v03::AdminFeedback(this, player, true, message); // A-V03-ADMINCMD
+
+@@ Packets.cpp A-V03-ADMINCMD
+-                        this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT, global_toggle_message);
++                        verity::v03::AdminFeedback(this, player, false, global_toggle_message); // A-V03-ADMINCMD
+
+@@ Packets.cpp A-V03-ADMINCMD
+-                                this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT,
++                                verity::v03::AdminFeedback(this, player, false, // A-V03-ADMINCMD
+
+@@ Packets.cpp A-V03-ADMINCMD
+-                                this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT,
+-                                    flagged_message);
++                                verity::v03::AdminFeedback(this, player, false, flagged_message); // A-V03-ADMINCMD
+
+@@ Packets.cpp A-V03-ADMINCMD
+-                                this->Client_SendEncoded(player, AC_SYSTEM, OP_CHAT, clean_message);
++                                verity::v03::AdminFeedback(this, player, false, clean_message); // A-V03-ADMINCMD

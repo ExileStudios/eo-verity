@@ -1,6 +1,6 @@
 # Protocol extensions (WebSocket only)
 
-The server lane owns this file; the client lane reads it. Everything here travels on the WebSocket listener only. The
+Everything here travels on the WebSocket listener only. The
 TCP listener, and a WebSocket client that never sends a text frame, see exactly the original protocol.
 
 ## Framing

@@ -9,6 +9,12 @@
 //   line, verity-touch.js), Refresh (F12), and two pages in the same place: Spells (F1 to F8 on a tap; held 500 ms,
 //   Shift with it, the original's way to the second row of the spell bar) and Emotes (the number pad keys; Drunk has
 //   no key in the original and none here).
+// - 0.3.29K (the site's client.version): the F keys are its hotkey bar (F1 to F8, held for Shift: the second row,
+//   Sys_keyboard.cpp, as the spell bar's in 0.0.28), so the page is named Hotkeys; and a More page holds the keys
+//   0.3.29K added that no tap on the game reaches: Map (Tab toggles the minimap), Esc (closes the open popup), and its
+//   Alt shortcuts (Alt+P the paperdoll, Alt+H the hotkey window, Alt+Q the quest progress, Alt+E every game bar's
+//   text, Alt+F status, Alt+G group, Alt+I inventory, Alt+S spells, Alt+A skills, Alt+W players, Alt+O settings).
+//   Its Alt+0 to Alt+9 emotes are the number pad's emotes, which the Emote page sends.
 // Every control sends only a key the original reads (window.verityKeys, verity-touch.js). The controls look like the
 // game's own buttons (bevelled brown boxes in the colours of its frame and panels, white outlined italic labels; see
 // index.html), at least 56 px and 70% opaque, shown once the game runs, laid out again on every layout change (a
@@ -32,6 +38,13 @@
     ['Happy', 'Numpad1'], ['Depressed', 'Numpad2'], ['Sad', 'Numpad3'], ['Angry', 'Numpad4'],
     ['Confused', 'Numpad5'], ['Surprised', 'Numpad6'], ['Hearts', 'Numpad7'], ['Moon', 'Numpad8'],
     ['Suicidal', 'Numpad9'], ['Playful', 'Numpad0'], ['Embarrassed', 'NumpadDecimal'],
+  ];
+  // 0.3.29K's More page: label, key, with Alt (Sys_keyboard.cpp HandleGameKeys).
+  const K_MORE = [
+    ['Map', 'Tab', false], ['Esc', 'Escape', false], ['Paperdoll', 'KeyP', true], ['Hotkeys', 'KeyH', true],
+    ['Quests', 'KeyQ', true], ['Bars', 'KeyE', true], ['Status', 'KeyF', true], ['Group', 'KeyG', true],
+    ['Inventory', 'KeyI', true], ['Spells', 'KeyS', true], ['Skills', 'KeyA', true], ['Players', 'KeyW', true],
+    ['Settings', 'KeyO', true],
   ];
   const keys = window.verityKeys;
 
@@ -190,7 +203,7 @@
     layout();
   }
 
-  onTap(button('main', 'spells', 'Spells'), () => show('spells'));
+  const spellsButton = onTap(button('main', 'spells', 'Spells'), () => show('spells'));
   onTap(button('main', 'emotes', 'Emote'), () => show('emotes'));
   onTap(button('main', 'chat', 'Chat'), () => keys.chat());
   const sitButton = onTap(button('main', 'sit', 'Sit'), () => keys.press('F11'));
@@ -210,6 +223,28 @@
     });
   }
   onTap(button('emotes', 'back', 'Back'), () => show('main'));
+
+  // 0.3.29K's page and its button on the main page, once the site's settings say it is the client (verity-site.js).
+  for (const [label, name, alt] of K_MORE) {
+    const id = `more-${label.toLowerCase()}`;
+    onTap(button('more', id, label), () => {
+      keys.press(name, { alt });
+      show('main');
+    });
+  }
+  onTap(button('more', 'back', 'Back'), () => show('main'));
+  const moreButton = onTap(button('main', 'more', 'More'), () => show('more'));
+  pages.main.pop();
+  // verity-site.js runs after this file: its promise is there once the document is parsed.
+  const parsed = document.readyState === 'loading'
+    ? new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
+    : Promise.resolve();
+  parsed.then(() => window.veritySite).then((site) => {
+    if (site?.client?.version !== '0.3.29k') return;
+    spellsButton.textContent = 'Hotkeys';
+    pages.main.push(moreButton);
+    show(page);
+  }).catch(() => {});
 
   // Placed in the bands on every layout change: the pad in the left band, the buttons (three columns) in the right,
   // each cell as large as the band allows from CELL_MIN_PX up to CELL_MAX_PX, centred beside the picture or at the top

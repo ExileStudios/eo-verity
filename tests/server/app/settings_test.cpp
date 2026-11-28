@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -81,29 +82,17 @@ TEST_F(SettingsFile, DefaultsWithoutAFile)
     EXPECT_EQ(s.network.wsPath, "/");
     EXPECT_FALSE(s.network.wssEnabled);
     EXPECT_EQ(s.database.backend, "sqlite");
+    EXPECT_TRUE(s.clients.v0028); // A-VERSIONS: 0.0.28 alone, as 1.0.0
+    EXPECT_FALSE(s.clients.v0329);
+    EXPECT_EQ(s.v03.accountReplyTimeoutS, 10); // S2: the 0.3.29K client's shortest
+    EXPECT_EQ(std::tie(s.v03.skins, s.v03.hairStyles, s.v03.nameMaxLength), std::make_tuple(4, 20, 12)); // S3
 }
 
-// A 1.0.0 config has no [security] password_hash: it keeps the original's storage (CONFIG.md, Security).
-TEST_F(SettingsFile, AConfigWithoutPasswordHashIsLegacy)
-{
-    EXPECT_EQ(load("[server]\nlicence = off\n[security]\nmemory_kib = 19456\n").passwords.scheme,
-              verity::security::Scheme::Legacy);
-    EXPECT_EQ(verity::app::Settings{}.passwords.scheme, verity::security::Scheme::Legacy);
-}
+namespace {
 
-// The shipped example sets password_hash = argon2id, so a new install hashes (CONFIG.md, Security).
-TEST_F(SettingsFile, TheExampleFileHashesPasswords)
+// Every setting of `file` equals `defaults`'s.
+void expectSameSettings(const verity::app::Settings& file, const verity::app::Settings& defaults)
 {
-    EXPECT_EQ(verity::app::LoadSettings(VERITY_EXAMPLE_INI, {}).passwords.scheme, verity::security::Scheme::Argon2id);
-}
-
-// The shipped example lists every key with its default, but password_hash (above): loading it gives the built-in
-// defaults with argon2id.
-TEST_F(SettingsFile, TheExampleFileIsTheDefaults)
-{
-    const auto file = verity::app::LoadSettings(VERITY_EXAMPLE_INI, {});
-    verity::app::Settings defaults;
-    defaults.passwords.scheme = verity::security::Scheme::Argon2id;
     EXPECT_EQ(file.licence, defaults.licence);
     EXPECT_DOUBLE_EQ(file.tickMs, defaults.tickMs);
     const auto& a = file.network;
@@ -124,6 +113,147 @@ TEST_F(SettingsFile, TheExampleFileIsTheDefaults)
     const auto& f = defaults.passwords;
     EXPECT_EQ(std::tie(e.scheme, e.memoryKib, e.iterations, e.parallelism, e.upgradeOnLogin),
               std::tie(f.scheme, f.memoryKib, f.iterations, f.parallelism, f.upgradeOnLogin));
+    EXPECT_EQ(std::tie(file.resume.enabled, file.resume.windowSeconds),
+              std::tie(defaults.resume.enabled, defaults.resume.windowSeconds));
+    EXPECT_EQ(file.clients, defaults.clients);
+    EXPECT_EQ(file.v03, defaults.v03);
+}
+
+std::string readText(const std::filesystem::path& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+} // namespace
+
+// A 1.0.0 config has no [security] password_hash: it keeps the original's storage (CONFIG.md, Security).
+TEST_F(SettingsFile, AConfigWithoutPasswordHashIsLegacy)
+{
+    EXPECT_EQ(load("[server]\nlicence = off\n[security]\nmemory_kib = 19456\n").passwords.scheme,
+              verity::security::Scheme::Legacy);
+    EXPECT_EQ(verity::app::Settings{}.passwords.scheme, verity::security::Scheme::Legacy);
+}
+
+// The shipped example sets password_hash = argon2id, so a new install hashes (CONFIG.md, Security).
+TEST_F(SettingsFile, TheExampleFileHashesPasswords)
+{
+    EXPECT_EQ(verity::app::LoadSettings(VERITY_EXAMPLE_INI, {}).passwords.scheme, verity::security::Scheme::Argon2id);
+}
+
+// The shipped example lists every key with its default, but password_hash (above): loading it gives the built-in
+// defaults with argon2id.
+TEST_F(SettingsFile, TheExampleFileIsTheDefaults)
+{
+    verity::app::Settings defaults;
+    defaults.passwords.scheme = verity::security::Scheme::Argon2id;
+    expectSameSettings(verity::app::LoadSettings(VERITY_EXAMPLE_INI, {}), defaults);
+}
+
+// docs/VERSIONS_PLAN.md 3.4: the 0.0.28 preset's fragment is 1.0.0's defaults but for password_hash = argon2id, and
+// added to the example config, which sets the same, changes nothing.
+TEST_F(SettingsFile, The0028PresetFragmentChangesNothing)
+{
+    const std::string fragment = readText(std::filesystem::path(VERITY_PRESETS_DIR) / "0.0.28/verity.ini.fragment");
+    ASSERT_FALSE(fragment.empty());
+    const std::string example = readText(VERITY_EXAMPLE_INI);
+    verity::app::Settings hashed;
+    hashed.passwords.scheme = verity::security::Scheme::Argon2id;
+    expectSameSettings(load(fragment), hashed);
+    expectSameSettings(load(example + "\n" + fragment), verity::app::LoadSettings(VERITY_EXAMPLE_INI, {}));
+}
+
+// The 0.3.29K preset's fragment reads, and serves the 0.3.29K client alone.
+TEST_F(SettingsFile, The0329kPresetFragmentServesThe03Client)
+{
+    const auto s = load(readText(std::filesystem::path(VERITY_PRESETS_DIR) / "0.3.29k/verity.ini.fragment"));
+    EXPECT_FALSE(s.clients.v0028);
+    EXPECT_TRUE(s.clients.v0329);
+    EXPECT_EQ(s.v03.accountReplyTimeoutS, 10);
+    EXPECT_EQ(s.passwords.scheme, verity::security::Scheme::Argon2id);
+}
+
+// A-VERSIONS: [game] clients.
+TEST_F(SettingsFile, GameClients)
+{
+    EXPECT_EQ(load("[game]\nclients = 0.0.28\n").clients, (verity::versions::ClientSet{true, false}));
+    EXPECT_EQ(load("[game]\nclients = 0.3.29\n").clients, (verity::versions::ClientSet{false, true}));
+    EXPECT_EQ(load("[GAME]\nclients = 0.3.29 ,0.0.28\n").clients, (verity::versions::ClientSet{true, true}));
+    EXPECT_EQ(load("", {{"VERITY_GAME_CLIENTS", "0.0.28, 0.3.29"}}).clients, (verity::versions::ClientSet{true, true}));
+    EXPECT_EQ(error("[game]\nclients = 0.3.29k\n"),
+              path_.string() + ":2: clients must be 0.0.28, 0.3.29 or both (0.0.28, 0.3.29), got '0.3.29k'");
+    EXPECT_EQ(error("[game]\nclients =\n"),
+              path_.string() + ":2: clients must be 0.0.28, 0.3.29 or both (0.0.28, 0.3.29), got ''");
+}
+
+// S2: [v03] account_reply_timeout_s, in the 0.3.29K client's range.
+TEST_F(SettingsFile, V03AccountReplyTimeout)
+{
+    EXPECT_EQ(load("[v03]\naccount_reply_timeout_s = 600\n").v03.accountReplyTimeoutS, 600);
+    EXPECT_EQ(load("[V03]\naccount_reply_timeout_s = 10\n").v03.accountReplyTimeoutS, 10);
+    EXPECT_EQ(load("", {{"VERITY_V03_ACCOUNT_REPLY_TIMEOUT_S", "30"}}).v03.accountReplyTimeoutS, 30);
+    EXPECT_EQ(error("[v03]\naccount_reply_timeout_s = 9\n"),
+              path_.string() +
+                  ":2: account_reply_timeout_s must be from 10 to 600 (the 0.3.29K client's range), got '9'");
+    EXPECT_EQ(error("[v03]\naccount_reply_timeout_s = 601\n"),
+              path_.string() +
+                  ":2: account_reply_timeout_s must be from 10 to 600 (the 0.3.29K client's range), got '601'");
+}
+
+// S3: [v03] skins, hair_styles and name_max_length, LOGIN CONFIG's create limits, each in the client's range.
+TEST_F(SettingsFile, V03CreateLimits)
+{
+    const auto s = load("[v03]\nskins = 12\nhair_styles = 252\nname_max_length = 14\n");
+    EXPECT_EQ(std::tie(s.v03.skins, s.v03.hairStyles, s.v03.nameMaxLength), std::make_tuple(12, 252, 14));
+    const auto low =
+        load("", {{"VERITY_V03_SKINS", "1"}, {"VERITY_V03_HAIR_STYLES", "1"}, {"VERITY_V03_NAME_MAX_LENGTH", "12"}});
+    EXPECT_EQ(std::tie(low.v03.skins, low.v03.hairStyles, low.v03.nameMaxLength), std::make_tuple(1, 1, 12));
+    EXPECT_EQ(error("[v03]\nskins = 0\n"),
+              path_.string() + ":2: skins must be from 1 to 12 (the 0.3.29K client's skin slots), got '0'");
+    EXPECT_EQ(error("[v03]\nskins = 13\n"),
+              path_.string() + ":2: skins must be from 1 to 12 (the 0.3.29K client's skin slots), got '13'");
+    EXPECT_EQ(error("[v03]\nhair_styles = 253\n"),
+              path_.string() + ":2: hair_styles must be from 1 to 252 (one byte), got '253'");
+    EXPECT_EQ(error("[v03]\nname_max_length = 11\n"),
+              path_.string() + ":2: name_max_length must be from 12 to 14 (the 0.3.29K client's range), got '11'");
+    EXPECT_EQ(error("[v03]\nname_max_length = 15\n"),
+              path_.string() + ":2: name_max_length must be from 12 to 14 (the 0.3.29K client's range), got '15'");
+    EXPECT_EQ(error("[v03]\nskins = four\n"), path_.string() + ":2: skins must be a whole number, got 'four'");
+}
+
+// A-V03-BARBER: [v03] barber_price_per_level, a 2-byte number; 20 by default, the official price.
+TEST_F(SettingsFile, V03BarberPricePerLevel)
+{
+    EXPECT_EQ(verity::app::Settings{}.v03.barberPricePerLevel, 20);
+    EXPECT_EQ(load("[v03]\nbarber_price_per_level = 0\n").v03.barberPricePerLevel, 0);
+    EXPECT_EQ(load("", {{"VERITY_V03_BARBER_PRICE_PER_LEVEL", "64008"}}).v03.barberPricePerLevel, 64008);
+    EXPECT_EQ(error("[v03]\nbarber_price_per_level = 64009\n"),
+              path_.string() + ":2: barber_price_per_level must be from 0 to 64008 (two bytes), got '64009'");
+}
+
+// A-V03-CAPTCHA: [v03] captcha_kills (0, the default, is off) and captcha_reward_exp (at least 1).
+TEST_F(SettingsFile, V03Captcha)
+{
+    EXPECT_EQ(std::make_tuple(verity::app::Settings{}.v03.captchaKills, verity::app::Settings{}.v03.captchaRewardExp),
+              std::make_tuple(0, 100));
+    const auto s = load("[v03]\ncaptcha_kills = 50\ncaptcha_reward_exp = 16194276\n");
+    EXPECT_EQ(std::make_tuple(s.v03.captchaKills, s.v03.captchaRewardExp), std::make_tuple(50, 16194276));
+    EXPECT_EQ(error("[v03]\ncaptcha_reward_exp = 0\n"),
+              path_.string() + ":2: captcha_reward_exp must be from 1 to 16194276 (three bytes), got '0'");
+    EXPECT_EQ(error("[v03]\ncaptcha_kills = 1000001\n"),
+              path_.string() + ":2: captcha_kills must be from 0 to 1000000 (0 is off), got '1000001'");
+}
+
+// [v03] boss_bars, item_lookup, hotswap: on by default (0.3's behaviour); off is a private server's choice.
+TEST_F(SettingsFile, V03Switches)
+{
+    const auto defaults = verity::app::Settings{}.v03;
+    EXPECT_EQ(std::make_tuple(defaults.bossBars, defaults.itemLookup, defaults.hotswap),
+              std::make_tuple(true, true, true));
+    const auto s = load("[v03]\nboss_bars = off\nitem_lookup = no\nhotswap = 0\n");
+    EXPECT_EQ(std::make_tuple(s.v03.bossBars, s.v03.itemLookup, s.v03.hotswap), std::make_tuple(false, false, false));
+    EXPECT_FALSE(load("", {{"VERITY_V03_HOTSWAP", "off"}}).v03.hotswap);
+    EXPECT_EQ(error("[v03]\nboss_bars = maybe\n"), path_.string() + ":2: expected on or off, got 'maybe'");
 }
 
 TEST_F(SettingsFile, EverySectionAndKey)
@@ -188,7 +318,7 @@ TEST_F(SettingsFile, MalformedFilesNameTheLine)
     EXPECT_EQ(error("[network]\nws_prot = 1\n"),
               path_.string() + ":2: unknown key 'ws_prot' in [network] (docs/server/CONFIG.md)");
     EXPECT_EQ(error("[netwrok]\n"),
-              path_.string() + ":1: unknown section [netwrok] (server, network, database, security)");
+              path_.string() + ":1: unknown section [netwrok] (server, network, database, security, game, v03)");
     EXPECT_EQ(error("ws_port = 1\n"), path_.string() + ":1: key before the first [section]");
     EXPECT_EQ(error("[server]\nlicence = maybe\n"), path_.string() + ":2: expected on or off, got 'maybe'");
     EXPECT_EQ(error("[network]\nws_path = eo\n"),

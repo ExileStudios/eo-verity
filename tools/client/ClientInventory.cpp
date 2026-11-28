@@ -23,8 +23,10 @@ namespace {
 using Names = std::set<std::string, std::less<>>;
 
 const Names kBorlandExtensions = {"__fastcall", "__property", "__closure", "__published", "__classid", "__finally",
-                                  "__stdcall",  "PACKAGE",    "WINAPI",    "USEUNIT",     "USEOBJ",    "USERES",
-                                  "USEFORM",    "USELIB",     "hdrstop",   "smart_init",  "package"};
+                                  "__stdcall", "PACKAGE", "WINAPI", "USEUNIT", "USEOBJ", "USERES", "USEFORM", "USELIB",
+                                  "hdrstop", "smart_init", "package",
+                                  // 0.3.29K: the form's message map (Sysmenu: the system menu's commands)
+                                  "BEGIN_MESSAGE_MAP", "END_MESSAGE_MAP"};
 
 const Names kVclTypes = {// forms, application, components
                          "TForm", "TMainForm", "TComponent", "TObject", "TApplicationEvents", "TTimer", "TCloseAction",
@@ -34,18 +36,22 @@ const Names kVclTypes = {// forms, application, components
                          "AnsiString",
                          // namespaces the VCL headers declare
                          "System", "Classes", "Controls", "Forms", "Graphics", "Windows", "Sysutils", "SysUtils",
-                         "Scktcomp", "ScktComp", "Registry", "Clipbrd", "AppEvnts", "ExtCtrls", "DBTables"};
+                         "Scktcomp", "ScktComp", "Registry", "Clipbrd", "AppEvnts", "ExtCtrls", "DBTables",
+                         // 0.3.29K
+                         "TAbstractSocket", "TCustomForm", "TWMSysCommand", "Dialogs"};
 
 const Names kVclGlobals = {"Application", "Screen", "Mouse", "Clipboard"};
 
-const Names kVclConstants = {"clBlack",    "clWhite",    "clGray",         "clGreen",   "bsClear", "bsSolid",
-                             "bsNone",     "bsSizeable", "bsSingle",       "psSolid",   "psClear", "fsUnderline",
-                             "fsBold",     "fsNormal",   "poScreenCenter", "crDefault", "ssAlt",   "biMaximize",
-                             "fmOpenRead", "mtError",    "mbOK",           "mrOk"};
+const Names kVclConstants = {"clBlack", "clWhite", "clGray", "clGreen", "bsClear", "bsSolid", "bsNone", "bsSizeable",
+                             "bsSingle", "psSolid", "psClear", "fsUnderline", "fsBold", "fsNormal", "poScreenCenter",
+                             "crDefault", "ssAlt", "biMaximize", "fmOpenRead", "mtError", "mbOK", "mrOk",
+                             // 0.3.29K
+                             "mtWarning", "mtInformation", "mbAbort", "mbIgnore", "mrAbort", "mbLeft",
+                             "poDesktopCenter", "poDesigned", "crNone"};
 
 // TForm members used without `this->` inside TMainForm's own methods
-const Names kFormImplicitMembers = {"Height",   "Width",  "ClientHeight", "ClientWidth", "BorderStyle",
-                                    "Position", "Handle", "FormStyle",    "BorderIcons", "BoundsRect"};
+const Names kFormImplicitMembers = {"Height", "Width",     "ClientHeight", "ClientWidth", "BorderStyle", "Position",
+                                    "Handle", "FormStyle", "BorderIcons",  "BoundsRect",  "Left",        "Top"};
 
 const Names kSysutilsFunctions = {"UpperCase", "IntToStr", "StrToInt",  "LowerCase", "IntToHex",
                                   "FileOpen",  "FileRead", "FileSeek",  "FileClose", "Now",
@@ -93,33 +99,30 @@ const std::map<std::string, std::string, std::less<>> kWin32Functions = {
     {"CoInitialize", "ole32"},
     {"CoUninitialize", "ole32"},
     {"CoCreateInstance", "ole32"},
+    // 0.3.29K
+    {"LoadLibraryExA", "kernel32"},
+    {"GetSystemMenu", "user32"},
+    {"CreatePopupMenu", "user32"},
+    {"InsertMenuA", "user32"},
+    {"CheckMenuItem", "user32"},
+    {"CheckMenuRadioItem", "user32"},
+    {"GetDC", "user32"},
+    {"ReleaseDC", "user32"},
+    {"SetPixel", "gdi32"},
+    {"SetStretchBltMode", "gdi32"},
+    {"StretchBlt", "gdi32"},
+    {"xMonitorFromWindow", "multimon.h"},
+    {"xGetMonitorInfo", "multimon.h"},
 };
 
-const Names kWin32TypesConstants = {"HDC",
-                                    "HMODULE",
-                                    "HINSTANCE",
-                                    "HANDLE",
-                                    "HWND",
-                                    "DWORD",
-                                    "DWORD_PTR",
-                                    "WORD",
-                                    "Word",
-                                    "BYTE",
-                                    "UINT",
-                                    "LPCSTR",
-                                    "LPSTR",
-                                    "LPVOID",
-                                    "WCHAR",
-                                    "GUID",
-                                    "SRCCOPY",
-                                    "CP_ACP",
-                                    "MB_PRECOMPOSED",
-                                    "HKEY_CURRENT_USER",
-                                    "SW_SHOWMAXIMIZED",
-                                    "VK_F4",
-                                    "VK_SNAPSHOT",
-                                    "TIME_PERIODIC",
-                                    "CLSCTX_INPROC"};
+const Names kWin32TypesConstants = {"HDC", "HMODULE", "HINSTANCE", "HANDLE", "HWND", "DWORD", "DWORD_PTR", "WORD",
+                                    "Word", "BYTE", "UINT", "LPCSTR", "LPSTR", "LPVOID", "WCHAR", "GUID", "SRCCOPY",
+                                    "CP_ACP", "MB_PRECOMPOSED", "HKEY_CURRENT_USER", "SW_SHOWMAXIMIZED", "VK_F4",
+                                    "VK_SNAPSHOT", "TIME_PERIODIC", "CLSCTX_INPROC",
+                                    // 0.3.29K
+                                    "_GUID", "HMENU", "MF_BYPOSITION", "MF_BYCOMMAND", "MF_CHECKED", "MF_UNCHECKED",
+                                    "MF_SEPARATOR", "MF_POPUP", "CF_TEXT", "VK_F10", "COLORONCOLOR", "WM_SYSCOMMAND",
+                                    "tagMONITORINFO", "MONITOR_DEFAULTTONEAREST", "MONITORINFOF_PRIMARY"};
 
 const Names kDirectMusic = {"dmusici",
                             "IDirectMusicPerformance",
@@ -135,7 +138,8 @@ const Names kDirectMusic = {"dmusici",
                             "CLSID_DirectMusicSegment",
                             "IID_IDirectMusicSegment",
                             "GUID_StandardMIDIFile",
-                            "GUID_Download"};
+                            "GUID_Download",
+                            "GUID_PerfMasterVolume"};
 
 const Names kTdxTypes = {"TDx_Draw",
                          "TDx_DrawClipper",
@@ -158,7 +162,8 @@ const Names kTdxTypes = {"TDx_Draw",
                          "TDx_Input_Library_Defns",
                          "TDx_Draw_Library_Icons",
                          "TDx_Sound_Library_Icons",
-                         "TDx_Input_Library_Icons"};
+                         "TDx_Input_Library_Icons",
+                         "TDIData"};
 
 constexpr std::string_view kDxConstantPrefixes[] = {"DDBLTFAST_", "DDBLT_",  "DDCKEY_", "DDSD_",    "DDSCAPS_",
                                                     "DDERR_",     "DDLOCK_", "DDFLIP_", "DDSCL_",   "DDWAITVB_",
@@ -944,7 +949,14 @@ int Command(const std::vector<std::string>& args)
         std::fwrite(text.data(), 1, text.size(), stdout);
         return result.unclassified.empty() ? 0 : 1;
     }
-    const std::string text = Render(result, "endless-online-archive/0.0.x/0.0.28/GameClient/src") + "\n";
+    // The archive's own path for the source line: 0.0.x/0.0.28/GameClient/src or 0.3.x/GameClient/src.
+    bool is03 = false;
+    for (const fs::path& part : fs::absolute(src).lexically_normal()) {
+        is03 = is03 || part == "0.3.x";
+    }
+    const std::string text =
+        Render(result, std::string("endless-online-archive/") + (is03 ? "0.3.x" : "0.0.x/0.0.28") + "/GameClient/src") +
+        "\n";
     if (const auto out = parsed.value("--out")) {
         tools::WriteFile(*out, text);
     } else {

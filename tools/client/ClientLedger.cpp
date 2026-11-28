@@ -390,14 +390,15 @@ int Record(const fs::path& archive, const fs::path& repo, const std::string& spe
 
 int Command(const std::vector<std::string>& args)
 {
-    const Arguments parsed(args, {{"--archive", true}, {"--repo", true}, {"--print-hunks"}, {"--record", true}}, 0);
+    const Arguments parsed(
+        args, {{"--archive", true}, {"--repo", true}, {"--tree", true}, {"--print-hunks"}, {"--record", true}}, 0);
     const auto archiveText = parsed.value("--archive");
     if (!archiveText) {
         throw UsageError("--archive is required (the archive's GameClient/src folder)");
     }
     const fs::path archive(*archiveText);
     const fs::path repo(parsed.value("--repo").value_or("."));
-    const std::string tree = "client/game";
+    const std::string tree = "client/" + parsed.value("--tree").value_or("game");
     if (const auto spec = parsed.value("--record")) {
         return Record(archive, repo, *spec, tree, Out);
     }

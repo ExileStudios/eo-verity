@@ -22,15 +22,26 @@
 // may keep them too, and the server sends the compressed copy the browser accepts.
 //
 // /persist keeps the files the client writes: config/ (setup.ini, friends.ini, ignore.ini) and the registry
-// stand-in, so settings survive a reload as they survived a restart on Windows.
+// stand-in, so settings survive a reload as they survived a restart on Windows. Each client has its own (CLIENTS).
 'use strict';
 
 (function () {
-  const ASSET_BASE = 'assets/';
+  // The archived clients a site can run (verity-site.json "client.version", verity-site.js; docs/VERSIONS_PLAN.md
+  // 3.3): each one's build, its assets folder, its IndexedDB cache and its persistent folder's mount point (its
+  // IndexedDB database: mountPersist). 0.0.28's names are 1.0.0's, so a 1.0.0 site and its visitors' caches and
+  // settings stay as they were; a missing or unknown version is 0.0.28.
+  const CLIENTS = {
+    '0.0.28': { script: 'verity_client.js', assets: 'assets/', cache: 'verity-assets', persist: '/persist' },
+    '0.3.29k': { script: 'verity_client-0.3.29k.js', assets: 'assets-0.3.29k/', cache: 'verity-assets-0.3.29k',
+      persist: '/persist-0.3.29k' },
+  };
+  const DEFAULT_CLIENT = CLIENTS['0.0.28'];
+  // The site's client's; set before anything is downloaded (chosen, at the end).
+  let ASSET_BASE = DEFAULT_CLIENT.assets;
   const GAME = '/game';
   const PERSIST = '/persist';
   const SYNC_INTERVAL_MS = 2000;
-  const CACHE_DB = 'verity-assets';
+  let CACHE_DB = DEFAULT_CLIENT.cache;
   const OLD_CACHE_DB = 'eoweb-assets'; // its name before the EO Verity rename: moved into CACHE_DB once (cache.open)
   const CACHE_STORE = 'files';
   const EGF_INDEX = 'verity/egf-index.json';
@@ -162,7 +173,8 @@
     function open() {
       if (!opened) {
         opened = openDatabase(CACHE_DB).then(async (db) => {
-          if (db) await moveOldCache(db);
+          // the cache from before the rename held 0.0.28's files only
+          if (db && CACHE_DB === DEFAULT_CLIENT.cache) await moveOldCache(db);
           return db;
         });
       }
@@ -953,6 +965,16 @@
     addEventListener('keyup', onKey, true);
   }
 
+  // The client's persistent folder. IDBFS names its IndexedDB database after the mount point, so each client mounts
+  // its own: 0.0.28 at /persist, 1.0.0's database, and 0.3.29K at /persist-0.3.29k, linked from /persist. The program
+  // and this loader only ever name /persist (platform/src/legacy/RegistryClipboard.cpp, linkPersistentConfig), and
+  // the two pages on one site keep their settings, friends and registry apart.
+  function mountPersist(FS, mountPoint) {
+    makeTree(mountPoint);
+    FS.mount(Module.IDBFS, {}, mountPoint);
+    if (mountPoint !== PERSIST) FS.symlink(mountPoint, PERSIST);
+  }
+
   async function start() {
     window.verityStartedAt = performance.now();
     try {
@@ -964,8 +986,7 @@
       const site = window.veritySite ? await window.veritySite : null;
       Module.verityServerPath = site ? site.server.path : '/';
       const FS = Module.FS;
-      makeTree(PERSIST);
-      FS.mount(Module.IDBFS, {}, PERSIST);
+      mountPersist(FS, (await chosen).persist);
       await syncPersist(true);
       const { manifest, kept, menu, game } = await downloading;
       placeFiles(manifest, kept);
@@ -1031,10 +1052,26 @@
     navigator.serviceWorker.register('verity-sw.js').catch((error) => console.warn('service worker', error));
   }
 
-  const downloading = download();
+  // The site's client. verity-site.js comes after this script in the page, so its settings are there once the
+  // document is parsed; they always arrive (the shipped ones when the file cannot be read).
+  async function siteClient() {
+    if (!window.veritySite && document.readyState === 'loading') {
+      await new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+    }
+    const site = window.veritySite ? await window.veritySite : null;
+    const version = site && site.client ? site.client.version : null;
+    const client = Object.hasOwn(CLIENTS, version ?? '') ? CLIENTS[version] : DEFAULT_CLIENT;
+    ASSET_BASE = client.assets;
+    CACHE_DB = client.cache;
+    return client;
+  }
+  const chosen = siteClient();
+  const downloading = chosen.then(download);
   downloading.catch((error) => say(`Could not load the game data: ${error.message}`));
   start();
-  const script = document.createElement('script');
-  script.src = 'verity_client.js';
-  document.body.appendChild(script);
+  chosen.then((client) => {
+    const script = document.createElement('script');
+    script.src = client.script;
+    document.body.appendChild(script);
+  });
 })();

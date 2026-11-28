@@ -1,0 +1,62 @@
+# 0.3.29K (mobile-sit.steps for 0.0.28): the Sit control reads Sit while she stands and Stand while she sits, each
+# after the server's reply, and follows the game's state across a resumed connection. For K's tester/heroine (made by
+# k-new-player.steps, Secret12) seeded by mobile-controls.seed.json:
+#   client.mjs <K build> --server --server-setting game.clients=0.3.29 --steps-file flows/k-new-player.steps
+#   mobile.mjs <K build> --server --server-reuse --seed flows/mobile-controls.seed.json --steps-file THIS
+# K's hit boxes as in k-mobile-controls.steps.
+
+# The login typed on the phone, as k-mobile-controls.steps.
+wait:8000
+keyboard:down
+tap:115,340
+keyboard:up
+type:tester
+key:Tab
+wait:800
+type:Secret12
+wait:800
+tap:405,402
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:530,107
+at:60
+wait:1500
+# "Safety comment (once)": OK.
+tap:418,197
+wait:1000
+
+# Standing in the game: Sit.
+label:sit=Sit
+pageshot:k-sit-standing
+# F11 sits her on the floor: the server's reply (OP_REST in), then Stand.
+control:sit
+packet:out OP_REST
+packet:in OP_REST
+label:sit=Stand
+wait:1000
+pageshot:k-sit-sitting
+# F11 again stands her: Sit.
+control:sit
+packet:out OP_REST
+packet:in OP_REST
+label:sit=Sit
+wait:1000
+pageshot:k-sit-stood
+
+# Sitting when the connection is lost and resumed (the server restarted): the label follows what the game holds once
+# it is back (the resume keeps her sitting: Stand), and the next tap stands her (Sit).
+control:sit
+packet:out OP_REST
+packet:in OP_REST
+label:sit=Stand
+call:server-restart
+call:reconnect-wait
+at:60
+wait:1500
+label:sit=Stand
+pageshot:k-sit-resumed
+control:sit
+packet:out OP_REST
+packet:in OP_REST
+label:sit=Sit

@@ -91,6 +91,19 @@ TEST_CASE("A014: Classic never draws an extra frame and ages the caches on every
     }
 }
 
+TEST_CASE("A014: a VerityDrawPass draws as OnIdle's hooks do (0.3.29K draws from Timer1Timer)")
+{
+    HostScope scope;
+    for (int draw = 0; draw < 3; ++draw) {
+        const VerityDrawPass pass;
+        CHECK_FALSE(VerityDrawExtra());
+        CHECK(VerityAgeThisFrame());
+        CHECK_FALSE(VerityInterpolating());
+        CHECK(VerityDrawnScroll(24, 0) == 24);
+    }
+    CHECK_FALSE(VerityInterpolating());
+}
+
 TEST_CASE("A014: Modern moves a walker and the map it follows evenly and alike in all four directions")
 {
     // Gfx_sprites draws the walker k * walk_frame added (+1) or taken away (-1) on each axis, x then y (k = 8, 4), and
@@ -198,4 +211,51 @@ TEST_CASE("A014: Modern keeps the own player still across passes drawn without a
             }
         }
     }
+}
+
+TEST_CASE("A014: an in-between move is rounded half away from zero, so a move and its mirror round alike")
+{
+    // 4 px at 15 ms of a pass (alpha 0.125) is half a pixel: rounding the position half up drew the walker 1 px down
+    // and the map 0 px up for that frame. Every half rounds away from zero, either way.
+    CHECK(VerityStepBetween(0, 4, 0.125) == 1);
+    CHECK(VerityStepBetween(0, -4, 0.125) == -1);
+    CHECK(VerityStepBetween(500, 496, 0.125) == 499);
+    CHECK(VerityStepBetween(-12, -8, 0.125) == -11);
+    CHECK(VerityStepBetween(0, 4, 0.375) == 2);
+    CHECK(VerityStepBetween(0, -4, 0.375) == -2);
+    CHECK(VerityStepBetween(0, 8, 0.0625) == 1);
+    CHECK(VerityStepBetween(0, -8, 0.0625) == -1);
+    // Below a half: the pass's own value; the ends: the two passes' values.
+    CHECK(VerityStepBetween(0, 4, 0.12) == 0);
+    CHECK(VerityStepBetween(0, -4, 0.12) == 0);
+    CHECK(VerityStepBetween(30, 22, 0.0) == 30);
+    CHECK(VerityStepBetween(30, 22, 1.0) == 22);
+}
+
+TEST_CASE("A014: the scroll is drawn between the last two passes' offsets only while it moves one step")
+{
+    // MapController::Animate left x 100 then 92 (8 px left a pass) and y 50 then 54.
+    VerityScrollPassed(100, 50);
+    VerityScrollPassed(92, 54);
+    CHECK(VerityScrollAt(92, 0, 0.0) == 100);
+    CHECK(VerityScrollAt(92, 0, 0.5) == 96);
+    CHECK(VerityScrollAt(92, 0, 1.0) == 92);
+    CHECK(VerityScrollAt(54, 1, 0.25) == 51);
+    // The logic has moved the offset since the last pass (a new step began): drawn as the logic has it.
+    CHECK(VerityScrollAt(84, 0, 0.5) == 84);
+    // Not moving on an axis: as is.
+    VerityScrollPassed(92, 54);
+    CHECK(VerityScrollAt(54, 1, 0.5) == 54);
+    CHECK(VerityScrollAt(92, 0, 0.5) == 92);
+    // The largest step a pass makes (16 px) is still drawn between; anything further is a jump (a warp, a new map),
+    // drawn at once.
+    VerityScrollPassed(0, 0);
+    VerityScrollPassed(16, -16);
+    CHECK(VerityScrollAt(16, 0, 0.5) == 8);
+    CHECK(VerityScrollAt(-16, 1, 0.5) == -8);
+    VerityScrollPassed(33, 400);
+    CHECK(VerityScrollAt(33, 0, 0.5) == 33);
+    CHECK(VerityScrollAt(400, 1, 0.5) == 400);
+    // Outside a draw, and in Classic, the game reads its own offset.
+    CHECK(VerityDrawnScroll(33, 0) == 33);
 }

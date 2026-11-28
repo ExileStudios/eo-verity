@@ -20,6 +20,11 @@ public:
     TObject(TObject&&) = delete;
     TObject& operator=(TObject&&) = delete;
     virtual ~TObject() = default;
+
+    // TObject.Dispatch with no message handlers of its own: a message no class handles ends here. A form's
+    // message map (BEGIN_MESSAGE_MAP, the 0.3 clients) passes the messages it does not handle down to it. Virtual, as
+    // the VCL's is: a message sent to a form reaches its own map (the window menu's WM_SYSCOMMAND, Legacy03.cpp).
+    virtual void Dispatch(void* message) { (void)message; }
 };
 
 } // namespace System

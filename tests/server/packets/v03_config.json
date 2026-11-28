@@ -1,0 +1,20 @@
+{
+  "name": "v03_config",
+  "what": "S2 and S3 on a mixed server: a 0.3.29K connection's account name check gets ACCOUNT CONFIG first (the reply time, 10 s by default, and confirmation off: 0b fe 01), then the original's reply; its login gets LOGIN CONFIG first (4 skins, 20 hair styles, names up to 12: 05 fe 15 fe 0d), then the original's reply. A 0.0.28 connection gets the original's replies alone, as in 1.0.0",
+  "provenance": "derived",
+  "env": {"VERITY_GAME_CLIENTS": "0.0.28, 0.3.29"},
+  "steps": [
+    {"connect": "a", "version": [0, 3, 29], "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"send": "a", "packet": [2, 1, "'cfgaaa'"]},
+    {"expect": "a", "packet": [2, 220, "0b fe 01"]},
+    {"expect": "a", "packet": [2, 3, "<session:2> ?? 'OK'"]},
+    {"send": "a", "packet": [4, 1, "'nosuchname' ff 'secret1' ff"]},
+    {"expect": "a", "packet": [4, 220, "05 fe 15 fe 0d"]},
+    {"expect": "a", "packet": [4, 3, "02 fe 'NO'"]},
+    {"connect": "b", "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"send": "b", "packet": [2, 1, "'cfgbbb'"]},
+    {"expect": "b", "packet": [2, 3, "<session:2> ?? 'OK'"]},
+    {"send": "b", "packet": [4, 1, "'nosuchname' ff 'secret1' ff"]},
+    {"expect": "b", "packet": [4, 3, "02 fe 'NO'"]}
+  ]
+}

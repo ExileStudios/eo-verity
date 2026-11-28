@@ -1,16 +1,17 @@
 // verity-clientdev build: configures and builds the client for one platform, every process at the lowest priority.
 //
 //   build web|native [--config Debug|Release|RelWithDebInfo] [--sanitize] [--target T]... [--play-lan] [--operator]
-//         [--keep-going] [--probe [stack|heap|both]] [--opt O3|Os|Oz]
+//         [--client 0.0.28|0.3.29k|both] [--tests-only] [--jobs N] [--keep-going] [--probe [stack|heap|both]]
+//         [--opt O3|Os|Oz]
 //
 // Tool locations (all user-level, outside the repository) come from the environment or these defaults:
 //   VERITY_EMSDK   emsdk 7.0.1 checkout          default C:/Tools/emsdk
 //   VERITY_LLVM    LLVM 23.1.5 (clang-cl, sanitizers, clang-format, clang-tidy)  default C:/Tools/llvm-23.1.5
 // Build trees go to build/client-<platform>-<config>[suffixes] (git-ignored).
 //
-// --operator is the operator release, the build a private server's site serves (README.md, "Site configuration"):
-// web Release only, its connection guard dials any well-formed host the site's setup.ini names (never port 8078), no
-// test hooks; build dir build/client-web-release-operator.
+// --operator is the operator release, the build a private server's site serves (docs/OPERATING.md, "Site
+// configuration"): web Release only, its connection guard dials any well-formed host the site's setup.ini names
+// (never port 8078), no test hooks; build dir build/client-web-release-operator.
 //
 // Native builds target 32-bit x86 (i686-pc-windows-msvc), the original's Win32 data model and the same ILP32 model as
 // wasm32: the game stores handles and pointers in int (SEMANTICS.md #21). Each native build tree gets a
@@ -22,7 +23,7 @@
 // has the x86_64 runtime only. VERITY_NATIVE_SANITIZE overrides the list ("address;undefined") for a toolset that
 // works.
 //
-// The client's CMake runs this program's dfm2cpp for the game's TMainForm.dfm: the configure step passes this
+// The client's CMake runs this program's dfm2cpp for each game tree's TMainForm.dfm: the configure step passes this
 // program's own path as VERITY_CLIENT_TOOL.
 #pragma once
 
@@ -44,15 +45,19 @@ struct Options {
     std::vector<std::string> targets;
     bool playLan = false;
     bool operatorBuild = false;
+    std::string client = "0.0.28";
+    bool testsOnly = false;
+    int jobs = 0;
     bool keepGoing = false;
     std::string probe; // empty, stack, heap or both
     std::string opt;   // empty, O3, Os or Oz
 };
 
-// The options of a command line; throws UsageError.
-Options ParseOptions(const std::vector<std::string>& args);
+// The options of a command line; throws UsageError. `env` gives VERITY_BUILD_JOBS's default for --jobs.
+Options ParseOptions(const std::vector<std::string>& args, const tools::Environment& env);
 
-// The build folder's name under build/: client-<platform>-<config>[-san][-play][-operator][-o3|-os|-oz][-probe...].
+// The build folder's name under build/: client-<platform>-<config>[-san][-play][-operator][-o3|-os|-oz][-probe...]
+// [-<client>][-tests].
 std::string FolderName(const Options& options);
 
 // The configure command for `repo`, the client's CMake given `tool` as VERITY_CLIENT_TOOL.

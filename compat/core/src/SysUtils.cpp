@@ -95,6 +95,11 @@ AnsiString IntToStr(unsigned long value)
     return AnsiString(static_cast<int>(static_cast<std::uint32_t>(value)));
 }
 
+AnsiString IntToStr(long value)
+{
+    return AnsiString(static_cast<int>(static_cast<std::int32_t>(value)));
+}
+
 // FmtStr('%.*x'): upper case, at least `digits` digits, the 32-bit pattern of a negative value.
 AnsiString IntToHex(int value, int digits)
 {

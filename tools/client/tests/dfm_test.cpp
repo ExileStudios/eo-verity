@@ -1,4 +1,4 @@
-// verity-clientdev dfm2cpp: the form's creation code from a text .dfm.
+// verity-clientdev dfm2cpp: the form's creation code from a text and a binary .dfm.
 #include "Dfm.h"
 
 #include <gtest/gtest.h>
@@ -113,6 +113,106 @@ TEST(ClientDevDfm, ReferenceToMissingComponentStopsTheBuild)
 TEST(ClientDevDfm, UnbalancedDfmIsAnError)
 {
     EXPECT_THROW(Parse(kForm.substr(0, kForm.rfind("end"))), DfmError);
+}
+
+std::string Short(const std::string& text)
+{
+    return std::string(1, static_cast<char>(text.size())) + text;
+}
+
+std::string Little(unsigned value, std::size_t size)
+{
+    std::string out;
+    for (std::size_t i = 0; i < size; ++i) {
+        out += static_cast<char>((value >> (8 * i)) & 0xFFU);
+    }
+    return out;
+}
+
+std::string Prop(const std::string& name, ValueType kind, const std::string& payload = {})
+{
+    return Short(name) + static_cast<char>(kind) + payload;
+}
+
+std::string Obj(const std::string& className, const std::string& name, const std::vector<std::string>& props,
+                const std::string& children = {})
+{
+    std::string out = Short(className) + Short(name);
+    for (const std::string& prop : props) {
+        out += prop;
+    }
+    return out + std::string(1, '\0') + children + std::string(1, '\0');
+}
+
+std::string Set(const std::vector<std::string>& names)
+{
+    std::string out;
+    for (const std::string& name : names) {
+        out += Short(name);
+    }
+    return out + std::string(1, '\0');
+}
+
+// kForm as the IDE saves it in binary (TPF0), behind the 16-bit resource header a .dfm file carries.
+std::string BinaryForm()
+{
+    const std::string caps = Obj("TDDSCaps", "Caps1",
+                                 {Prop("Caps_", kSet, Set({"ddscaps_primarysurface", "ddscaps_videomemory"})),
+                                  Prop("Left", kInt8, Little(38, 1))});
+    const std::string desc = Obj("TDDSurfaceDesc", "Desc1",
+                                 {Prop("Flags_", kSet, Set({"ddsd_caps"})), Prop("SCaps", kIdent, Short("Caps1"))});
+    const std::string buffer =
+        Obj("TDSBufferDesc", "Buffer1", {Prop("Flags_", kSet, Set({"dsbcaps_getcurrentposition2_"}))});
+    const std::string client = Obj(
+        "TClientSocket", "client",
+        {Prop("Active", kFalse), Prop("Port", kInt16, Little(8078, 2)), Prop("OnRead", kIdent, Short("clientRead"))});
+    const std::string form =
+        Obj("TMainForm", "MainForm",
+            {Prop("Left", kInt16, Little(386, 2)), Prop("BorderStyle", kIdent, Short("bsNone")),
+             Prop("Caption", kString, Short("Endless Online")), Prop("ClientHeight", kInt16, Little(488, 2)),
+             Prop("Font.Style", kSet, std::string(1, '\0')), Prop("OldCreateOrder", kTrue),
+             Prop("OnCreate", kIdent, Short("FormCreate"))},
+            caps + desc + buffer + client);
+    const std::string body = "TPF0" + form;
+    return std::string("\xff\x0a\x00", 3) + std::string("TMAINFORM\0", 10) + "\x30\x10" +
+           Little(static_cast<unsigned>(body.size()), 4) + body;
+}
+
+TEST(ClientDevBinaryDfm, ABinaryDfmReadsAsItsText)
+{
+    ASSERT_TRUE(IsBinary(BinaryForm()));
+    const std::string text = BinaryToText(BinaryForm());
+    EXPECT_TRUE(Has(text, "object MainForm: TMainForm"));
+    EXPECT_TRUE(Has(text, "  Caption = 'Endless Online'"));
+    EXPECT_TRUE(Has(text, "    Caps_ = [ddscaps_primarysurface, ddscaps_videomemory]"));
+    EXPECT_EQ(GenerateOf(text), GenerateOf(kForm));
+}
+
+TEST(ClientDevBinaryDfm, StringsAreQuotedAsTheTextDfmWritesThem)
+{
+    EXPECT_EQ(TextString("it's"), "'it''s'");
+    EXPECT_EQ(TextString("a\tb"), "'a'#9'b'");
+    EXPECT_EQ(TextString(""), "''");
+}
+
+TEST(ClientDevBinaryDfm, AnUnknownValueTypeStopsTheBuild)
+{
+    const std::string data = Replaced(BinaryForm(), std::string(1, static_cast<char>(kInt16)) + Little(8078, 2),
+                                      std::string(1, static_cast<char>(kExtended)) + std::string(10, '\0'));
+    EXPECT_THROW(BinaryToText(data), DfmError);
+}
+
+TEST(ClientDevBinaryDfm, AnLStringReadsItsOwnBytes)
+{
+    const std::string data = Replaced(BinaryForm(), Prop("Caption", kString, Short("Endless Online")),
+                                      Prop("Caption", kLString, Little(14, 4) + "Endless Online"));
+    EXPECT_TRUE(Has(BinaryToText(data), "  Caption = 'Endless Online'"));
+}
+
+TEST(ClientDevBinaryDfm, ATruncatedFileIsAnError)
+{
+    const std::string data = BinaryForm();
+    EXPECT_THROW(BinaryToText(data.substr(0, data.size() - 3)), DfmError);
 }
 
 } // namespace

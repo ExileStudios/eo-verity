@@ -11,7 +11,7 @@
 //                        [--cpu-throttle N] [--typing human|burst|stalled|fast|rollover|late] [--setup Key=value]...
 //                        [--site FILE|missing] [--tls DIR] [--host-map NAME] [--server-wss] [--ws-proxy PATH]
 //
-// --server  starts the server lane's verity-server (lib/gameserver.mjs) and serves a setup.ini whose Host=/Port=
+// --server  starts the repository's verity-server (lib/gameserver.mjs) and serves a setup.ini whose Host=/Port=
 //           point at its WebSocket listener; the run stops that PID, and only that PID, at the end.
 //           --server-reuse keeps the last run's out/e2e/server-root and its database (the accounts and characters
 //           an earlier flow made); without it every run starts from a fresh folder. --server-setting adds a key to a
@@ -19,7 +19,7 @@
 //           --server-port N: its WebSocket port (one a test bind shows free), so a --profile's second visit, whose
 //           kept setup.ini names the first visit's server, reaches it.
 // --site FILE  serves FILE as the page's verity-site.json (the site's settings); --site missing answers it with a 404.
-// An operator's site (tests/e2e/operator.mjs; README.md, "Site configuration"):
+// An operator's site (tests/e2e/operator.mjs; docs/OPERATING.md, "Site configuration"):
 // --tls DIR    serves the page over https with DIR's self-signed certificate (lib/tls.mjs makes it), which the
 //           browser takes; the game then dials wss://.
 // --host-map NAME  the browser resolves NAME to 127.0.0.1 (nothing is looked up); the page is opened by it and the
@@ -62,7 +62,7 @@ import { seedCharacters } from './lib/seed.mjs';
 import { FORBIDDEN_PORT, LOOPBACK, checkBindHost } from './lib/servers.mjs';
 import { startPathProxy } from './lib/proxy.mjs';
 import { selfSignedCertificate } from './lib/tls.mjs';
-import { TYPING, readSteps, runSession, setupIniFor } from './lib/session.mjs';
+import { TYPING, clientVersion, readSteps, runSession, setupIniFor } from './lib/session.mjs';
 import { perf } from './lib/perf.mjs';
 import { mapDrawHooks } from './lib/mapdraw.mjs';
 import { musicHooks } from './lib/music.mjs';
@@ -137,13 +137,14 @@ async function main() {
       console.log(`proxy ${certificate ? 'wss' : 'ws'} ${LOOPBACK}:${proxy.port}${wsProxyPath} -> ws ${game.wsPort}`);
       port = proxy.port;
     }
-    overrides['assets/config/setup.ini'] = setupIniFor(REPO, port, hostMap || LOOPBACK);
+    overrides['assets/config/setup.ini'] = setupIniFor(REPO, port, hostMap || LOOPBACK, clientVersion(root));
   } else if (option('--ws-port', '')) {
     // A game server this session started earlier (its PID is ours), on 127.0.0.1 (or --ws-host, a private LAN
     // address of this machine: the play session's server, with a play build) at this port.
     const port = Number(option('--ws-port', ''));
     if (!(port > 1024) || port === FORBIDDEN_PORT) throw new Error(`--ws-port ${port} is not allowed`);
-    overrides['assets/config/setup.ini'] = setupIniFor(REPO, port, checkBindHost(option('--ws-host', LOOPBACK)));
+    overrides['assets/config/setup.ini'] = setupIniFor(REPO, port, checkBindHost(option('--ws-host', LOOPBACK)),
+      clientVersion(root));
   } else {
     throw new Error('--server or --ws-port is required: the shipped setup.ini names a live server');
   }

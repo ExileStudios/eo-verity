@@ -14,9 +14,11 @@
 //    that timer queued is dropped if it has not gone down yet. Each button goes down REST_MS after
 //    the pointer moved to the finger: the original reads the map tile under the pointer from the last move its timer
 //    handled (every 10th 12 ms tick), and a finger has no hover, so without the rest a tap on a drop, a door or a walk
-//    target acted on the last tap's tile.
+//    target acted on the last tap's tile. A long press's right button rests RIGHT_REST_MS (0.3.29K acts on a right
+//    click on a figure only once its name shows).
 // 3. Keys. window.verityKeys gives the controls the original's keys: held (an arrow, Ctrl) and pressed once (F11, a
-//    number pad emote, F1 to F8 with or without Shift); a held key is let go when the page is put away.
+//    number pad emote, F1 to F8 with or without Shift; for 0.3.29K also Tab, Escape and a letter with Alt, its Alt
+//    shortcuts); a held key is let go when the page is put away.
 // 4. Typing. A canvas never brings up the on-screen keyboard: a hidden text field does, and it follows the game's own
 //    text boxes (client/web_hooks/EditFocus.cpp sends them, verity-edit): it opens when a box takes the game's focus
 //    (the chat line only when asked for: a tap on it, or the Chat control) and closes when the focus leaves the boxes,
@@ -66,6 +68,7 @@
     ...Object.fromEntries([...Array(10)].map((_, i) => [`Numpad${i}`, [`Numpad${i}`, String(i), 96 + i, 3]])),
   };
   const SHIFT = { code: 'ShiftLeft', key: 'Shift', keyCode: 16, location: 1 };
+  const ALT = { code: 'AltLeft', key: 'Alt', keyCode: 18, location: 1 };
 
   function keyForChar(char) {
     // Typographic quotes and dashes a phone keyboard may substitute
@@ -80,15 +83,22 @@
 
   function keyForName(name) {
     const named = NAMED[name];
-    if (!named) throw new Error(`no key named ${name}`);
-    const [code, key, keyCode, location] = named;
-    return { code, key, keyCode, location, shift: false };
+    if (named) {
+      const [code, key, keyCode, location] = named;
+      return { code, key, keyCode, location, shift: false };
+    }
+    // A letter or digit key by its code (KeyP, Digit1): the Alt shortcuts.
+    const typed = LAYOUT.find(([code]) => code === name);
+    if (!typed) throw new Error(`no key named ${name}`);
+    const [code, key, , keyCode] = typed;
+    return { code, key, keyCode, location: 0, shift: false };
   }
 
   // A key event on the canvas (its events bubble to the window, where SDL listens).
-  function send(type, key, shift) {
+  function send(type, key, shift, alt = false) {
     const event = new KeyboardEvent(type, {
-      key: key.key, code: key.code, location: key.location ?? 0, shiftKey: shift, bubbles: true, cancelable: true,
+      key: key.key, code: key.code, location: key.location ?? 0, shiftKey: shift, altKey: alt, bubbles: true,
+      cancelable: true,
     });
     Object.defineProperty(event, 'keyCode', { value: key.keyCode });
     Object.defineProperty(event, 'which', { value: key.keyCode });
@@ -109,11 +119,13 @@
         const early = lastTab + TAB_GAP_MS - performance.now();
         if (early > 0) await wait(early);
       }
-      if (key.shift) send('keydown', SHIFT, true);
-      send('keydown', key, key.shift);
+      if (key.alt) send('keydown', ALT, false, true);
+      if (key.shift) send('keydown', SHIFT, true, key.alt);
+      send('keydown', key, key.shift, key.alt);
       if (key.code === 'Tab') lastTab = performance.now();
-      send('keyup', key, key.shift); // no wait between: see item 4
-      if (key.shift) send('keyup', SHIFT, false);
+      send('keyup', key, key.shift, key.alt); // no wait between: see item 4
+      if (key.shift) send('keyup', SHIFT, false, key.alt);
+      if (key.alt) send('keyup', ALT, false, false);
       await wait(GAP_MS);
     }
   }
@@ -321,7 +333,7 @@
 
   window.verityKeys = {
     hold, release, chat, dismiss,
-    press: (name, { shift = false } = {}) => press({ ...keyForName(name), shift }),
+    press: (name, { shift = false, alt = false } = {}) => press({ ...keyForName(name), shift, alt }),
   };
   if (self.verityTestHooks) {
     window.verityKeyboard = { up: () => document.activeElement === field, boxes: () => boxes, open: openKeyboard,
@@ -337,6 +349,10 @@
   // The pointer rests this long before a button goes down: one full Mouser::HandleMove period (every 10th 12 ms tick,
   // TMainForm.cpp) and a margin. Ticks run in input-time order (SEMANTICS 13), so one always lies in between.
   const REST_MS = 130;
+  // A long press rests longer: a right click on a figure may act only once the hover has shown its name (0.3.29K
+  // opens a player's menu, or asks for the own paperdoll, only when that player's name label shows: Sys_mouse.cpp,
+  // hover_label_shown, set by the timer's hover pass after the move).
+  const RIGHT_REST_MS = 300;
   const touchLog = [];
   if (self.verityTestHooks) window.verityTouchLog = touchLog; // test builds only
   let finger = null;
@@ -405,7 +421,7 @@
         finger.right = { off: false, sent: false };
         navigator.vibrate?.(15);
         rightAfter(finger.right, 0, 'pointermove', finger.x0, finger.y0, -1, 0);
-        rightAfter(finger.right, REST_MS, 'pointerdown', finger.x0, finger.y0, 2, 2);
+        rightAfter(finger.right, RIGHT_REST_MS, 'pointerdown', finger.x0, finger.y0, 2, 2);
       }, LONG_PRESS_MS);
       return;
     }

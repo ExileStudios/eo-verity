@@ -43,6 +43,9 @@ public:
 
     // The data folders copied from `source`; a file already there with the same size and a time no older is kept.
     void CopyData(const std::filesystem::path& source);
+    // A 0.3 release folder over the copied 0.0.28 data: its gfx/, data/ and sfx/ files (no program) copied in, then
+    // its gfx-update/ bitmaps written into the copied libraries. Nothing in it is run.
+    void ApplyUpdate(const std::filesystem::path& update);
     // The faces in `folder` (.eofont files and their licences) in place of verity/fonts/'s.
     void CopyFonts(const std::filesystem::path& folder);
     // The faces drawn by verity_fontgen through GDI on this machine (the repository, on Windows).

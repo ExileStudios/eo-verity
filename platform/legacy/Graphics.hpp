@@ -151,13 +151,28 @@ public:
     TPen* Pen;
     TPoint PenPos{0, 0};
 
-    // `Canvas->Pixels[x][y]`: the colour of one pixel of the DC.
+    // `Canvas->Pixels[x][y]`: the colour of one pixel of the DC, read, or written (the 0.3 clients write it).
     class PixelsProperty {
     public:
+        class Pixel {
+        public:
+            Pixel(TCanvas* canvas, int x, int y) : canvas_(canvas), x_(x), y_(y) {}
+            operator TColor() const { return canvas_->GetPixel(x_, y_); } // NOLINT(google-explicit-constructor)
+            const Pixel& operator=(TColor color) const
+            {
+                canvas_->SetPixel(x_, y_, color);
+                return *this;
+            }
+
+        private:
+            TCanvas* canvas_;
+            int x_;
+            int y_;
+        };
         class Column {
         public:
             Column(TCanvas* canvas, int x) : canvas_(canvas), x_(x) {}
-            TColor operator[](int y) const { return canvas_->GetPixel(x_, y); }
+            Pixel operator[](int y) const { return Pixel(canvas_, x_, y); }
 
         private:
             TCanvas* canvas_;
@@ -184,6 +199,7 @@ public:
     void __fastcall FillRect(const TRect& rect);
 
     TColor GetPixel(int x, int y);
+    void SetPixel(int x, int y, TColor color);
 
 private:
     std::unique_ptr<TFont> font_;

@@ -21,6 +21,9 @@ namespace {
 
 const std::vector<std::string> kDataFolders = {"gfx", "sfx",  "mfx",  "jbox",   "data",
                                                "pub", "maps", "help", "screen", "config"};
+// What a 0.3 release folder adds to the 0.0.28 data, besides its graphics updates.
+const std::vector<std::string> kUpdateFolders = {"gfx", "data", "sfx"};
+constexpr const char* kUpdateBitmaps = "gfx-update";
 constexpr const char* kManifestPath = "verity/manifest.json";
 // The browser never downloads a graphics library itself: each bitmap is compressed on its own (raw deflate) into the
 // library's pack, and the index says where each lies, so the page fetches one bitmap with an HTTP Range request, or
@@ -303,6 +306,36 @@ void AssetStep::CopyData(const fs::path& source)
             [&](const fs::path& relative) { fs::create_directories(to / relative); });
     }
     say_("data: " + std::to_string(copied) + " files copied into " + Shown(assets_));
+}
+
+void AssetStep::ApplyUpdate(const fs::path& update)
+{
+    if (!IsFolder(update / kUpdateBitmaps)) {
+        throw AssetError(std::string("not a 0.3 release folder (no ") + kUpdateBitmaps + "/): " + Shown(update));
+    }
+    std::size_t copied = 0;
+    for (const std::string& folder : kUpdateFolders) {
+        const fs::path from = update / folder;
+        if (!IsFolder(from)) {
+            continue;
+        }
+        const fs::path to = assets_ / folder;
+        fs::create_directories(to);
+        Walk(
+            from,
+            [&](const fs::path& origin, const fs::path& relative) {
+                const std::string name = tools::Lower(Utf8(origin.filename()));
+                if (name.ends_with(".exe") || name.ends_with(".dll")) {
+                    return; // a program of the release is never copied, and never run
+                }
+                CopyWithTime(origin, to / relative);
+                ++copied;
+            },
+            [&](const fs::path& relative) { fs::create_directories(to / relative); });
+    }
+    const std::size_t patched = PatchLibraries(assets_ / "gfx", UpdatesIn(update / kUpdateBitmaps));
+    say_("update: " + std::to_string(copied) + " files copied, " + std::to_string(patched) +
+         " bitmaps written into the libraries");
 }
 
 void AssetStep::CopyFonts(const fs::path& folder)

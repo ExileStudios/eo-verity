@@ -134,4 +134,4 @@ the port's gitignored `assets/` folder with the same layout.
 
 `FileController::VerifyFiles` checks the data files at start-up, so the assets must be the unmodified originals.
 `config/setup.ini` ships with `Host=game2.endless-online.com`, `Port=8078`: the test harness supplies its own copy
-pointing at the local server lane's listener on a proved-free high port; the shipped file format is unchanged.
+pointing at the local server's listener on a proved-free high port; the shipped file format is unchanged.
