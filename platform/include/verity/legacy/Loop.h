@@ -1,0 +1,26 @@
+// The application loop's hooks for the game side (client/adapt): what runs after the game's drawing, and the
+// multimedia timer's clock (platform/src/legacy/Forms.cpp, Runtime.cpp).
+#pragma once
+
+#include <cstdint>
+#include <functional>
+
+namespace verity::legacy {
+
+// Run by the application loop just before and just after each OnIdle (the game's drawing and its Present), in the
+// order they were added; either may be empty.
+void AddIdleHooks(std::function<void()> before, std::function<void()> after);
+void RunBeforeIdleHook();
+void RunAfterIdleHook();
+
+// Run by the application loop right after it delivered a mouse button's press or release to the main form (its
+// OnMouseDown or OnMouseUp), in the order they were added (client/web_hooks/ClickRedraw.cpp: the game draws what
+// the click changed).
+void AddMouseButtonHook(std::function<void()> hook);
+void RunMouseButtonHooks();
+
+// The multimedia timer ticks run since start, and the program clock time (ms) the latest one was due at.
+std::uint64_t MultimediaTicks();
+double LastMultimediaTickMs();
+
+} // namespace verity::legacy

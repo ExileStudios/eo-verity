@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>EO Verity (one colour, dark ink)</title>
+  <defs>
+    <path id="ev-moon" d="M47.8 31.6A113.3 113.3 0 1 0 240.2 133.9A109 109 0 0 1 47.8 31.6Z"/>
+    <mask id="ev-gap" maskUnits="userSpaceOnUse" x="-4" y="-4" width="264" height="264">
+      <rect x="-4" y="-4" width="264" height="264" fill="#fff"/>
+      <use href="#ev-moon" fill="#000" stroke="#000" stroke-width="15.3" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <path d="M77 55.8H102.9L139.6 154.3L172.4 55.8H183.5L134.6 202.6H131.7ZM65.5 55.8H111.6V61Q104.9 61 108.6 71.1L115.8 90.4H89.9L82.7 71.1Q79 61 65.5 61ZM164.5 55.8H193.6V61Q181.8 61 178.4 71.1L172 90.4H160.9L167.4 71.1Q170.7 61 164.5 61Z" fill="#0B1230" mask="url(#ev-gap)"/>
+  <use href="#ev-moon" fill="#0B1230"/>
+</svg>

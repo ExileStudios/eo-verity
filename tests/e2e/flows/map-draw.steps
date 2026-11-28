@@ -1,0 +1,41 @@
+# The map's graphics before its first frame (A013): enter the game, then warp to map 5, to map 4 (one of the maps
+# map 5 warps to: its bitmaps prefetched while on map 5) and to map 47 (not one), recording which pixels
+# of the map view each new frame leaves black (lib/mapdraw.mjs). For tester/heroine (new-player.steps) with
+# heroine an admin (--server-reuse --seed flows/items.seed.json: $y warps). Run cold (a fresh profile, --throttle
+# fast3g) and warm (--profile DIR, a second visit), then compare: node mapdraw-compare.mjs COLD WARM.
+call:map-watch
+click:115,340
+wait:3000
+type:tester
+key:Tab
+type:secret12
+wait:300
+click:405,402
+wait:5000
+
+call:map-next
+click:555,106
+wait:45000
+shot:map-1
+
+call:map-next
+click:418,197
+wait:500
+type:$y 5
+key:Enter
+wait:30000
+shot:map-2
+
+call:map-next
+type:$y 4
+key:Enter
+wait:30000
+shot:map-3
+
+call:map-next
+type:$y 47
+key:Enter
+wait:30000
+shot:map-4
+call:map-report
+eval:JSON.stringify(window.verityMapPrefetches)

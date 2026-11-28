@@ -1,0 +1,232 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "VCPKG_MANIFEST_FEATURES": "server;mysql;tls;tools;tests",
+        "VERITY_WITH_MYSQL": "ON",
+        "VERITY_WITH_TLS": "ON",
+        "VCPKG_INSTALLED_DIR": "${sourceDir}/build/vcpkg_installed"
+      }
+    },
+    {
+      "name": "release",
+      "hidden": true,
+      "description": "Optimised, with debug information (PDBs on Windows): the build operators run",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "windows-base",
+      "hidden": true,
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
+        "VCPKG_HOST_TRIPLET": "x64-windows"
+      }
+    },
+    {
+      "name": "windows-msvc",
+      "displayName": "Windows, MSVC (cl)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_C_COMPILER": "cl", "CMAKE_CXX_COMPILER": "cl" }
+    },
+    {
+      "name": "windows-clang",
+      "displayName": "Windows, clang-cl (primary)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_C_COMPILER": "clang-cl", "CMAKE_CXX_COMPILER": "clang-cl" }
+    },
+    {
+      "name": "windows-clang-release",
+      "displayName": "Windows, clang-cl, release with PDBs (for operators)",
+      "inherits": ["release", "windows-clang"]
+    },
+    {
+      "name": "windows-msvc-release",
+      "displayName": "Windows, MSVC (cl), release with PDBs",
+      "inherits": ["release", "windows-msvc"]
+    },
+    {
+      "name": "windows-clang-hooks",
+      "displayName": "Windows, clang-cl, lockstep replay test hooks (never for players)",
+      "inherits": "windows-clang",
+      "cacheVariables": { "VERITY_TEST_HOOKS": "ON" }
+    },
+    {
+      "name": "windows-clang-asan",
+      "displayName": "Windows, clang-cl, AddressSanitizer",
+      "inherits": "windows-clang",
+      "cacheVariables": { "VERITY_SANITIZE": "address", "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "windows-clang-ubsan",
+      "displayName": "Windows, clang-cl, UndefinedBehaviorSanitizer",
+      "inherits": "windows-clang",
+      "cacheVariables": { "VERITY_SANITIZE": "undefined", "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "windows-mingw-gcc",
+      "displayName": "Windows, MinGW gcc (i686)",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++",
+        "VCPKG_TARGET_TRIPLET": "x86-mingw-static",
+        "VCPKG_HOST_TRIPLET": "x64-windows",
+        "VCPKG_INSTALLED_DIR": "${sourceDir}/build/vcpkg_installed_mingw"
+      }
+    },
+    {
+      "name": "windows-mingw-gcc-release",
+      "displayName": "Windows, MinGW gcc (i686), release with debug information",
+      "inherits": ["release", "windows-mingw-gcc"]
+    },
+    {
+      "name": "linux-base",
+      "hidden": true,
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": { "VCPKG_INSTALLED_DIR": "${sourceDir}/build/vcpkg_installed_linux" }
+    },
+    {
+      "name": "linux-gcc",
+      "displayName": "Linux, gcc",
+      "inherits": "linux-base",
+      "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++" }
+    },
+    {
+      "name": "linux-clang",
+      "displayName": "Linux, clang",
+      "inherits": "linux-base",
+      "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++" }
+    },
+    {
+      "name": "linux-clang-hooks",
+      "displayName": "Linux, clang, lockstep replay test hooks (never for players)",
+      "inherits": "linux-clang",
+      "cacheVariables": { "VERITY_TEST_HOOKS": "ON" }
+    },
+    {
+      "name": "linux-clang-asan",
+      "displayName": "Linux, clang, AddressSanitizer",
+      "inherits": "linux-clang",
+      "cacheVariables": { "VERITY_SANITIZE": "address" }
+    },
+    {
+      "name": "linux-clang-ubsan",
+      "displayName": "Linux, clang, UndefinedBehaviorSanitizer",
+      "inherits": "linux-clang",
+      "cacheVariables": { "VERITY_SANITIZE": "undefined" }
+    },
+    {
+      "name": "linux-gcc-release",
+      "displayName": "Linux, gcc, release with debug information (for operators)",
+      "inherits": ["release", "linux-gcc"]
+    },
+    {
+      "name": "linux-clang-release",
+      "displayName": "Linux, clang, release with debug information",
+      "inherits": ["release", "linux-clang"]
+    },
+    {
+      "name": "macos-base",
+      "hidden": true,
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": { "VCPKG_INSTALLED_DIR": "${sourceDir}/build/vcpkg_installed_macos" }
+    },
+    {
+      "name": "macos-clang",
+      "displayName": "macOS, AppleClang (builds on macOS: not verified on this machine)",
+      "inherits": "macos-base",
+      "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++" }
+    },
+    {
+      "name": "macos-clang-release",
+      "displayName": "macOS, AppleClang, release with debug information (not verified on this machine)",
+      "inherits": ["release", "macos-clang"]
+    },
+    {
+      "name": "linux-gcc-image",
+      "displayName": "Linux, gcc, release without tests (the Docker image; stripped there)",
+      "inherits": "linux-gcc",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "VCPKG_MANIFEST_FEATURES": "server;mysql;tls;tools",
+                          "VERITY_BUILD_TESTS": "OFF" }
+    },
+    {
+      "name": "tools-base",
+      "hidden": true,
+      "description": "The developer tools alone (tools/: verity-check and the rest), in a build folder of their own, so the gate never relinks the program it runs",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "VERITY_BUILD_SERVER": "OFF", "VERITY_BUILD_TESTS": "OFF" }
+    },
+    {
+      "name": "windows-tools",
+      "displayName": "Windows, clang-cl, the developer tools (verity-check)",
+      "inherits": ["tools-base", "windows-clang"]
+    },
+    {
+      "name": "linux-tools",
+      "displayName": "Linux, clang, the developer tools (verity-check)",
+      "inherits": ["tools-base", "linux-clang"]
+    },
+    {
+      "name": "macos-tools",
+      "displayName": "macOS, AppleClang, the developer tools (verity-check; not verified on this machine)",
+      "inherits": ["tools-base", "macos-clang"]
+    }
+  ],
+  "buildPresets": [
+    { "name": "windows-msvc", "configurePreset": "windows-msvc" },
+    { "name": "windows-clang", "configurePreset": "windows-clang" },
+    { "name": "windows-clang-release", "configurePreset": "windows-clang-release" },
+    { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release" },
+    { "name": "windows-clang-hooks", "configurePreset": "windows-clang-hooks" },
+    { "name": "windows-clang-asan", "configurePreset": "windows-clang-asan" },
+    { "name": "windows-clang-ubsan", "configurePreset": "windows-clang-ubsan" },
+    { "name": "windows-mingw-gcc", "configurePreset": "windows-mingw-gcc" },
+    { "name": "windows-mingw-gcc-release", "configurePreset": "windows-mingw-gcc-release" },
+    { "name": "linux-gcc", "configurePreset": "linux-gcc" },
+    { "name": "linux-clang", "configurePreset": "linux-clang" },
+    { "name": "linux-clang-hooks", "configurePreset": "linux-clang-hooks" },
+    { "name": "linux-clang-asan", "configurePreset": "linux-clang-asan" },
+    { "name": "linux-clang-ubsan", "configurePreset": "linux-clang-ubsan" },
+    { "name": "linux-gcc-release", "configurePreset": "linux-gcc-release" },
+    { "name": "linux-clang-release", "configurePreset": "linux-clang-release" },
+    { "name": "linux-gcc-image", "configurePreset": "linux-gcc-image" },
+    { "name": "macos-clang", "configurePreset": "macos-clang" },
+    { "name": "macos-clang-release", "configurePreset": "macos-clang-release" },
+    { "name": "windows-tools", "configurePreset": "windows-tools" },
+    { "name": "linux-tools", "configurePreset": "linux-tools" },
+    { "name": "macos-tools", "configurePreset": "macos-tools" }
+  ],
+  "testPresets": [
+    { "name": "windows-msvc", "configurePreset": "windows-msvc", "output": { "outputOnFailure": true } },
+    { "name": "windows-clang", "configurePreset": "windows-clang", "output": { "outputOnFailure": true } },
+    { "name": "windows-clang-release", "configurePreset": "windows-clang-release", "output": { "outputOnFailure": true } },
+    { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release", "output": { "outputOnFailure": true } },
+    { "name": "windows-clang-hooks", "configurePreset": "windows-clang-hooks", "output": { "outputOnFailure": true } },
+    { "name": "windows-clang-asan", "configurePreset": "windows-clang-asan", "output": { "outputOnFailure": true } },
+    { "name": "windows-clang-ubsan", "configurePreset": "windows-clang-ubsan", "output": { "outputOnFailure": true } },
+    { "name": "windows-mingw-gcc", "configurePreset": "windows-mingw-gcc", "output": { "outputOnFailure": true } },
+    { "name": "windows-mingw-gcc-release", "configurePreset": "windows-mingw-gcc-release", "output": { "outputOnFailure": true } },
+    { "name": "linux-gcc", "configurePreset": "linux-gcc", "output": { "outputOnFailure": true } },
+    { "name": "linux-clang", "configurePreset": "linux-clang", "output": { "outputOnFailure": true } },
+    { "name": "linux-clang-hooks", "configurePreset": "linux-clang-hooks", "output": { "outputOnFailure": true } },
+    { "name": "linux-clang-asan", "configurePreset": "linux-clang-asan", "output": { "outputOnFailure": true } },
+    { "name": "linux-clang-ubsan", "configurePreset": "linux-clang-ubsan", "output": { "outputOnFailure": true } },
+    { "name": "linux-gcc-release", "configurePreset": "linux-gcc-release", "output": { "outputOnFailure": true } },
+    { "name": "linux-clang-release", "configurePreset": "linux-clang-release", "output": { "outputOnFailure": true } },
+    { "name": "macos-clang", "configurePreset": "macos-clang", "output": { "outputOnFailure": true } },
+    { "name": "macos-clang-release", "configurePreset": "macos-clang-release", "output": { "outputOnFailure": true } }
+  ]
+}

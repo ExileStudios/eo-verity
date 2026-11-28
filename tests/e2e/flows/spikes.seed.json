@@ -1,0 +1,9 @@
+{
+  "heroine": {
+    "nav_map": 235,
+    "nav_x": 12,
+    "nav_y": 28,
+    "nav_direction": 2,
+    "hp_now": 5
+  }
+}

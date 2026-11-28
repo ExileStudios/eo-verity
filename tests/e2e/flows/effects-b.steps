@@ -1,0 +1,24 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with effects.seed.json: drinks the Potion of Love (the first
+# inventory cell) and a healing potion (the second), each with a double click (OP_ITEM AC_DO), then steps up onto the
+# spike tile (OP_EFFECT AC_HIT to b) and back down off it, for a to see (effects-a.steps).
+
+ingame
+wait:1000
+click:418,197
+wait:3000
+click:80,330
+wait:1500
+dblclick:130,352
+packet:out OP_ITEM AC_DO
+packet:in OP_ITEM AC_RESULT
+wait:3000
+dblclick:155,352
+packet:out OP_ITEM AC_DO
+packet:in OP_ITEM AC_RESULT
+wait:3000
+key:ArrowUp@600
+packet:out OP_MOVE
+packet:in OP_EFFECT AC_HIT@10
+key:ArrowDown@800
+# a opens b's book meanwhile.
+wait:20000

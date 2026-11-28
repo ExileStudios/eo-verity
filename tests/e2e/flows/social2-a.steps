@@ -1,0 +1,59 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with social.seed.json (a beside b on the start map, one dagger
+# to trade): accepts b's request to join her group, then asks b to trade, offers the dagger, takes it back and offers
+# it again, sees b agree and take the agreement back, and cancels the trade (rows 36 and 37 of
+# docs/client/FEATURES.md). Each packet: step waits for that packet after the action before it; an @seconds wait is
+# for what the other player does.
+
+ingame
+wait:1000
+# The one-time safety comment: its OK button (the box's right button).
+click:418,197
+
+# Join (row 36): b asks to join a's group (OP_GROUP AC_REQUEST, kind 0); the box's left button accepts
+# (OP_GROUP AC_CONFIRM, kind 0) and both get the new group's list (OP_GROUP AC_NEW).
+packet:in OP_GROUP AC_REQUEST@90
+wait:500
+shot:join-asked
+click:324,196
+packet:out OP_GROUP AC_CONFIRM
+packet:in OP_GROUP AC_NEW
+wait:500
+shot:joined
+
+# Trade (row 37): option 4 of the player menu asks b (OP_TRADE AC_REQUEST); b accepts and both windows open
+# (OP_TRADE AC_OPEN). The inventory panel first, for the drag.
+click:80,339
+wait:500
+playermenu:4
+packet:out OP_TRADE AC_REQUEST
+packet:in OP_TRADE AC_OPEN@60
+# b offers first (OP_TRADE AC_RESULT); then the dagger (inventory cell 0) goes into the window's own half
+# (OP_TRADE AC_ADD, AC_RESULT).
+packet:in OP_TRADE AC_RESULT@60
+wait:500
+drag:127,352,440,150
+packet:out OP_TRADE AC_ADD
+packet:in OP_TRADE AC_RESULT
+wait:500
+shot:trade-offered
+# Taking it back: a right click on the own offer's first row (window 49,13 + 280..515; rows of 37 from 50) asks to
+# remove it (OP_TRADE AC_DELETE); both windows show the offer without it (OP_TRADE AC_RESULT). Then it goes in again.
+rclick:440,80
+packet:out OP_TRADE AC_DELETE
+packet:in OP_TRADE AC_RESULT
+wait:500
+shot:trade-taken-back
+drag:127,352,440,150
+packet:out OP_TRADE AC_ADD
+packet:in OP_TRADE AC_RESULT
+# b agrees, then takes the agreement back: each is an OP_TRADE AC_UPDATE to a.
+packet:in OP_TRADE AC_UPDATE@60
+packet:in OP_TRADE AC_UPDATE@60
+wait:500
+shot:trade-withdrawn
+# Cancel (window + 450..538, 253..280), with no agreement of her own, closes the trade (OP_TRADE AC_CLOSE); b's window
+# closes (b's steps).
+click:543,279
+packet:out OP_TRADE AC_CLOSE
+wait:1000
+shot:trade-cancelled

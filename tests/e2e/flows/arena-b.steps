@@ -1,0 +1,21 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with arena.seed.json: b walks from 17,7 to the arena's other spawn
+# tile (17,11, four taps of the down arrow), is sent in with a (OP_ARENA AC_DO), and stands until a's hit ends the fight
+# (OP_ARENA AC_CONFIRM; arena-a.steps). Row 24.
+
+ingame
+wait:1000
+click:418,197
+wait:500
+key:ArrowDown@100
+wait:700
+key:ArrowDown@100
+wait:700
+key:ArrowDown@100
+wait:700
+key:ArrowDown@100
+wait:700
+packet:in OP_ARENA AC_DO@90
+packet:in OP_ARENA AC_CONFIRM@120
+wait:1500
+shot:lost
+wait:3000

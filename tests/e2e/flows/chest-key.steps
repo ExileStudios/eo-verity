@@ -1,0 +1,12 @@
+# After enter-game.steps, for heroine seeded by chest-key.seed.json: as chest-locked.steps, now carrying a Normal Key
+# (item 239, key 1). The click asks to open the chest (OP_CHEST AC_OPEN) and the server opens it (row 44).
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+click:280,142
+packet:out OP_CHEST AC_OPEN
+packet:in OP_CHEST AC_OPEN@15
+wait:1000
+shot:chest-key

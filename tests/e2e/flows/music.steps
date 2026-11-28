@@ -1,0 +1,9 @@
+# The music at the menu (lib/music.mjs, call:music): the title theme starts with the menu, its bank arrives, and the
+# synthesizer adds sound to the mix. The shipped setup.ini has the music off, so run with --setup Music=on.
+# In game: the new player's start map (192) has no music, as in the original, so a second run puts the character
+# made by new-player.steps on map 5 (music 9; music.seed.json) and checks again after entering the game:
+#   node client.mjs BUILD --server --setup Music=on --steps-file flows/music.steps --steps-file flows/new-player.steps
+#   node client.mjs BUILD --server --server-reuse --seed flows/music.seed.json --setup Music=on
+#        --steps-file flows/music.steps --steps-file flows/enter-game.steps --steps "wait:3000;call:music"
+wait:2000
+call:music

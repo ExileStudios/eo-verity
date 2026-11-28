@@ -1,0 +1,37 @@
+# After enter-game.steps, for heroine seeded by bank.seed.json (3000 gold, 500 in the bank): on map 84 below Bank Bob
+# (npc 16). His window (at 185,35) lists three rows 37 pixels apart from y 87: deposit, withdraw, a locker upgrade.
+# Deposit and withdraw open the amount box (its OK at 294,208, the amount 1), which sends the request (OP_BANK AC_ADD,
+# AC_GET) and the server's reply sets the gold both sides (OP_BANK AC_RESULT), row 42. The upgrade asks first (its OK
+# at 324,196) and buys a larger locker (OP_LOCKER AC_BUY both ways), row 43.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+npc:16
+packet:out OP_BANK AC_OPEN
+packet:in OP_BANK AC_OPEN@15
+wait:1000
+shot:bank
+click:315,105
+wait:800
+shot:deposit-amount
+click:294,208
+packet:out OP_BANK AC_ADD
+packet:in OP_BANK AC_RESULT@15
+wait:1000
+click:315,142
+wait:800
+click:294,208
+packet:out OP_BANK AC_GET
+packet:in OP_BANK AC_RESULT@15
+wait:1000
+shot:withdrawn
+click:315,179
+wait:800
+shot:upgrade-ask
+click:324,196
+packet:out OP_LOCKER AC_BUY
+packet:in OP_LOCKER AC_BUY@15
+wait:1000
+shot:upgraded

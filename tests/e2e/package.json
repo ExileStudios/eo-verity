@@ -1,0 +1,15 @@
+{
+  "name": "eo-verity-client-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Headless browser harness for the eo-verity client (drives the installed Chrome or Edge).",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "probe": "node probe.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.0"
+  }
+}

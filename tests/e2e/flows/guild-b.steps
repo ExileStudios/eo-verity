@@ -1,0 +1,66 @@
+# duo.mjs, player b (hero, in no guild), after enter-game-2.steps, with guild.seed.json: beside a below Guild Bob
+# (npc 46). b opens Membership (150,120), then Join (150,83); the page, scrolled to its end with the lower arrow
+# (308,250), ends with its link (128,230), which opens the form: the guild's tag, Tab, the recruiter's name (a), OK at
+# 272,171 (OP_GUILD AC_SET). a accepts (guild-a.steps): b is in the guild (AC_UPDATE, a message box, OK at 418,197).
+# a gives b rank 2 (AC_CONFIRM). b then leaves the guild: Membership, Leave (150,120), its link (128,230) and the
+# question (OK at 324,196: AC_DELETE, which the server does not answer), and stays while a goes on. Row 38.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+hover:player
+npc:46
+packet:out OP_GUILD AC_OPEN
+packet:in OP_GUILD AC_OPEN@15
+wait:1000
+click:150,120
+wait:600
+click:150,83
+wait:600
+click:308,250
+wait:300
+click:308,250
+wait:300
+click:308,250
+wait:300
+click:308,250
+wait:300
+click:308,250
+wait:300
+click:308,250
+wait:600
+click:128,230
+wait:800
+type:TST
+key:Tab
+type:heroine
+wait:300
+shot:join-form
+click:272,171
+packet:out OP_GUILD AC_SET
+packet:in OP_GUILD AC_UPDATE@120
+wait:800
+shot:joined
+click:418,197
+wait:600
+click:238,281
+packet:in OP_GUILD AC_CONFIRM@120
+wait:2000
+shot:ranked
+npc:46
+packet:in OP_GUILD AC_OPEN@15
+wait:1000
+click:150,120
+wait:600
+click:150,120
+wait:600
+click:128,230
+wait:800
+shot:leave-ask
+click:324,196
+packet:out OP_GUILD AC_DELETE
+wait:1000
+shot:left
+click:238,281
+wait:90000

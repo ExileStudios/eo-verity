@@ -1,0 +1,39 @@
+# After enter-game.steps, for heroine seeded by wise-man.seed.json: on map 6 below the Wise Man (npc 166, quest 4,
+# "Karma Quest", at 9,1), whose dialog is a menu. The dialog window sits at 49,115 and shows one line each 16 pixels
+# from y 170; its reply links follow the text after a blank line, and a click on one answers it (OP_QUEST AC_CONFIRM)
+# and the server sends the next state's dialog (OP_QUEST AC_TALK). Karma menu, Give 10 Karma: the quest's GiveKarma
+# sends her experience and karma (OP_GAMEBAR AC_RESULT). Class menu, Make me Priest (after three lines of text, at
+# y 234): the quest's SetClass sends her class and stats (OP_GAMEBAR AC_LIST). Row 29.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+npc:166
+packet:out OP_QUEST AC_DO
+packet:in OP_QUEST AC_TALK@15
+wait:1500
+shot:wise-man
+click:120,202
+packet:out OP_QUEST AC_CONFIRM
+packet:in OP_QUEST AC_TALK@15
+wait:1500
+shot:karma-menu
+click:120,234
+packet:out OP_QUEST AC_CONFIRM
+packet:in OP_GAMEBAR AC_RESULT@15
+wait:1500
+npc:166
+packet:out OP_QUEST AC_DO
+packet:in OP_QUEST AC_TALK@15
+wait:1500
+click:120,218
+packet:out OP_QUEST AC_CONFIRM
+packet:in OP_QUEST AC_TALK@15
+wait:1500
+shot:class-menu
+click:120,234
+packet:out OP_QUEST AC_CONFIRM
+packet:in OP_GAMEBAR AC_LIST@15
+wait:1500
+shot:class-set

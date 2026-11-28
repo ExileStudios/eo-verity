@@ -1,0 +1,18 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with groupkill.seed.json (both on map 1 by the snakes, b one
+# experience point short of level 1): a invites b to a group from the player menu, then kills a snake (attack:, as
+# hunt.steps). The kill's experience is shared with b (the server's Party_ShareExp), which takes b to level 1:
+# b gets the new points and maximums (OP_GAMEBAR AC_GROUP, row 29; groupkill-b.steps).
+
+ingame
+wait:1000
+click:418,197
+wait:500
+playermenu:3
+packet:out OP_GROUP AC_REQUEST
+packet:in OP_GROUP AC_NEW@60
+wait:500
+attack:6
+packet:out OP_ATTACK
+packet:in OP_NPC AC_RESULT
+wait:3000
+shot:snake-killed

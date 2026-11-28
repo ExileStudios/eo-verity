@@ -1,0 +1,31 @@
+# Items, paperdoll and admin, after enter-game.steps, for heroine seeded by items.seed.json (gold, potions, a dagger,
+# armor, gloves; admin level 4). Coordinates are the original's hit boxes on the 640 x 480 canvas
+# (client/game/Ctrl_inventory.cpp, Ctrl_paperdoll.cpp, Sys_mouse.cpp).
+
+# The one-time safety comment that greets a new character: its OK button.
+click:418,197
+wait:1000
+
+# The inventory panel: the grid starts at (114, 339), 26-pixel cells.
+click:80,330
+wait:1500
+shot:inventory
+
+# A double click on the potion (second cell) uses it: two clicks on one cell within 3 of the panel's ticks.
+dblclick:178,352
+wait:2000
+shot:potion-used
+
+# A double click on the dagger equips it.
+dblclick:203,362
+wait:2000
+shot:dagger-equipped
+
+# The paperdoll button (486-575, 338-358) asks the server for her paperdoll; OK closes it (window 133,13 + 277..367,
+# 254..281).
+click:530,348
+wait:2500
+shot:paperdoll
+click:455,280
+wait:1000
+shot:paperdoll-closed

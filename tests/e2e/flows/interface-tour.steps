@@ -1,0 +1,54 @@
+# After enter-game.steps (heroine, made by new-player.steps): the side panels and their windows. Coordinates are the
+# original's hit boxes on the 640 x 480 canvas (client/game/Sys_mouse.cpp, Ctrl_settings.cpp).
+
+# The game screen opens on the news panel (Packetproces.cpp: the welcome's news lines).
+ingame
+wait:1000
+# The one-time safety comment that greets a new character: its OK button.
+click:418,197
+wait:1000
+shot:news
+
+# Help (590-626, 430-448): the help panel with its index page, and the report window's help options. The report
+# window's Cancel (Sys_mouse.cpp: 92 to 182 right of and 253 to 279 below its corner at 49,15) closes it; a link on the
+# index (Ctrl_help.cpp: 14-pixel lines from y 350; 1.1 Buttons is the sixth) loads that page from help/*.ehf.
+click:608,439
+wait:1500
+shot:help
+click:186,281
+wait:1000
+click:157,427
+wait:1500
+shot:help-page
+
+# Settings (590-626, 410-428): ten switches; private messages (left column, y 427) sends OP_PCHAT both ways.
+click:608,419
+wait:1500
+shot:settings
+click:326,435
+packet:out OP_PCHAT AC_SET
+wait:1000
+shot:settings-private-messages-off
+click:326,435
+packet:out OP_PCHAT AC_DELETE
+wait:1000
+shot:settings-private-messages-on
+
+# Show shadows (right column, y 373): drawn by the client alone, no packet.
+click:566,381
+wait:1500
+shot:settings-shadows-off
+
+# The top bars (Ctrl_gamebars.cpp): a click on a bar shows its numbers for 40 ticks.
+click:156,5
+wait:200
+shot:bar-health
+click:268,5
+wait:200
+shot:bar-mana
+click:379,5
+wait:200
+shot:bar-stamina
+click:488,5
+wait:200
+shot:bar-experience

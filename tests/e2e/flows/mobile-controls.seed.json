@@ -1,0 +1,11 @@
+{
+  "heroine": {
+    "privilege": 0,
+    "nav_map": 1,
+    "nav_x": 12,
+    "nav_y": 9,
+    "stat_constitution": 40,
+    "eq_weapon": 21,
+    "hp_now": 60
+  }
+}

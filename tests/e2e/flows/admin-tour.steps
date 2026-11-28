@@ -1,0 +1,77 @@
+# After enter-game.steps, for heroine seeded by items.seed.json (gold, potions, a dagger, armor, gloves; a locker
+# and bank gold; admin level 4), standing where new-player.steps left her. Each step checks the packets each way
+# (packet:), so a feature that does not happen fails the run. Coordinates are the original's hit boxes on the 640 x 480 canvas.
+
+# The game screen up, however long the downloads took.
+ingame
+wait:1000
+
+# The one-time safety comment that greets a new character: its OK button.
+click:418,197
+wait:1000
+
+# Drop: the Cleric Costume (the armor in the fifth inventory cell) dragged onto the tile right of her (tile (1, 0):
+# 344,174), then picked up again with a click on that tile (MapItems, Sys_mouse.cpp: OP_ITEM AC_PICKUP).
+click:80,330
+wait:1500
+drag:230,352,344,174
+packet:out OP_ITEM AC_DROP
+packet:in OP_ITEM AC_DROP
+wait:1500
+shot:item-dropped
+click:344,174
+packet:out OP_ITEM AC_PICKUP
+packet:in OP_ITEM AC_PICKUP
+wait:1500
+shot:item-picked-up
+
+# Inventory (row 30): a double click uses an item (InventoryController::UseItem): the potion in the third cell sends
+# the use request, the gloves (eighth and ninth cells) the equip request to the paperdoll.
+dblclick:180,352
+packet:out OP_ITEM AC_DO
+packet:in OP_ITEM AC_RESULT
+wait:1000
+dblclick:296,362
+packet:out OP_PAPERDOLL AC_ADD
+packet:in OP_PAPERDOLL AC_UPDATE
+wait:1000
+shot:item-used-and-equipped
+
+# Admin: a quake of strength 3 ($q), a map's music to her ($v 9: map 5's tune).
+type:$q 3
+key:Enter
+packet:in OP_EFFECT
+wait:2500
+shot:quake
+type:$v 9
+key:Enter
+packet:in OP_MUSIC
+wait:1500
+
+# The memo window (Ctrl_memo.cpp): $p lists a player's stats in it, $i the inventory, the locker and the bank gold
+# (here her own: the seed puts a dagger and a harp in her locker and 750 gold in the bank); its Cancel is 92 to 182
+# right of and 253 to 279 below its corner at 49,15.
+type:$p heroine
+key:Enter
+packet:in OP_ADMIN AC_PRIVATE
+wait:1500
+shot:memo-stats
+click:186,281
+wait:1000
+type:$i heroine
+key:Enter
+packet:in OP_ADMIN AC_LIST
+wait:1500
+shot:memo-inventory
+click:186,281
+wait:1000
+
+# A warp to the middle of map 5 ($y 5): the server's warp (OP_MAP AC_REQUEST), the map file from the server
+# (AC_GET, then AC_UPDATE with the new map's players and npcs), the new map drawn.
+type:$y 5
+key:Enter
+packet:in OP_MAP AC_REQUEST
+packet:out OP_MAP AC_GET
+packet:in OP_MAP AC_UPDATE
+wait:6000
+shot:warped-to-map-5

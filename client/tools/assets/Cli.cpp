@@ -1,0 +1,344 @@
+#include "Cli.h"
+
+#include "Assets.h"
+#include "Files.h"
+#include "SoundFont.h"
+
+#include "verity/tools/Process.h"
+#include "verity/tools/ToolMain.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <map>
+#include <optional>
+#include <regex>
+#include <thread>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
+#include <shellapi.h>
+#endif
+
+namespace fs = std::filesystem;
+
+namespace verity::tools::assets {
+
+std::vector<std::string> Utf8Arguments(int argc, char** argv)
+{
+#ifdef _WIN32
+    (void)argc;
+    (void)argv;
+    std::vector<std::string> out;
+    int count = 0;
+    LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (wide == nullptr) {
+        return out;
+    }
+    for (int i = 1; i < count; ++i) {
+        const int size = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, nullptr, 0, nullptr, nullptr);
+        std::string text(static_cast<std::size_t>(size > 0 ? size - 1 : 0), '\0');
+        if (size > 1) {
+            WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, text.data(), size, nullptr, nullptr);
+        }
+        out.push_back(std::move(text));
+    }
+    LocalFree(wide);
+    return out;
+#else
+    return std::vector<std::string>(argv + 1, argv + argc);
+#endif
+}
+
+namespace {
+
+constexpr const char* kAssetsUsage =
+    R"(usage: verity-assets [--from DIR] [--out DIR] [--server HOST:PORT | --site-server HOST:PORT]
+                     [--map-index DIR] [--music-bank FILE] [--fonts DIR]
+                     [--text-quality nonantialiased|antialiased|cleartype] [--fonts-only] [--manifest-only]
+
+The asset step: your own copy of the 0.0.28 client's data, and the fonts, into the assets/ folder a site serves
+beside the web package's index.html, with the manifest, bitmap packs, start-up packs and compressed copies the page
+reads.
+
+  --from DIR         the folder holding the client's gfx/, sfx/, mfx/, jbox/, data/, pub/, maps/, help/, screen/ and
+                     config/ (default: VERITY_GAME_DATA's GameClient/src). The files are copied unchanged.
+  --out DIR          the assets folder to fill (default: assets/ in the current folder)
+  --site-server HOST:PORT  config/setup.ini's Host= and Port= for an operator's site: HOST a DNS name or an IPv4
+                     address, PORT the one the page dials (443 behind an https proxy, or the server's ws_port)
+  --server HOST:PORT the same two lines for the local verity-server: a loopback host and a high port
+  --map-index DIR    verity/map-index.json from the server's maps/
+  --music-bank FILE  a local copy of the music's SoundFont (GeneralUser GS, checked by its SHA-256) instead of the
+                     download
+  --fonts DIR        the faces to copy (.eofont files with their licences; default: fonts/ beside this program,
+                     else drawn by verity_fontgen on Windows)
+  --text-quality Q   GDI's lfQuality for faces drawn here (default nonantialiased)
+  --fonts-only       only the fonts (and the manifest)
+  --manifest-only    only the manifest and the compressed copies (after the data changed)
+)";
+
+constexpr const char* kSoundfontUsage =
+    R"(usage: verity-soundfont [--bank FILE] [--out DIR]
+
+The music bank: GeneralUser GS at its pinned commit, downloaded (four tries) or read from --bank and checked by its
+SHA-256, cut to the presets and notes the game's MIDI files (assets/mfx/ and assets/jbox/) play, and written with
+its licence.
+
+  --bank FILE    a local copy of GeneralUser-GS.sf2 instead of the download
+  --out DIR      where the bank goes (default: assets/verity/music/)
+)";
+
+// One option: a flag, or one that takes a value (from `choices` when it has any).
+struct Option {
+    const char* name;
+    bool value;
+    std::vector<std::string> choices;
+};
+
+struct Given {
+    std::map<std::string, std::vector<std::string>> values; // every value, in order
+    std::vector<std::string> flags;
+    std::vector<std::string> positional;
+
+    bool flag(const std::string& name) const { return std::find(flags.begin(), flags.end(), name) != flags.end(); }
+    // The last value given; an empty one counts as not given.
+    std::optional<std::string> value(const std::string& name) const
+    {
+        const auto found = values.find(name);
+        if (found == values.end() || found->second.back().empty()) {
+            return std::nullopt;
+        }
+        return found->second.back();
+    }
+};
+
+[[noreturn]] void Usage(const std::string& why)
+{
+    throw tools::ExitError(why, 2);
+}
+
+// An argument that is a value, not an option: it does not start with '-', or it is "-", a negative number or holds a
+// space (an option's name never does).
+bool IsValue(const std::string& arg)
+{
+    static const std::regex negative("-[0-9]+|-[0-9]*\\.[0-9]+");
+    return arg.empty() || arg[0] != '-' || arg == "-" || std::regex_match(arg, negative) ||
+           arg.find(' ') != std::string::npos;
+}
+
+// Whole option names, "--name VALUE" or "--name=VALUE". Returns nullopt for --help.
+std::optional<Given> ReadOptions(const std::vector<std::string>& args, const std::vector<Option>& options)
+{
+    Given given;
+    bool optionsEnded = false;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const std::string& arg = args[i];
+        if (optionsEnded || IsValue(arg)) {
+            given.positional.push_back(arg);
+            continue;
+        }
+        if (arg == "-h" || arg == "--help") {
+            return std::nullopt;
+        }
+        if (arg == "--") {
+            optionsEnded = true;
+            continue;
+        }
+        const std::size_t equals = arg.rfind("--", 0) == 0 ? arg.find('=') : std::string::npos;
+        const std::string name = arg.substr(0, equals);
+        const auto option =
+            std::find_if(options.begin(), options.end(), [&](const Option& o) { return name == o.name; });
+        if (option == options.end()) {
+            Usage("unrecognized arguments: " + arg);
+        }
+        if (!option->value) {
+            if (equals != std::string::npos) {
+                Usage("argument " + name + ": ignored explicit argument '" + arg.substr(equals + 1) + "'");
+            }
+            given.flags.push_back(name);
+            continue;
+        }
+        std::string value;
+        if (equals != std::string::npos) {
+            value = arg.substr(equals + 1);
+        } else if (i + 1 < args.size() && IsValue(args[i + 1])) {
+            value = args[++i];
+        } else {
+            Usage("argument " + name + ": expected one argument");
+        }
+        if (!option->choices.empty() &&
+            std::find(option->choices.begin(), option->choices.end(), value) == option->choices.end()) {
+            std::string choices;
+            for (const std::string& choice : option->choices) {
+                choices += (choices.empty() ? "" : ", ") + choice;
+            }
+            Usage("argument " + name + ": invalid choice: '" + value + "' (choose from " + choices + ")");
+        }
+        given.values[name].push_back(value);
+    }
+    return given;
+}
+
+std::optional<std::string> Environment(const char* name)
+{
+    const tools::Environment env = tools::CurrentEnvironment();
+    const auto found = env.find(name);
+    if (found == env.end() || found->second.empty()) {
+        return std::nullopt;
+    }
+    return found->second;
+}
+
+void Say(const std::string& line)
+{
+    std::fputs((line + "\n").c_str(), stdout);
+    std::fflush(stdout);
+}
+
+void Sleep(int seconds)
+{
+    std::this_thread::sleep_for(std::chrono::seconds(seconds));
+}
+
+// A file the tools package keeps beside the programs, else the repository's (the current folder's) copy.
+fs::path Beside(const std::string& name, const fs::path& inRepository)
+{
+    const fs::path packaged = ProgramFolder() / PathFromUtf8(name);
+    return Exists(packaged) ? packaged : inRepository / PathFromUtf8(name);
+}
+
+int Run(const std::function<int()>& body)
+{
+    try {
+        return body();
+    } catch (const AssetError& e) {
+        throw tools::ExitError(e.what(), 1);
+    }
+}
+
+} // namespace
+
+int AssetsTool(const std::vector<std::string>& args, const char* version)
+{
+    const std::vector<Option> options = {
+        {"--from", true, {}},        {"--out", true, {}},
+        {"--fonts", true, {}},       {"--text-quality", true, {"nonantialiased", "antialiased", "cleartype"}},
+        {"--server", true, {}},      {"--site-server", true, {}},
+        {"--fonts-only", false, {}}, {"--manifest-only", false, {}},
+        {"--map-index", true, {}},   {"--music-bank", true, {}},
+    };
+    const std::optional<Given> given = ReadOptions(args, options);
+    if (!given) {
+        std::printf("verity-assets %s\n%s", version, kAssetsUsage);
+        return 0;
+    }
+    if (!given->positional.empty()) {
+        Usage("unrecognized arguments: " + given->positional.front());
+    }
+    if (given->values.count("--server") != 0 && given->values.count("--site-server") != 0) {
+        Usage("argument --site-server: not allowed with argument --server");
+    }
+    return Run([&] {
+        const bool fontsOnly = given->flag("--fonts-only");
+        const bool manifestOnly = given->flag("--manifest-only");
+        const fs::path repository = fs::current_path();
+        fs::path out = repository / "assets";
+        const std::optional<std::string> siteServer = given->value("--site-server");
+        if (siteServer) {
+            SiteAddress(*siteServer); // a wrong address stops the run before anything is copied
+        }
+        std::optional<fs::path> source;
+        if (const std::optional<std::string> from = given->value("--from")) {
+            source = PathFromUtf8(*from);
+        } else if (const std::optional<std::string> data = Environment("VERITY_GAME_DATA")) {
+            source = PathFromUtf8(*data) / "GameClient" / "src";
+        }
+        if (!source && !fontsOnly && !manifestOnly) {
+            throw AssetError("pass --from <the 0.0.28 client folder> (or set VERITY_GAME_DATA to a folder laid out "
+                             "as the 0.0.28 archive)");
+        }
+        if (const std::optional<std::string> given_out = given->value("--out")) {
+            out = fs::absolute(PathFromUtf8(*given_out));
+        }
+        std::optional<fs::path> fonts;
+        if (const std::optional<std::string> folder = given->value("--fonts")) {
+            fonts = PathFromUtf8(*folder);
+        } else if (IsFolder(ProgramFolder() / "fonts")) {
+            fonts = ProgramFolder() / "fonts"; // the tools package's faces
+        }
+        LowerOwnPriority();
+        AssetStep step(out, Say);
+        if (const std::optional<std::string> maps = given->value("--map-index")) {
+            step.WriteMapIndex(PathFromUtf8(*maps));
+        }
+        const fs::path startupList = Beside("startup-assets.json", repository / "client" / "tools");
+        if (manifestOnly) {
+            step.WriteManifest(startupList);
+            return 0;
+        }
+        if (!fontsOnly) {
+            step.CopyData(*source);
+            BankStep bank;
+            bank.assets = out;
+            bank.out = out / "verity" / "music";
+            if (const std::optional<std::string> local = given->value("--music-bank")) {
+                bank.local = PathFromUtf8(*local);
+            }
+            bank.packagedLicence = ProgramFolder() / PinnedLicence().name;
+            bank.wait = Sleep;
+            bank.say = Say;
+            MakeBank(bank);
+        }
+        if (fonts) {
+            step.CopyFonts(*fonts);
+        } else {
+            step.DrawFonts(repository / "build" / "client-native-debug" / "verity_fontgen.exe",
+                           given->value("--text-quality").value_or("nonantialiased"));
+        }
+        if (const std::optional<std::string> server = given->value("--server")) {
+            const auto [host, port] = LocalAddress(*server);
+            step.PointAt(host, port);
+        } else if (siteServer) {
+            const auto [host, port] = SiteAddress(*siteServer);
+            step.PointAt(host, port);
+        }
+        step.WriteManifest(startupList);
+        return 0;
+    });
+}
+
+int SoundfontTool(const std::vector<std::string>& args, const char* version)
+{
+    if (args.size() == 1 && args[0] == "--version") {
+        std::printf("verity-soundfont %s\n", version);
+        return 0;
+    }
+    const std::optional<Given> given = ReadOptions(args, {{"--bank", true, {}}, {"--out", true, {}}});
+    if (!given) {
+        std::printf("verity-soundfont %s\n%s", version, kSoundfontUsage);
+        return 0;
+    }
+    if (!given->positional.empty()) {
+        Usage("unrecognized arguments: " + given->positional.front());
+    }
+    return Run([&] {
+        BankStep bank;
+        bank.assets = fs::absolute("assets");
+        bank.out = given->value("--out") ? PathFromUtf8(*given->value("--out")) : bank.assets / "verity" / "music";
+        if (const std::optional<std::string> local = given->value("--bank")) {
+            bank.local = PathFromUtf8(*local);
+        }
+        bank.packagedLicence = ProgramFolder() / PinnedLicence().name;
+        bank.wait = Sleep;
+        bank.say = Say;
+        LowerOwnPriority();
+        MakeBank(bank);
+        return 0;
+    });
+}
+
+} // namespace verity::tools::assets

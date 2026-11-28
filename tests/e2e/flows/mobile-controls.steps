@@ -1,0 +1,77 @@
+# A whole session on a phone with the touch controls only (client/web/verity-controls.js) and the keyboard that
+# follows the game's text boxes (verity-touch.js), for tester/heroine seeded by mobile-controls.seed.json (map 1 by the
+# snakes' spawn at 12,9, a dagger, privilege 0). Run in both orientations:
+#   mobile.mjs <build> --server --server-reuse --seed flows/mobile-controls.seed.json --steps-file THIS
+#   ... --width 412 --height 915   (portrait: the controls below the picture)
+
+# The login typed on the phone: Play Game gives the account box the focus, so the keyboard comes up by itself; Tab
+# moves to the password box and it stays; the tap on Connect, outside every box, puts it away.
+wait:8000
+keyboard:down
+tap:115,340
+keyboard:up
+type:tester
+key:Tab
+wait:600
+type:secret12
+wait:800
+tap:405,402
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:555,106
+# In the game once her figure stands on the map (the map and its data downloaded: before that the map area is black).
+at:60
+wait:1500
+shot:in-game
+pageshot:in-game
+# The chat line has the focus, but the keyboard waits until it is asked for; a tap on a game button (the inventory)
+# does not bring it up either.
+keyboard:down
+tap:80,330
+wait:1500
+keyboard:down
+
+# The pad: a touch on its right arm holds the right arrow key, and she walks.
+at
+pad:right@250
+moved
+shot:pad-walked
+
+# Attack: the pad turns her to a snake, Attack (Ctrl, held while touched) swings until it dies.
+attack:6
+packet:out OP_ATTACK
+shot:attacked
+
+# Sit on the floor and stand (F11, OP_REST), and an emote (the number pad's 1: Happy) from the Emote page.
+wait:1500
+control:sit
+packet:out OP_REST
+wait:2000
+shot:sitting
+pageshot:controls-sitting
+control:sit
+packet:out OP_REST
+wait:2000
+control:emotes
+wait:300
+pageshot:emote-page
+control:emote-happy
+packet:out OP_EMOTE
+shot:emote
+
+# Chat: the Chat control brings the keyboard up on the chat line (the screen 260 px shorter, as a phone's keyboard
+# leaves it: the game lifted onto it); Enter says the line and puts it away.
+control:chat
+keyboard:up
+osk:260
+pageshot:chat-keyboard
+type:hello from the phone
+key:Enter
+said:hello from the phone
+keyboard:down
+osk:0
+wait:1000
+shot:chatted
+pageshot:chatted
+touchlog

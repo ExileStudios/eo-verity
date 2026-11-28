@@ -1,0 +1,24 @@
+# duo.mjs, player a (heroine), after new-player.steps: sees b arrive, sends b a private message, watches b walk and
+# play an emote, opens b's paperdoll from the player menu (a right click on b; test builds) and closes it, then stays
+# while b answers.
+# The safety comment comes a moment after the game screen: wait for it before its OK.
+wait:3000
+click:418,197
+wait:12000
+shot:a-sees-b
+type:!hero hello from heroine
+key:Enter
+wait:3000
+shot:a-sent-pm
+wait:12000
+shot:a-saw-b-move
+playermenu:0
+packet:out OP_PAPERDOLL
+packet:in OP_PAPERDOLL
+wait:1000
+shot:a-paperdoll-of-b
+click:455,280
+wait:1000
+shot:a-paperdoll-closed
+wait:12000
+shot:a-end

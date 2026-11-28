@@ -1,0 +1,33 @@
+# After enter-game.steps, for heroine seeded by jukebox.seed.json (500 gold): on map 14 two tiles below the jukebox at
+# 16,1. A click on its tile opens it (OP_MUSIC AC_OPEN). Its window (at 185,53) has two rows 37 pixels apart from y
+# 105: the song (a click picks the next) and the request, which asks first (25 gold; OK at 324,196) and sends it
+# (OP_MUSIC AC_PLAY); the server takes the gold (OP_MUSIC AC_UPDATE: the window closes) and plays the song to the map
+# (OP_MUSIC AC_DO). Opened again while it plays, the request is refused by the game itself (the jukebox is busy).
+# Row 51.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+click:376,126
+packet:out OP_MUSIC AC_OPEN
+packet:in OP_MUSIC AC_OPEN@15
+wait:1000
+click:315,123
+wait:500
+shot:jukebox
+click:315,160
+wait:800
+shot:jukebox-ask
+click:324,196
+packet:out OP_MUSIC AC_PLAY
+packet:in OP_MUSIC AC_UPDATE@15
+packet:in OP_MUSIC AC_DO@15
+wait:1500
+click:376,126
+packet:out OP_MUSIC AC_OPEN
+packet:in OP_MUSIC AC_OPEN@15
+wait:1000
+click:315,160
+wait:800
+shot:jukebox-busy

@@ -1,0 +1,9 @@
+# A long session in game (after enter-game.steps): call:soak walks, chats and clicks for --soak minutes,
+# sampling what could build up each minute (lib/soak.mjs).
+
+# The one-time safety comment of a new character (a click on the map otherwise).
+click:418,197
+wait:1000
+shot:soak-start
+call:soak
+shot:soak-end

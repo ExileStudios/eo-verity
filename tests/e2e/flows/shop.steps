@@ -1,0 +1,55 @@
+# After enter-game.steps, for heroine seeded by shop.seed.json (1000 gold, five of item 258): on map 193 below Cyndi
+# (npc 100, the Cyndi Item Shop, which sells, buys item 258 and crafts a dagger from two of them). The shop window
+# (at 49,13) lists rows 37 pixels apart from y 63: on its menu Buy, Sell and Craft; its Back button at 143,280.
+# Buy: the dagger (the first row) opens the amount box (OK at 294,208, the amount 1), then a question (OK at 324,196),
+# then the request (OP_SHOP AC_BUY both ways). Sell: item 258, the same two boxes (OP_SHOP AC_SELL both ways). Craft:
+# the dagger opens the large box with its recipe (OK at 324,228), then the request (OP_SHOP AC_NEW both ways). Row 41.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+npc:100
+packet:out OP_SHOP AC_OPEN
+packet:in OP_SHOP AC_OPEN@15
+wait:1000
+shot:shop
+click:150,81
+wait:800
+click:150,81
+wait:800
+click:294,208
+wait:800
+shot:buy-ask
+click:324,196
+packet:out OP_SHOP AC_BUY
+packet:in OP_SHOP AC_BUY@15
+wait:1000
+shot:bought
+click:143,280
+wait:800
+click:150,118
+wait:800
+shot:sell-list
+click:150,81
+wait:800
+click:294,208
+wait:800
+shot:sell-ask
+click:324,196
+packet:out OP_SHOP AC_SELL
+packet:in OP_SHOP AC_SELL@15
+wait:1000
+click:143,280
+wait:800
+click:150,155
+wait:800
+shot:craft-list
+click:150,81
+wait:800
+shot:craft-recipe
+click:324,228
+packet:out OP_SHOP AC_NEW
+packet:in OP_SHOP AC_NEW@15
+wait:1000
+shot:crafted

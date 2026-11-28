@@ -1,0 +1,9 @@
+{
+  "drawing": {
+    "default": "modern",
+    "playerChoice": true
+  },
+  "server": {
+    "path": "/"
+  }
+}

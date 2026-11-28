@@ -1,0 +1,11 @@
+build/
+out/
+.cache/
+node_modules/
+*.sqlite
+/assets/
+/third_party/emsdk/
+__pycache__/
+# The server's operator settings can hold a database password; only the example is tracked.
+config/verity.ini
+**/config/verity.ini

@@ -1,0 +1,30 @@
+# In game after enter-game.steps: Ctrl+V pastes the clipboard into the empty chat line (Sys_keyboard.cpp), and Enter
+# sends it as a local chat line (OP_CHAT out, its text in NAME-packets.json). The paste: step puts the text on the
+# browser's clipboard and presses a real Ctrl+V; the page reads the clipboard before the game sees V
+# (verity-loader.js, bridgePaste).
+#
+# The original's quirks: the game types letters from the keyboard state and only the paste looks at Ctrl, so V still
+# down on the next poll, the line no longer empty, types a "v" after the pasted text; with nothing to paste the
+# first poll types it. So, as the original's code reads, the lines sent are "vtyped after", then
+# "pasted from the clipboardv". And a Ctrl+V into the empty line counts as a chat message for the flood limit
+# (RecordChatMessage: at 3 recent messages the chat waits about half a minute; one is forgotten every 44 ticks of
+# the 120 ms timer), so the flow waits for two to be forgotten before the second Ctrl+V.
+click:418,197
+wait:1000
+
+# With the clipboard refused, the held keys go on after at most 300 ms with nothing pasted, and the keys after them
+# type as usual.
+paste-refused:refused clipboard
+wait:500
+type:typed after
+key:Enter
+packet:out OP_CHAT
+wait:12000
+
+paste:pasted from the clipboard
+wait:500
+shot:chat-pasted
+key:Enter
+packet:out OP_CHAT
+wait:1500
+shot:chat-paste-sent

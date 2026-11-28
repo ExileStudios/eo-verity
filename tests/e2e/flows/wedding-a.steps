@@ -1,0 +1,37 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with wedding.seed.json (both on map 15 below the Priest, npc 114,
+# level 10, in wedding clothes, each with the other's marriage approval: the first three letters of the partner's name,
+# as the law npc's approval stores them). Once b is in view (hover:player waits for b: the request names a player who
+# must be on the map), a talks to the priest (OP_PRIEST AC_OPEN both ways), agrees in the large box (OK at 324,228) and
+# names b in the input box (OK at 260,211): the request (OP_PRIEST AC_REQUEST), which b accepts (wedding-b.steps). The
+# ceremony asks b first, then a (OP_PRIEST AC_RESULT, the vow question; OK at 324,196: OP_PRIEST AC_DO); then the rings
+# (OP_ITEM AC_GIVE) and their effect on the couple (OP_EFFECT AC_SET, AC_UPDATE). Rows 48 and 21. The server runs the
+# ceremony on its one-second clock and gives each partner 10 of its ticks to answer the vow; an answer after that ends
+# the wedding ("something went wrong"), so the flow needs a machine that keeps both the server's clock and the page on
+# time (under a build, ticks stretched to 4 s and the page's answer came 50 s late).
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+hover:player
+npc:114
+packet:out OP_PRIEST AC_OPEN
+packet:in OP_PRIEST AC_OPEN@15
+wait:1000
+shot:priest
+click:324,228
+wait:800
+type:hero
+click:260,211
+packet:out OP_PRIEST AC_REQUEST
+packet:in OP_PRIEST AC_RESULT@420
+wait:800
+shot:vow
+click:324,196
+packet:out OP_PRIEST AC_DO
+packet:in OP_ITEM AC_GIVE@240
+packet:in OP_EFFECT AC_SET@120
+packet:in OP_EFFECT AC_UPDATE@120
+wait:1500
+shot:married
+wait:5000

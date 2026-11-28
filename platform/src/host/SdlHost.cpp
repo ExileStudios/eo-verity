@@ -1,0 +1,557 @@
+// The SDL3 host: one 640 x 480 window (the browser canvas, or SDL's offscreen driver natively), its input, the
+// audio device fed by the software mixer, and the clock.
+#include "SdlHost.h"
+
+#include "KeyMap.h"
+
+#include <verity/audio/Mixer.h>
+#include <verity/gfx/Convert.h>
+
+#include <SDL3/SDL.h>
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#endif
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+namespace verity::host {
+
+namespace {
+
+constexpr int kWindowWidth = 640;
+constexpr int kWindowHeight = 480;
+constexpr int kAudioChunkFrames = 1024;
+
+unsigned ShiftFromModifiers(SDL_Keymod modifiers, SDL_MouseButtonFlags buttons)
+{
+    unsigned shift = 0;
+    if (modifiers & SDL_KMOD_SHIFT)
+        shift |= kShiftShift;
+    if (modifiers & SDL_KMOD_ALT)
+        shift |= kShiftAlt;
+    if (modifiers & SDL_KMOD_CTRL)
+        shift |= kShiftCtrl;
+    if (buttons & SDL_BUTTON_LMASK)
+        shift |= kShiftLeft;
+    if (buttons & SDL_BUTTON_RMASK)
+        shift |= kShiftRight;
+    if (buttons & SDL_BUTTON_MMASK)
+        shift |= kShiftMiddle;
+    return shift;
+}
+
+int ButtonIndex(Uint8 sdl_button)
+{
+    switch (sdl_button) {
+    case SDL_BUTTON_RIGHT:
+        return 1;
+    case SDL_BUTTON_MIDDLE:
+        return 2;
+    default:
+        return 0;
+    }
+}
+
+void SDLCALL FeedAudio(void*, SDL_AudioStream* stream, int additional_amount, int)
+{
+    // Called on one thread only (SDL's audio thread natively, the page's audio callback on the web): one buffer,
+    // reused, so the callback allocates nothing.
+    static std::vector<std::int16_t> samples;
+    while (additional_amount > 0) {
+        const int frames =
+            std::min(kAudioChunkFrames, additional_amount / (2 * static_cast<int>(sizeof(std::int16_t))));
+        if (frames <= 0)
+            break;
+        samples.assign(static_cast<std::size_t>(frames) * 2, 0);
+        audio::Mixer::Instance().Render(samples);
+        const int bytes = frames * 2 * static_cast<int>(sizeof(std::int16_t));
+        SDL_PutAudioStreamData(stream, samples.data(), bytes);
+        additional_amount -= bytes;
+    }
+}
+
+#if defined(__EMSCRIPTEN__)
+// The page's key events reach SDL only when the program yields (once per loop pass), and SDL stamps each one then,
+// so a slow pass would make a quick tap look simultaneous with its release, or a short hold look long. DirectInput
+// saw the key change when it happened: the time a key event carries here is the browser's own (event.timeStamp,
+// taken when the input arrived), which a capture listener records just before SDL's handler for the same event runs.
+// The bodies are JavaScript, which clang-format would mangle.
+// clang-format off
+EM_JS(void, InstallKeyTimeRecorder, (), {
+    Module.verityKeyEvent = null;
+    for (const type of ['keydown', 'keyup'])
+        window.addEventListener(type, (e) => { Module.verityKeyEvent = { down: type === 'keydown', stamp: e.timeStamp }; },
+                                true);
+});
+
+// Milliseconds since the recorded browser event of that direction arrived, consuming it; -1 when there is none.
+EM_JS(double, TakeKeyEventAge, (int down), {
+    const recorded = Module.verityKeyEvent;
+    if (!recorded || recorded.down !== !!down)
+        return -1;
+    Module.verityKeyEvent = null;
+    return Math.max(0, performance.now() - recorded.stamp);
+});
+
+// The pointer events the game received, in window (game) pixels, for the page's tests: the scale modes and the touch
+// layer must land every event on the game pixel under it. The last 64 only; test builds only (VERITY_TEST_HOOKS).
+#if defined(VERITY_TEST_HOOKS)
+EM_JS(void, RecordPointer, (int type, int x, int y, int button), {
+    const log = Module.verityPointerLog || (Module.verityPointerLog = []);
+    log.push([type, x, y, button]);
+    if (log.length > 64)
+        log.shift();
+});
+
+// The loop's pace for the page's tests (tests/e2e/lib/profile.mjs): Module.verityTiming, totals since start.
+EM_JS(void, ShowTiming, (double passes, double ticks, double window_ticks, double presents, double late_sum_ms,
+                         double late_max_ms), {
+    const timing = Module.verityTiming || (Module.verityTiming = {});
+    timing.passes = passes;
+    timing.ticks = ticks;
+    timing.windowTicks = window_ticks;
+    timing.presents = presents;
+    timing.lateSumMs = late_sum_ms;
+    timing.lateMaxMs = late_max_ms;
+    timing.at = performance.now();
+});
+#endif
+
+// The frame for the page (client/web/verity-present.js): where its RGBA bytes are, and a serial that changes with each
+// Present. The page uploads the latest frame once per animation frame (one putImageData or one texture upload), in
+// step with the display, and never copies it before then. verityFrameBytes reads the bytes in place (HEAPU8 is the
+// current view of the memory, also after it grows). convert_ms: what this Present took (the cost breakdown).
+// changed: how many Presents so far showed a picture different from the one before (the corner's frame counter: the
+// game presents on every idle pass, once per display refresh, but its picture changes only when something moved).
+EM_JS(void, ShowFrame, (const std::uint8_t* rgba, int width, int height, double convert_ms, double changed), {
+    if (!Module.verityFrame) {
+        Module.verityFrame = { serial: 0 };
+        Module.verityFrameBytes = (start, length) => HEAPU8.subarray(start, start + length);
+    }
+    const frame = Module.verityFrame;
+    frame.pointer = rgba;
+    frame.width = width;
+    frame.height = height;
+    frame.convertMs = convert_ms;
+    frame.changed = changed;
+    frame.serial += 1;
+});
+
+// A wait (Host::Sleep, Host::WaitForMessage): `ms`, then, while the frame presented last is not on the screen yet,
+// on until the page's next animation frame has put it there (at most kFrameWaitMs more: a hidden page has none).
+// The original drew a frame on every idle pass, a few hundred a second; a browser shows one per display refresh, and
+// the frames drawn between two refreshes are never seen. Waiting for the refresh draws one frame per refresh, and
+// the timer ticks that fell due meanwhile run first, all of them (Scheduler::RunDue), so the game runs at the same
+// speed. When the frame is on screen already, the wait goes on `idle_ms` more (Host::SleepThenIdle: until the next
+// timer is due). Input or a WebSocket message ends the wait early: from the start when `for_message` (the
+// application loop's wait for a message), otherwise only in the part past `ms` (a Sleep lasts at least what was asked).
+// The page's listeners call Module.verityWake (InstallWakeListeners); the wake after an animation frame is posted, so
+// the display paints before the program runs again.
+EM_ASYNC_JS(void, WaitForWake, (double ms, int for_message, double idle_ms), {
+    const kFrameWaitMs = 50;
+    await new Promise((resolve) => {
+        let timer = 0;
+        let refresh = 0;
+        const wake = () => {
+            clearTimeout(timer);
+            if (refresh)
+                cancelAnimationFrame(refresh);
+            Module.verityWake = null;
+            resolve();
+        };
+        const untilShown = () => {
+            const frame = Module.verityFrame;
+            if (!Module.verityPresenting || !frame || frame.serial === Module.verityShownSerial) {
+                if (idle_ms > 0) {
+                    Module.verityWake = wake;
+                    timer = setTimeout(wake, idle_ms);
+                } else {
+                    wake();
+                }
+                return;
+            }
+            Module.verityWake = wake;
+            refresh = requestAnimationFrame(() => {
+                refresh = 0;
+                Module.verityWakeSoon();
+            });
+            timer = setTimeout(wake, kFrameWaitMs);
+        };
+        if (for_message)
+            Module.verityWake = wake;
+        timer = setTimeout(untilShown, ms);
+    });
+});
+
+// Input wakes the loop after the browser has handed the event to SDL (a message posted from the listener runs as
+// its own task, after every listener of the event).
+EM_JS(void, InstallWakeListeners, (), {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => { if (Module.verityWake) Module.verityWake(); };
+    const post = () => channel.port2.postMessage(0);
+    for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup',
+                        'mousemove', 'wheel', 'touchstart', 'touchmove', 'touchend', 'focus', 'blur'])
+        window.addEventListener(type, post, { capture: true, passive: true });
+    Module.verityWakeSoon = post;
+});
+
+// The clipboard text the page read for the Ctrl+V it is passing on (verity-loader.js, bridgePaste): SDL's web port
+// has no clipboard of its own. The caller frees it.
+EM_JS(char*, PageClipboardText, (), {
+    const text = Module.verityClipboardText ? Module.verityClipboardText() : "";
+    return stringToNewUTF8(text);
+});
+// clang-format on
+
+bool SDLCALL StampKeyEvents(void*, SDL_Event* event)
+{
+    if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) {
+        const double age_ms = TakeKeyEventAge(event->type == SDL_EVENT_KEY_DOWN ? 1 : 0);
+        constexpr double kMaxAgeMs = 10'000;
+        const Uint64 now = SDL_GetTicksNS();
+        if (age_ms >= 0 && age_ms < kMaxAgeMs) {
+            const auto age_ns = static_cast<Uint64>(age_ms * static_cast<double>(SDL_NS_PER_MS));
+            event->key.timestamp = age_ns < now ? now - age_ns : 0;
+        }
+    }
+    return true;
+}
+#endif
+
+} // namespace
+
+SdlHost::SdlHost(const Options& options) : options_(options)
+{
+#if !defined(__EMSCRIPTEN__)
+    // Natively the window is never shown: SDL's offscreen driver (or dummy) only.
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, options.native_video_driver.c_str());
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+#endif
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+        error_ = SDL_GetError();
+        return;
+    }
+#if defined(__EMSCRIPTEN__)
+    // Before the window: SDL's key listeners, added with it, must run after the recorder.
+    InstallKeyTimeRecorder();
+    InstallWakeListeners();
+    SDL_SetEventFilter(StampKeyEvents, nullptr);
+#endif
+    window_ = SDL_CreateWindow("Endless Online", kWindowWidth, kWindowHeight, 0);
+    if (!window_) {
+        error_ = SDL_GetError();
+        return;
+    }
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        const SDL_AudioSpec spec{SDL_AUDIO_S16, audio::Mixer::kOutputChannels, audio::Mixer::kOutputRate};
+        audio_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, FeedAudio, nullptr);
+        if (audio_)
+            SDL_ResumeAudioStreamDevice(audio_);
+    }
+    start_ns_ = SDL_GetTicksNS();
+    ok_ = true;
+}
+
+void SdlHost::ReportTiming(const TimingReport& report)
+{
+    timing_ = report;
+#if defined(__EMSCRIPTEN__) && defined(VERITY_TEST_HOOKS)
+    ShowTiming(static_cast<double>(report.passes), static_cast<double>(report.multimedia_ticks),
+               static_cast<double>(report.window_ticks), static_cast<double>(frames_presented_), report.late_sum_ms,
+               report.late_max_ms);
+#endif
+}
+
+SdlHost::~SdlHost()
+{
+    // VERITY_TIMING=1: the loop's pace over the whole run, for comparing with the web build
+    // (tests/e2e/lib/profile.mjs).
+    const char* timing = SDL_getenv("VERITY_TIMING");
+    if (timing && *timing == '1') {
+        const double seconds = static_cast<double>(NowMs()) / 1000.0;
+        const double ticks = static_cast<double>(timing_.multimedia_ticks);
+        std::fprintf(stderr,
+                     "verity: timing %.1f s: %.2f passes/s, %.2f ticks/s, %.2f window ticks/s, %.2f frames/s, "
+                     "tick lateness mean %.2f ms max %.2f ms\n",
+                     seconds, static_cast<double>(timing_.passes) / seconds, ticks / seconds,
+                     static_cast<double>(timing_.window_ticks) / seconds,
+                     static_cast<double>(frames_presented_) / seconds, ticks > 0 ? timing_.late_sum_ms / ticks : 0.0,
+                     timing_.late_max_ms);
+    }
+    if (!options_.screenshot_path.empty() && last_frame_)
+        SaveFrame(options_.screenshot_path);
+    if (audio_)
+        SDL_DestroyAudioStream(audio_);
+    if (window_)
+        SDL_DestroyWindow(window_);
+    SDL_Quit();
+}
+
+std::uint64_t SdlHost::NowMs()
+{
+    return (SDL_GetTicksNS() - start_ns_) / SDL_NS_PER_MS;
+}
+
+void SdlHost::Sleep(std::uint32_t ms)
+{
+#if defined(__EMSCRIPTEN__)
+    // JSPI suspends the wasm stack and returns to the browser's event loop for the duration (WaitForWake).
+    Wait(static_cast<double>(ms), 0, 0);
+#else
+    SDL_Delay(ms);
+#endif
+}
+
+#if defined(__EMSCRIPTEN__)
+void SdlHost::SleepThenIdle(std::uint32_t ms, std::uint32_t idle_ms)
+{
+    Wait(static_cast<double>(ms), 0, static_cast<double>(idle_ms));
+}
+#endif
+
+#if defined(__EMSCRIPTEN__)
+void SdlHost::WaitForMessage(std::uint32_t ms)
+{
+    Wait(static_cast<double>(ms), 1, 0);
+}
+
+// The input the page hands to SDL while the program waits is complete up to the moment the wait ends, provided the
+// page's thread ran throughout. When it did not (the browser got no CPU for a while: another program's load, a
+// throttled tab), the wait ends late, and the input that arrived meanwhile may still be on its way to the page: the
+// timer that ends the wait can run first. Then the input is only known complete up to when the wait should have
+// ended; the ticks after that run on the next pass, after one more turn of the browser's event loop has delivered
+// what was pending (each key event carries its own time, StampKeyEvents). Without this, the ticks of the stall all
+// ran with a key still down whose release had already happened, and the game's key repeat typed it again and again.
+void SdlHost::Wait(double ms, int for_message, double idle_ms)
+{
+    constexpr double kFrameWaitMs = 50; // WaitForWake's longest wait for an animation frame
+    constexpr double kStallMs = 100;    // later than this past the longest wait: the thread was starved
+    const std::uint64_t started = NowMs();
+    WaitForWake(ms, for_message, idle_ms);
+    const std::uint64_t now = NowMs();
+    const auto longest = static_cast<std::uint64_t>(std::ceil(ms + std::max(kFrameWaitMs, idle_ms)));
+    awake_ms_ = static_cast<double>(now - started) > static_cast<double>(longest) + kStallMs ? started + longest : now;
+}
+#endif
+
+std::vector<Event> SdlHost::PollEvents()
+{
+    std::vector<Event> events;
+#if defined(__EMSCRIPTEN__)
+    // The page hands its input to SDL's queue while the program sleeps, so the queue is complete up to the time
+    // the last sleep ended, not up to now.
+    input_known_ms_ = awake_ms_;
+#else
+    // SDL_PollEvent reads the system's queue as it stands now.
+    input_known_ms_ = NowMs();
+#endif
+    SDL_Event sdl;
+    while (SDL_PollEvent(&sdl)) {
+        Event event;
+        event.time_ms = sdl.common.timestamp > start_ns_ ? (sdl.common.timestamp - start_ns_) / SDL_NS_PER_MS : 0;
+        const SDL_MouseButtonFlags buttons = SDL_GetMouseState(nullptr, nullptr);
+        switch (sdl.type) {
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP: {
+            event.type = sdl.type == SDL_EVENT_KEY_DOWN ? EventType::kKeyDown : EventType::kKeyUp;
+            event.virtual_key = VirtualKeyFromScancode(sdl.key.scancode);
+            event.scan_code = DikFromScancode(sdl.key.scancode);
+            event.shift = ShiftFromModifiers(sdl.key.mod, buttons);
+            if (event.virtual_key || event.scan_code)
+                events.push_back(event);
+            break;
+        }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            event.type = sdl.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? EventType::kMouseDown : EventType::kMouseUp;
+            event.button = ButtonIndex(sdl.button.button);
+            event.x = static_cast<int>(sdl.button.x);
+            event.y = static_cast<int>(sdl.button.y);
+            event.shift = ShiftFromModifiers(SDL_GetModState(), buttons);
+            events.push_back(event);
+            break;
+        case SDL_EVENT_MOUSE_MOTION:
+            event.type = EventType::kMouseMove;
+            event.x = static_cast<int>(sdl.motion.x);
+            event.y = static_cast<int>(sdl.motion.y);
+            event.shift = ShiftFromModifiers(SDL_GetModState(), sdl.motion.state);
+            events.push_back(event);
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            if (sdl.wheel.y == 0)
+                break;
+            event.type = EventType::kMouseWheel;
+            event.wheel = sdl.wheel.y > 0 ? 1 : -1;
+            event.x = static_cast<int>(sdl.wheel.mouse_x);
+            event.y = static_cast<int>(sdl.wheel.mouse_y);
+            event.shift = ShiftFromModifiers(SDL_GetModState(), buttons);
+            events.push_back(event);
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            event.type = EventType::kFocusGained;
+            events.push_back(event);
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            event.type = EventType::kFocusLost;
+            events.push_back(event);
+            break;
+        case SDL_EVENT_WINDOW_MINIMIZED:
+            event.type = EventType::kMinimized;
+            events.push_back(event);
+            break;
+        case SDL_EVENT_WINDOW_RESTORED:
+            event.type = EventType::kRestored;
+            events.push_back(event);
+            break;
+        case SDL_EVENT_QUIT:
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            event.type = EventType::kCloseRequested;
+            events.push_back(event);
+            break;
+        default:
+            break;
+        }
+    }
+#if defined(__EMSCRIPTEN__) && defined(VERITY_TEST_HOOKS)
+    for (const Event& event : events)
+        if (event.type == EventType::kMouseDown || event.type == EventType::kMouseUp ||
+            event.type == EventType::kMouseMove)
+            RecordPointer(static_cast<int>(event.type), event.x, event.y, event.button);
+#endif
+    if (options_.exit_after_ms > 0 && NowMs() >= options_.exit_after_ms && !exit_requested_) {
+        exit_requested_ = true;
+        Event close;
+        close.type = EventType::kCloseRequested;
+        close.time_ms = NowMs();
+        events.push_back(close);
+    }
+    return events;
+}
+
+#if defined(__EMSCRIPTEN__)
+void SdlHost::Present(const gfx::PixelBuffer& frame, const gfx::Rect& area)
+{
+    // The client area as RGBA bytes (little-endian 0xAABBGGRR, which is COLORREF's layout with alpha on top), into
+    // the same buffer every time; the page shows it on its next animation frame.
+    const double started = emscripten_get_now();
+    constexpr std::uint32_t kOpaque = 0xFF000000U;
+    const std::size_t count = static_cast<std::size_t>(kWindowWidth) * kWindowHeight;
+    const int width = std::clamp(area.Width(), 0, kWindowWidth);
+    const int height = std::clamp(area.Height(), 0, kWindowHeight);
+    // Any bit that differs from the picture before (the new frame is written over it).
+    std::uint32_t difference = 0;
+    if (rgba_.size() != count || width < kWindowWidth || height < kWindowHeight) {
+        rgba_.assign(count, kOpaque);
+        difference = 1;
+    }
+    const gfx::PixelFormat& format = frame.format();
+    if (format == gfx::kFormatXrgb32) {
+        for (int y = 0; y < height; ++y) {
+            const auto* in = reinterpret_cast<const std::uint32_t*>(frame.Row(area.top + y)) + area.left;
+            std::uint32_t* out = rgba_.data() + static_cast<std::size_t>(y) * kWindowWidth;
+            for (int x = 0; x < width; ++x) {
+                const std::uint32_t v = in[x];
+                const std::uint32_t pixel = kOpaque | ((v & 0xFFU) << 16) | (v & 0xFF00U) | ((v >> 16) & 0xFFU);
+                difference |= out[x] ^ pixel;
+                out[x] = pixel;
+            }
+        }
+    } else if (format.bits_per_pixel == 16) {
+        if (rgba_of_raw_.empty() || !(rgba_table_format_ == format)) {
+            rgba_of_raw_.resize(0x10000);
+            for (std::uint32_t raw = 0; raw < 0x10000; ++raw)
+                rgba_of_raw_[raw] = kOpaque | gfx::ToColorRef(raw, format);
+            rgba_table_format_ = format;
+        }
+        for (int y = 0; y < height; ++y) {
+            const auto* in = reinterpret_cast<const std::uint16_t*>(frame.Row(area.top + y)) + area.left;
+            std::uint32_t* out = rgba_.data() + static_cast<std::size_t>(y) * kWindowWidth;
+            for (int x = 0; x < width; ++x) {
+                const std::uint32_t pixel = rgba_of_raw_[in[x]];
+                difference |= out[x] ^ pixel;
+                out[x] = pixel;
+            }
+        }
+    } else {
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x) {
+                std::uint32_t& out = rgba_[static_cast<std::size_t>(y) * kWindowWidth + x];
+                const std::uint32_t pixel = kOpaque | gfx::ToColorRef(frame.Get(area.left + x, area.top + y), format);
+                difference |= out ^ pixel;
+                out = pixel;
+            }
+    }
+    if (difference != 0)
+        ++frames_changed_;
+    ShowFrame(reinterpret_cast<const std::uint8_t*>(rgba_.data()), kWindowWidth, kWindowHeight,
+              emscripten_get_now() - started, static_cast<double>(frames_changed_));
+    ++frames_presented_;
+}
+#else
+void SdlHost::Present(const gfx::PixelBuffer& frame, const gfx::Rect& area)
+{
+    SDL_Surface* surface = SDL_GetWindowSurface(window_);
+    if (!surface)
+        return;
+    if (!last_frame_ || last_frame_->width() != kWindowWidth || last_frame_->height() != kWindowHeight)
+        last_frame_ = std::make_unique<gfx::PixelBuffer>(kWindowWidth, kWindowHeight, gfx::kFormatXrgb32);
+    // The client area, converted to XRGB8888 (the window surface's format on both builds).
+    last_frame_->Fill(0, 0, kWindowWidth, kWindowHeight, 0);
+    const bool same = frame.format() == gfx::kFormatXrgb32;
+    for (int y = 0; y < std::min(area.Height(), kWindowHeight); ++y)
+        for (int x = 0; x < std::min(area.Width(), kWindowWidth); ++x) {
+            const std::uint32_t raw = frame.Get(area.left + x, area.top + y);
+            last_frame_->Set(x, y,
+                             same ? raw : gfx::FromColorRef(gfx::ToColorRef(raw, frame.format()), gfx::kFormatXrgb32));
+        }
+    SDL_Surface* source = SDL_CreateSurfaceFrom(kWindowWidth, kWindowHeight, SDL_PIXELFORMAT_XRGB8888,
+                                                last_frame_->data(), last_frame_->pitch());
+    if (source) {
+        SDL_BlitSurface(source, nullptr, surface, nullptr);
+        SDL_DestroySurface(source);
+        SDL_UpdateWindowSurface(window_);
+    }
+    ++frames_presented_;
+}
+#endif
+
+std::string SdlHost::ClipboardText()
+{
+#if defined(__EMSCRIPTEN__)
+    char* text = PageClipboardText();
+    std::string result = text ? text : "";
+    std::free(text);
+#else
+    char* text = SDL_GetClipboardText();
+    std::string result = text ? text : "";
+    SDL_free(text);
+#endif
+    return result;
+}
+
+void SdlHost::ShowMessage(const std::string& title, const std::string& text)
+{
+    std::fprintf(stderr, "[%s] %s\n", title.c_str(), text.c_str());
+#if defined(__EMSCRIPTEN__)
+    EM_ASM({ alert(UTF8ToString($0)); }, text.c_str());
+#endif
+}
+
+bool SdlHost::SaveFrame(const std::string& path) const
+{
+    if (!last_frame_)
+        return false;
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(last_frame_->width(), last_frame_->height(), SDL_PIXELFORMAT_XRGB8888,
+                                                 last_frame_->data(), last_frame_->pitch());
+    if (!surface)
+        return false;
+    const bool saved = SDL_SaveBMP(surface, path.c_str());
+    SDL_DestroySurface(surface);
+    return saved;
+}
+
+} // namespace verity::host

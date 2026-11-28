@@ -1,0 +1,12 @@
+# After enter-game.steps, for heroine seeded by chest-locked.seed.json: on map 76 right of the chest at 29,3, which
+# needs key 1 (its chest records), with no key. The client checks the key itself: a click on the chest's tile asks the
+# server nothing and the game says the chest is locked (a message box and a warning line; row 44). chest-key.steps
+# opens the same chest with the key.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+click:280,142
+wait:1500
+shot:chest-locked

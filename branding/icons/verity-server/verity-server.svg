@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>EO Verity server</title>
+  <defs>
+    <radialGradient id="ev-sky" cx="107.5" cy="87" r="199.7" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#17544D"/><stop offset=".6" stop-color="#0A2F2D"/><stop offset="1" stop-color="#041716"/></radialGradient>
+    <linearGradient id="ev-gold" x1="38.6" y1="38.6" x2="197.4" y2="197.4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFE8A8"/><stop offset=".55" stop-color="#F0BF4F"/><stop offset="1" stop-color="#C4861F"/></linearGradient>
+    <linearGradient id="ev-silver" x1="0" y1="38.6" x2="0" y2="197.4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F2F5FF"/><stop offset="1" stop-color="#A9C1F4"/></linearGradient>
+    <path id="ev-moon" d="M61.2 49.7A80.3 80.3 0 1 0 197.5 122.2A77.2 77.2 0 0 1 61.2 49.7Z"/>
+    <mask id="ev-gap" maskUnits="userSpaceOnUse" x="18.6" y="18.6" width="198.7" height="198.7">
+      <rect x="18.6" y="18.6" width="198.7" height="198.7" fill="#fff"/>
+      <use href="#ev-moon" fill="#000" stroke="#000" stroke-width="10.8" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#ev-sky)"/>
+  <rect x="0.5" y="0.5" width="255" height="255" rx="55.5" fill="none" stroke="#FFE8A8" stroke-opacity=".14" stroke-width="1"/>
+  <path d="M183.8 47.5Q185.1 54.6 192.2 56Q185.1 57.4 183.8 64.5Q182.4 57.4 175.3 56Q182.4 54.6 183.8 47.5Z" fill="#FFE8A8" opacity="0.95"/>
+  <path d="M200.7 76.5Q201.3 79.8 204.6 80.4Q201.3 81.1 200.7 84.4Q200 81.1 196.7 80.4Q200 79.8 200.7 76.5Z" fill="#FFE8A8" opacity="0.7"/>
+  <path d="M81.9 66.9H100.2L126.2 136.7L149.5 66.9H157.3L122.7 170.8H120.6ZM73.7 66.9H106.3V70.5Q101.6 70.5 104.3 77.7L109.3 91.3H91L85.9 77.7Q83.3 70.5 73.7 70.5ZM143.9 66.9H164.5V70.5Q156.1 70.5 153.7 77.7L149.2 91.3H141.3L145.9 77.7Q148.3 70.5 143.9 70.5Z" fill="url(#ev-silver)" mask="url(#ev-gap)"/>
+  <use href="#ev-moon" fill="url(#ev-gold)"/>
+  <circle cx="200" cy="200" r="53" fill="#041716"/>
+  <circle cx="200" cy="200" r="44" fill="#4FD8AE"/>
+  <g transform="translate(200 200) scale(1.294)"><rect x="-21" y="-19" width="42" height="16" rx="4" fill="#041716"/><rect x="-21" y="3" width="42" height="16" rx="4" fill="#041716"/><circle cx="12" cy="-11" r="3.4" fill="#4FD8AE"/><circle cx="12" cy="11" r="3.4" fill="#4FD8AE"/></g>
+</svg>

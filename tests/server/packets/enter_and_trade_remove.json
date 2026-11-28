@@ -1,0 +1,28 @@
+{
+  "name": "enter_and_trade_remove",
+  "what": "Character request and create, the character list, the welcome and entering the game (OP_CHARACTER AC_REQUEST/AC_NEW, DbQueryType_CharacterCreate/CharacterList, OP_PLAY AC_REQUEST/AC_PLAY); then a trade remove with no trade partner, which reads by_id[-1]: a null player in BCB5's layout, so the handler returns false and the connection closes (ADAPTATIONS.md A-IDTABLE)",
+  "provenance": "derived",
+  "oracle_session": "1. connect, account, login, character, enter / 3. trade remove with no partner",
+  "steps": [
+    {"connect": "a"},
+    {"account": ["pktbbb", "secret1"], "on": "a"},
+    {"connect": "b"},
+    {"send": "b", "packet": [4, 1, "'pktbbb' ff 'secret1' ff"]},
+    {"expect": "b", "packet": [4, 3, "04 fe 01 01 ff"]},
+    {"sleep": 0.3},
+    {"send": "b", "packet": [3, 1, "'NEW'"]},
+    {"expect": "b", "packet": [3, 3, "<session:2> 'OK'"]},
+    {"sleep": 4},
+    {"send": "b", "packet": [3, 6, "${session:2} 01 fe 02 fe 01 fe 01 fe ff 'xpktchar' ff"]},
+    {"expect": "b", "packet": [3, 3, "06 fe 02 01 ff 'xpktchar' ff <char:4> .."]},
+    {"sleep": 0.3},
+    {"send": "b", "packet": [5, 1, "${char:4}"]},
+    {"expect": "b", "packet": [5, 3, "02 fe <welcome:2> ${char:4} .."]},
+    {"sleep": 0.3},
+    {"send": "b", "packet": [5, 15, "${welcome:3} ${char:4}"]},
+    {"expect": "b", "packet": [5, 3, "03 fe .."]},
+    {"sleep": 0.3},
+    {"send": "b", "packet": [32, 4, "02 02"]},
+    {"closed": "b"}
+  ]
+}

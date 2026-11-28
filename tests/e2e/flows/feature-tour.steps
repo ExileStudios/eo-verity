@@ -1,0 +1,94 @@
+# In the game after new-player.steps or enter-game.steps: every panel button, the emote and sit keys, facing,
+# refresh, and the chat kinds a lone player can send. The packets each way are in NAME-packets.json.
+# Coordinates are the original's hit boxes (client/game/Sys_mouse.cpp) on the 640 x 480 canvas.
+
+# "Safety comment (once)": OK.
+click:418,197
+wait:1000
+shot:tour-start
+
+# The left panel buttons (x 62-98): inventory, minimap, spells, skills, chat, status; the right ones (x 590-626):
+# online list, group, settings, help (Sys_mouse.cpp, the in-game click handler).
+click:80,339
+wait:1000
+shot:inventory
+click:80,359
+wait:1000
+shot:minimap
+click:80,359
+wait:500
+click:80,379
+wait:1000
+shot:spells
+click:80,399
+wait:1000
+shot:skills
+click:80,439
+wait:1000
+shot:status
+click:608,359
+wait:2000
+shot:online-list
+click:608,379
+wait:1000
+shot:group
+click:608,419
+wait:1000
+shot:settings
+click:608,439
+wait:1000
+shot:help
+# The help button also opens the "Endless Help" window, which holds the keys until its Cancel closes it.
+click:190,282
+wait:800
+# Back to the chat panel for the chat lines below.
+click:80,419
+wait:1000
+shot:chat
+
+# Facing: a short tap turns without stepping.
+key:ArrowLeft@40
+wait:600
+shot:faced-left
+
+# Emotes on the number pad.
+key:Numpad1
+wait:1200
+shot:emote-happy
+key:Numpad7
+wait:1200
+shot:emote-hearts
+
+# Sit on the floor (F11) and stand up again.
+key:F11
+wait:1500
+shot:sitting
+key:F11
+wait:1500
+shot:standing
+
+# Refresh (F12).
+key:F12
+wait:2000
+
+# Chat: local, global (~), a private message to oneself (!name).
+type:hello again
+key:Enter
+wait:1500
+type:~hi everyone
+key:Enter
+wait:1500
+type:!heroine note to self
+key:Enter
+wait:1500
+shot:chat-kinds
+
+# The friend list and ignore list windows (the two small buttons above the right panel buttons).
+click:598,319
+wait:1500
+shot:friend-list
+key:Escape
+wait:800
+click:616,319
+wait:1500
+shot:ignore-list

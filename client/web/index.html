@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Endless Online 0.0.28</title>
+<!-- EO Verity's icons (branding/brand.md): the tab, the iOS home screen, and the installed app (verity.webmanifest). -->
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="icons/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+<link rel="manifest" href="verity.webmanifest">
+<meta name="theme-color" content="#0B1230">
+<style>
+  :root { color-scheme: dark; }
+  /* The page never scrolls, zooms or bounces: it is the game's screen (verity-present.js sizes everything inside). */
+  html, body { margin: 0; padding: 0; position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh;
+               overflow: hidden; overscroll-behavior: none; touch-action: none; background: #000; color: #ddd;
+               font: 14px/1.4 sans-serif; -webkit-user-select: none; user-select: none;
+               -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #backdrop { position: absolute; inset: -8%; width: 116%; height: 116%; display: none; pointer-events: none;
+              image-rendering: auto; }
+  body.running #backdrop { display: block; }
+  /* Until the game has made its window the stage is the original's 640 x 480, centred. */
+  #stage { position: absolute; left: 50%; top: 50%; width: 640px; height: 480px; transform: translate(-50%, -50%); }
+  #canvas { position: absolute; left: 0; top: 0; display: block; width: 640px; height: 480px;
+            image-rendering: pixelated; outline: none; touch-action: none; }
+  #view { position: absolute; left: 0; top: 0; display: none; pointer-events: none; }
+  body.presented #view { display: block; }
+  body.presented #canvas { opacity: 0; }
+  #start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+           justify-content: center; gap: 12px; background: #000; }
+  #start[hidden] { display: none; }
+  #start.stopped { background: rgba(0, 0, 0, 0.75); color: #eee; font: 15px sans-serif; text-align: center; }
+  #start button { font: inherit; padding: 8px 24px; cursor: pointer; }
+  /* A browser without what the game needs (verity-loader.js, canRunGame). */
+  #start.unsupported { background: #000; padding: 0 32px; line-height: 1.6; }
+  #start.unsupported .title { display: inline-block; font-size: 20px; margin-bottom: 6px; color: #f0d890; }
+  body:has(#start.unsupported) #overlay, body:has(#start.unsupported) #controls { display: none; }
+  #overlay { position: fixed; top: 8px; right: 8px; z-index: 10; display: flex; gap: 6px; align-items: center; }
+  /* The frame counter (verity-present.js): small and dim, beside the touch buttons on a phone. */
+  #overlay .fps { font: 11px/1 monospace; color: #aaa; opacity: 0.7; padding: 2px 4px; white-space: nowrap;
+                  min-width: 7ch; text-align: right; pointer-events: none; }
+  #overlay.compact .fps { font-size: 10px; }
+  /* A setting's state (verity-settings.js), beside its item. */
+  #overlay button { font: 13px sans-serif; padding: 6px 10px; opacity: 0.8; background: #222; color: #ddd;
+                    border: 1px solid #666; border-radius: 4px; cursor: pointer; }
+  #overlay button[aria-pressed="true"] { background: #665522; }
+  #overlay button[hidden] { display: none; }
+  @media (pointer: coarse) { #overlay { gap: 4px; } #overlay button { font-size: 12px; padding: 5px 8px; } }
+  #overlay { flex-wrap: wrap; align-content: flex-start; }
+  #overlay.compact { gap: 3px; }
+  #overlay.compact button { font-size: 10px; padding: 3px 5px; }
+  /* The touch controls (verity-controls.js) in the bands beside or below the picture, styled as the game's own
+     buttons: a bevelled brown face in the frame's colours (sampled from the game's panels: face #9c7339, light edge
+     #c89858, dark edge #5a3f1e, outline #2e1d0c, rim #bd7b39), white italic labels outlined in black, 70% opaque. */
+  #controls { position: fixed; inset: 0; z-index: 5; pointer-events: none; --gap: 4px; }
+  #controls[hidden], #controls [hidden] { display: none !important; }
+  #controls .pad, #controls .actions { position: absolute; pointer-events: auto; touch-action: none; opacity: 0.7; }
+  #controls .pad { box-sizing: border-box; background: #4a3218; border: 2px solid #2e1d0c; border-radius: 4px;
+                   box-shadow: 0 0 0 2px #bd7b39, inset 0 0 0 2px #7b5221; }
+  #controls .arm, #controls button {
+    box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 0 6px;
+    color: #fff; font: italic bold 15px/1.05 Tahoma, Verdana, "Segoe UI", sans-serif; white-space: nowrap;
+    text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 1px 0 #000;
+    background: linear-gradient(#a57b42, #8c6634); border: 2px solid #2e1d0c; border-radius: 3px;
+    box-shadow: inset 2px 2px 0 #c89858, inset -2px -2px 0 #5a3f1e; overflow: hidden; touch-action: none; }
+  #controls .arm { position: absolute; width: 33.4%; height: 33.4%; font-size: 22px; font-style: normal; }
+  #controls .arm.on, #controls button.on, #controls button:active {
+    background: linear-gradient(#7b5a2e, #6b4d27); box-shadow: inset 2px 2px 0 #4a3218, inset -2px -2px 0 #a57b42; }
+  #controls .ArrowUp { left: 33.3%; top: 0; }
+  #controls .ArrowDown { left: 33.3%; bottom: 0; }
+  #controls .ArrowLeft { left: 0; top: 33.3%; }
+  #controls .ArrowRight { right: 0; top: 33.3%; }
+  #controls .actions { display: grid; gap: var(--gap); grid-template-columns: repeat(3, var(--cell));
+                       grid-auto-rows: var(--cell); }
+  #controls button { margin: 0; }
+  #controls button.big { grid-column: 2 / span 2; grid-row: 2 / span 2; font-size: 18px; }
+</style>
+</head>
+<body>
+<canvas id="backdrop" width="64" height="48" aria-hidden="true"></canvas>
+<div id="stage">
+  <canvas id="view" aria-hidden="true"></canvas>
+  <canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+  <div id="start">
+    <div id="status" role="status"></div>
+  </div>
+</div>
+<div id="overlay"></div>
+<script src="verity-build.js"></script>
+<script src="verity-loader.js"></script>
+<script src="verity-present.js"></script>
+<script src="verity-touch.js"></script>
+<script src="verity-controls.js"></script>
+<script src="verity-site.js"></script>
+<script src="verity-settings.js"></script>
+</body>
+</html>

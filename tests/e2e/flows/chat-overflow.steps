@@ -1,0 +1,17 @@
+# In game after enter-game.steps: chat lines of the widest glyphs, as long as the chat box allows (128 characters),
+# so each wraps to 4 lines or more (ADAPTATIONS A011: the wrap buffers). The client shows its own local, global and
+# private lines through the same functions that show other players' lines (ChatController::AddLocalMessage,
+# AddGlobalMessage, AddPrivateMessage). Run on the sanitizer build (verity-clientdev build web --sanitize): an
+# out-of-bounds write aborts the page. Run with --typing burst.
+click:418,197
+wait:1000
+type:WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+key:Enter
+wait:1500
+type:~WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+key:Enter
+wait:1500
+type:!tester WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+key:Enter
+wait:2500
+shot:chat-overflow

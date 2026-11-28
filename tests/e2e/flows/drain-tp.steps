@@ -1,0 +1,12 @@
+# After enter-game.steps, for heroine seeded by drain-tp.seed.json (mana to lose): on map 237, whose timed effect
+# drains mana, off its spike tiles. The server's effect timer takes a tenth of her maximum (never the last point):
+# OP_EFFECT AC_HIT of the mana kind, her new mana in the top bar (row 21).
+
+ingame
+wait:1000
+click:418,197
+packet:in OP_EFFECT AC_HIT@60
+wait:500
+click:156,5
+wait:300
+shot:tp-drained

@@ -1,0 +1,25 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with wedding.seed.json: a's request reaches b (OP_PRIEST
+# AC_REQUEST: "is asking you to marry"), b accepts (OK at 324,196: OP_PRIEST AC_CONFIRM); the ceremony asks b first,
+# then a (OP_PRIEST AC_RESULT, the vow; OK: OP_PRIEST AC_DO), and b gets the ring too (OP_ITEM AC_GIVE). b stays for the
+# rings and their effect (OP_EFFECT AC_SET, AC_UPDATE): the server plays them only while both are on the map. Rows 48
+# and 21. b has 10 of the server's one-second ticks to answer the vow (wedding-a.steps).
+
+ingame
+wait:1000
+click:418,197
+packet:in OP_PRIEST AC_REQUEST@120
+wait:800
+shot:asked
+click:324,196
+packet:out OP_PRIEST AC_CONFIRM
+packet:in OP_PRIEST AC_RESULT@300
+wait:800
+shot:vow
+click:324,196
+packet:out OP_PRIEST AC_DO
+packet:in OP_ITEM AC_GIVE@240
+packet:in OP_EFFECT AC_SET@120
+packet:in OP_EFFECT AC_UPDATE@120
+wait:1500
+shot:married
+wait:5000

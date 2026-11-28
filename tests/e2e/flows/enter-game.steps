@@ -1,0 +1,22 @@
+# An existing player (made by new-player.steps; run with --server-reuse): log in and enter the game.
+
+# Play Game: the server's reply opens the login form (Skipsoftpad=on in the shipped setup.ini).
+click:115,340
+packet:in raw 2@30
+wait:1000
+type:tester
+key:Tab
+type:secret12
+wait:300
+click:405,402
+packet:in OP_LOGIN AC_RESULT@30
+wait:1000
+shot:character-select
+
+# Login with the first slot: the welcome, the map and the data files from the server, then the entry's reply.
+click:555,106
+packet:in OP_PLAY AC_RESULT@30
+packet:out OP_PLAY AC_PLAY@120
+packet:in OP_PLAY AC_RESULT@30
+wait:2000
+shot:in-game

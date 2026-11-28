@@ -1,0 +1,607 @@
+// The stand-ins' original semantics (SEMANTICS.md rows 13, 19, 20, 21 and the DirectDraw rules), through the same
+// headers the game units include.
+#include <vcl.h>
+
+#include <ExtCtrls.hpp>
+#include <Forms.hpp>
+#include <ScktComp.hpp>
+#include <TDx_Draw_Library_Install.H>
+
+#include "../../../platform/src/legacy/Runtime.h"
+
+#include <verity/host/Host.h>
+
+#include <doctest/doctest.h>
+
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+class FakeHost final : public verity::host::Host {
+public:
+    std::uint64_t now = 0;
+    std::uint64_t NowMs() override { return now; }
+    void Sleep(std::uint32_t ms) override { now += ms; }
+    std::vector<verity::host::Event> pending; // handed out by the next PollEvents
+    std::vector<verity::host::Event> PollEvents() override
+    {
+        known = later.empty() ? now : known_with_later;
+        return std::exchange(pending, std::exchange(later, {}));
+    }
+    // A browser's input arrives only while the program sleeps: `later` is handed out one poll after `pending`, and
+    // until then the input is known only up to `known_with_later`.
+    std::vector<verity::host::Event> later;
+    std::uint64_t known_with_later = 0;
+    std::uint64_t known = 0;
+    std::uint64_t InputKnownMs() override { return known; }
+    void Present(const verity::gfx::PixelBuffer&, const verity::gfx::Rect&) override {}
+    std::string ClipboardText() override { return ""; }
+    void ShowMessage(const std::string&, const std::string&) override {}
+};
+
+struct HostScope {
+    FakeHost host;
+    HostScope() { verity::host::SetCurrent(&host); }
+    ~HostScope() { verity::host::SetCurrent(nullptr); }
+    HostScope(const HostScope&) = delete;
+    HostScope& operator=(const HostScope&) = delete;
+};
+
+struct Surfaces {
+    TDx_Draw draw;
+    TDDSurfaceDesc desc;
+    TDDSCaps caps;
+    TDx_DrawSurface surface;
+
+    explicit Surfaces(int width = 8, int height = 8)
+    {
+        draw.Create(nullptr);
+        desc.Flags = DDSD_WIDTH | DDSD_HEIGHT;
+        desc.SCaps = &caps;
+        caps.Caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+        desc.Width = static_cast<dword>(width);
+        desc.Height = static_cast<dword>(height);
+        surface.Create(&desc, &draw);
+    }
+};
+
+} // namespace
+
+TEST_CASE("BltFast draws nothing and fails with DDERR_INVALIDRECT when the source rectangle leaves the target")
+{
+    Surfaces target(8, 8);
+    TDx_DrawSurface source;
+    target.desc.Width = 4;
+    target.desc.Height = 4;
+    REQUIRE(source.Create(&target.desc, &target.draw));
+    source.pixels().Fill(0, 0, 4, 4, 0x00FF00);
+    TRect whole(0, 0, 4, 4);
+    CHECK_FALSE(target.surface.BltFast(6, 6, &source, &whole, DDBLTFAST_WAIT));
+    CHECK(target.surface.ErrorValue == DDERR_INVALIDRECT);
+    CHECK(target.surface.pixels().Get(6, 6) == 0);
+    CHECK(target.surface.BltFast(4, 4, &source, &whole, DDBLTFAST_WAIT));
+    CHECK(target.surface.pixels().Get(7, 7) == 0x00FF00);
+    // A negative coordinate arrives as a huge DWORD, as it did through TDx.
+    CHECK_FALSE(target.surface.BltFast(static_cast<dword>(-1), 0, &source, &whole, DDBLTFAST_WAIT));
+}
+
+TEST_CASE("A source colour key is a range of raw values")
+{
+    Surfaces target(2, 1);
+    TDx_DrawSurface source;
+    target.desc.Width = 2;
+    target.desc.Height = 1;
+    REQUIRE(source.Create(&target.desc, &target.draw));
+    source.pixels().Set(0, 0, 0x000000);
+    source.pixels().Set(1, 0, 0x123456);
+    TDDColorKey key;
+    key.ColorSpaceLowValue = 0;
+    key.ColorSpaceHighValue = 0;
+    source.SetColorKey(DDCKEY_SRCBLT, &key);
+    target.surface.pixels().Fill(0, 0, 2, 1, 0xFFFFFF);
+    CHECK(target.surface.BltFast(0, 0, &source, nullptr, DDBLTFAST_SRCCOLORKEY));
+    CHECK(target.surface.pixels().Get(0, 0) == 0xFFFFFF);
+    CHECK(target.surface.pixels().Get(1, 0) == 0x123456);
+}
+
+TEST_CASE("Lock exposes the surface memory at the rectangle's corner")
+{
+    Surfaces target(4, 4);
+    TDDSurfaceDesc locked;
+    TRect area(1, 2, 3, 4);
+    REQUIRE(target.surface.Lock(&area, &locked, DDLOCK_WAIT));
+    auto* pixel = static_cast<std::uint32_t*>(locked.Internal_DDSURFACEDESC2_Ptr->lpSurface);
+    *pixel = 0xABCDEF;
+    CHECK(locked.Internal_DDSURFACEDESC2_Ptr->ddpfPixelFormat.dwRGBBitCount == 32);
+    CHECK(target.surface.Unlock(&area));
+    CHECK(target.surface.pixels().Get(1, 2) == 0xABCDEF);
+}
+
+TEST_CASE("SaveToFile writes a 32-bit bottom-up BMP once and leaves an existing file alone")
+{
+    const char* path = "./tdx-save-test.bmp";
+    (std::remove)(path);
+    Surfaces source(2, 2);
+    source.surface.pixels().Set(0, 0, 0x112233); // top left
+    source.surface.pixels().Set(1, 0, 0x445566);
+    source.surface.pixels().Set(0, 1, 0x778899); // bottom left: the first pixel in the file
+    source.surface.pixels().Set(1, 1, 0xAABBCC);
+    REQUIRE(source.surface.SaveToFile(&source.draw, path));
+    std::ifstream file(path, std::ios::binary);
+    const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    file.close();
+    REQUIRE(bytes.size() == 54 + 16);
+    const auto at = [&bytes](std::size_t offset, int count) {
+        std::uint32_t value = 0;
+        for (int i = count - 1; i >= 0; --i)
+            value = (value << 8) | bytes[offset + static_cast<std::size_t>(i)];
+        return value;
+    };
+    CHECK(at(0, 2) == 0x4D42);
+    CHECK(at(2, 4) == 70);
+    CHECK(at(10, 4) == 54);
+    CHECK(at(14, 4) == 40);
+    CHECK(at(18, 4) == 2);
+    CHECK(at(22, 4) == 2);
+    CHECK(at(28, 2) == 32);
+    CHECK(at(30, 4) == 0);
+    CHECK(at(34, 4) == 16);
+    CHECK(at(54, 4) == 0x778899);
+    CHECK(at(58, 4) == 0xAABBCC);
+    CHECK(at(62, 4) == 0x112233);
+    CHECK(at(66, 4) == 0x445566);
+    CHECK_FALSE(source.surface.SaveToFile(&source.draw, path));
+    CHECK_FALSE(source.surface.SaveToFile(nullptr, "./tdx-save-other.bmp"));
+    (std::remove)(path);
+}
+
+TEST_CASE("SetDisplayMode 640x480x16 makes surfaces RGB565")
+{
+    TDx_Draw draw;
+    draw.Create(nullptr);
+    CHECK(draw.SetDisplayMode(640, 480, 16, 0, 0));
+    CHECK(draw.DisplayFormat() == verity::gfx::kFormatRgb565);
+    CHECK_FALSE(draw.SetDisplayMode(800, 600, 32, 0, 0));
+}
+
+TEST_CASE("BorderIcons >> biMaximize changes only a copy (SEMANTICS.md #19)")
+{
+    HostScope scope;
+    Forms::TForm form(nullptr);
+    TBorderIcons icons;
+    icons << biSystemMenu << biMinimize << biMaximize;
+    form.BorderIcons = icons;
+    form.BorderIcons >> biMaximize;
+    CHECK(static_cast<TBorderIcons>(form.BorderIcons).Contains(biMaximize));
+}
+
+TEST_CASE("A 640 x 500 single-border window has a 640 x 480 client area below a 20-pixel caption")
+{
+    HostScope scope;
+    Forms::TForm form(nullptr);
+    form.BorderStyle = bsSingle;
+    form.Height = 500;
+    form.Width = 640;
+    CHECK(form.ClientHeight == 480);
+    CHECK(form.ClientWidth == 640);
+    form.BorderStyle = bsNone; // the bounds stay; the client area takes the caption's rows
+    CHECK(form.Height == 500);
+    CHECK(form.ClientHeight == 500);
+    form.Height = 480;
+    form.BorderStyle = bsSingle;
+    CHECK(form.Height == 480);
+    CHECK(form.ClientHeight == 460);
+}
+
+TEST_CASE("Multimedia ticks are owed per interval; window timers fire once per pass")
+{
+    auto& scheduler = verity::legacy::Scheduler::Instance();
+    int multimedia = 0;
+    int window = 0;
+    const unsigned mm = scheduler.Add(verity::legacy::Scheduler::Kind::kMultimedia, 12, [&] { ++multimedia; });
+    const unsigned wm = scheduler.Add(verity::legacy::Scheduler::Kind::kWindowMessage, 12, [&] { ++window; });
+    scheduler.RunDue(1000); // arms both
+    scheduler.RunDue(1000 + 120);
+    CHECK(multimedia == 10);
+    CHECK(window == 1);
+    scheduler.RunDue(1000 + 120 + 5000); // a long stall: bounded catch-up
+    CHECK(multimedia == 10 + verity::legacy::Scheduler::kMaxOwedTicks);
+    scheduler.Remove(mm);
+    scheduler.Remove(wm);
+}
+
+TEST_CASE("Timer rates are the ones XP ran: 12 ms multimedia, TTimer(12) at 13 interrupts of 1/1024 s (#13)")
+{
+    using verity::legacy::Scheduler;
+    auto& scheduler = Scheduler::Instance();
+    int multimedia = 0;
+    int window = 0;
+    const unsigned wm = scheduler.Add(Scheduler::Kind::kWindowMessage, 12, [&] { ++window; });
+    // Without a multimedia timer the clock runs at 64 Hz: a 12 ms TTimer fires every 15.625 ms.
+    CHECK(scheduler.ClockPeriodMs() == Scheduler::kSystemTickMs);
+    scheduler.RunDue(0);
+    for (std::uint64_t now = 1; now <= 15625; ++now)
+        scheduler.RunDue(now);
+    CHECK(window == 1000);
+    // timeSetEvent takes the 1 ms resolution (1024 Hz): the multimedia timer keeps exactly 12 ms on average (winmm
+    // schedules each event from the previous one), the TTimer rounds 12 ms up to 13 interrupts = 12.6953125 ms.
+    const unsigned mm = scheduler.Add(Scheduler::Kind::kMultimedia, 12, [&] { ++multimedia; });
+    CHECK(scheduler.ClockPeriodMs() == Scheduler::kHighResolutionTickMs);
+    const std::uint64_t start = 20000;
+    scheduler.RunDue(start); // arms the multimedia timer; the window timer re-arms at its next firing
+    window = 0;
+    for (std::uint64_t now = start + 1; now <= start + 120000; ++now)
+        scheduler.RunDue(now);
+    CHECK(multimedia == 10000); // 120 s of 12 ms ticks: the walk and animation clock
+    CHECK(window >= 9452);      // 120 s / 12.6953125 ms = 9452.3
+    CHECK(window <= 9453);
+    // Sleep wakes at the first interrupt at or after the requested time.
+    CHECK(scheduler.SleepDeadlineMs(0.5, 1) == 2 * Scheduler::kHighResolutionTickMs);
+    CHECK(scheduler.SleepDeadlineMs(0.0, 10) == 11 * Scheduler::kHighResolutionTickMs);
+    CHECK(scheduler.SleepDeadlineMs(3.0, 0) == 3.0);
+    scheduler.Remove(mm);
+    CHECK(scheduler.SleepDeadlineMs(0.0, 1) == Scheduler::kSystemTickMs);
+    scheduler.Remove(wm);
+}
+
+TEST_CASE("A tick polls the keys down at its own time, even when a slow pass delivers it late (SEMANTICS.md #13)")
+{
+    HostScope scope;
+    auto& scheduler = verity::legacy::Scheduler::Instance();
+    constexpr int kDikA = 0x1E;
+    std::vector<bool> seen; // the key as each tick polled it
+    Forms::TApplication application;
+    const unsigned mm = scheduler.Add(verity::legacy::Scheduler::Kind::kMultimedia, 12, [&] {
+        seen.push_back(verity::legacy::Keyboard::Instance().Down(kDikA));
+        if (seen.size() == 40)
+            application.Terminate();
+    });
+    scheduler.RunDue(0); // armed: ticks at 12, 24, ...
+    // One slow pass: the key went down at 300 ms and up at 420 ms, and the loop next looks at 480 ms.
+    verity::host::Event down;
+    down.type = verity::host::EventType::kKeyDown;
+    down.scan_code = kDikA;
+    down.time_ms = 300;
+    verity::host::Event up = down;
+    up.type = verity::host::EventType::kKeyUp;
+    up.time_ms = 420;
+    scope.host.pending = {down, up};
+    scope.host.now = 480;
+    application.Run();
+    scheduler.Remove(mm);
+    REQUIRE(seen.size() == 40);
+    for (std::size_t i = 0; i < seen.size(); ++i) {
+        const int tick_ms = 12 * static_cast<int>(i + 1);
+        // A tick due at the very time of an event runs before it, as an earlier message would have.
+        CHECK_MESSAGE(seen[i] == (tick_ms > 300 && tick_ms <= 420), "tick at " << tick_ms << " ms");
+    }
+}
+
+TEST_CASE("No tick runs past the time the input is known up to: a key-up a long pass held back still comes first")
+{
+    // In a browser the page hands input over only while the program sleeps. The key went down at 300 ms, just
+    // before a sleep ended; a long pass followed, and the key-up of 420 ms reaches the program one poll later, at
+    // 480 ms. Ticks past 300 ms wait for it, so none of them sees the key still held (it would type it again).
+    HostScope scope;
+    auto& scheduler = verity::legacy::Scheduler::Instance();
+    constexpr int kDikA = 0x1E;
+    std::vector<bool> seen;
+    Forms::TApplication application;
+    const unsigned mm = scheduler.Add(verity::legacy::Scheduler::Kind::kMultimedia, 12, [&] {
+        seen.push_back(verity::legacy::Keyboard::Instance().Down(kDikA));
+        if (seen.size() == 40)
+            application.Terminate();
+    });
+    scheduler.RunDue(0);
+    verity::host::Event down;
+    down.type = verity::host::EventType::kKeyDown;
+    down.scan_code = kDikA;
+    down.time_ms = 300;
+    verity::host::Event up = down;
+    up.type = verity::host::EventType::kKeyUp;
+    up.time_ms = 420;
+    scope.host.pending = {down};
+    scope.host.later = {up};
+    scope.host.known_with_later = 300;
+    scope.host.now = 480;
+    application.Run();
+    scheduler.Remove(mm);
+    REQUIRE(seen.size() == 40);
+    for (std::size_t i = 0; i < seen.size(); ++i) {
+        const int tick_ms = 12 * static_cast<int>(i + 1);
+        CHECK_MESSAGE(seen[i] == (tick_ms > 300 && tick_ms <= 420), "tick at " << tick_ms << " ms");
+    }
+}
+
+TEST_CASE("A press that arrives after its ticks have run is still seen by one tick (no dropped letter)")
+{
+    // Under load the page hands a press and its release over together, both stamped before ticks that have already
+    // run: the key went down at 300 ms and up at 420 ms, but the loop had run its ticks up to 600 ms before it saw
+    // either. The release waits for the next tick (612 ms), which sees the key down once; on XP a 120 ms press was
+    // always polled by the real-time timer thread.
+    HostScope scope;
+    auto& scheduler = verity::legacy::Scheduler::Instance();
+    constexpr int kDikA = 0x1E;
+    std::vector<bool> seen;
+    Forms::TApplication application;
+    const unsigned mm = scheduler.Add(verity::legacy::Scheduler::Kind::kMultimedia, 12, [&] {
+        seen.push_back(verity::legacy::Keyboard::Instance().Down(kDikA));
+        if (seen.size() == 60)
+            application.Terminate();
+    });
+    scheduler.RunDue(0);
+    verity::host::Event down;
+    down.type = verity::host::EventType::kKeyDown;
+    down.scan_code = kDikA;
+    down.time_ms = 300;
+    verity::host::Event up = down;
+    up.type = verity::host::EventType::kKeyUp;
+    up.time_ms = 420;
+    scope.host.later = {down, up}; // one poll late: the first pass runs the ticks up to 600 ms
+    scope.host.known_with_later = 600;
+    scope.host.now = 600;
+    application.Run();
+    scheduler.Remove(mm);
+    REQUIRE(seen.size() == 60);
+    for (std::size_t i = 0; i < seen.size(); ++i) {
+        const int tick_ms = 12 * static_cast<int>(i + 1);
+        CHECK_MESSAGE(seen[i] == (tick_ms == 612), "tick at " << tick_ms << " ms");
+    }
+}
+
+namespace {
+
+verity::host::Event KeyEvent(verity::host::EventType type, int scan_code, std::uint64_t time_ms)
+{
+    verity::host::Event event;
+    event.type = type;
+    event.scan_code = scan_code;
+    event.time_ms = time_ms;
+    return event;
+}
+
+// The keys each multimedia tick polled, as a string of the letters down (Shift as '^'), for ticks from 12 ms on.
+// `in_time` arrives first, with the ticks up to `now` run in time order with it; `late` arrives one poll after them,
+// stamped before ticks that have already run.
+std::vector<std::string> PollLateKeys(const std::vector<verity::host::Event>& late, std::uint64_t now,
+                                      std::size_t ticks, const std::vector<verity::host::Event>& in_time = {})
+{
+    HostScope scope;
+    auto& scheduler = verity::legacy::Scheduler::Instance();
+    const std::vector<std::pair<int, char>> named = {{0x2A, '^'}, {0x1E, 'A'}, {0x1F, 'S'}, {0x18, 'O'}, {0x25, 'K'}};
+    std::vector<std::string> polled;
+    Forms::TApplication application;
+    const unsigned mm = scheduler.Add(verity::legacy::Scheduler::Kind::kMultimedia, 12, [&] {
+        std::string down;
+        for (const auto& [scan_code, letter] : named) {
+            if (verity::legacy::Keyboard::Instance().Down(scan_code))
+                down += letter;
+        }
+        polled.push_back(down);
+        if (polled.size() == ticks)
+            application.Terminate();
+    });
+    scheduler.RunDue(0);
+    scope.host.pending = in_time;
+    scope.host.later = late;
+    scope.host.known_with_later = now;
+    scope.host.now = now;
+    application.Run();
+    scheduler.Remove(mm);
+    for (const auto& [scan_code, letter] : named)
+        verity::legacy::Keyboard::Instance().Apply(KeyEvent(verity::host::EventType::kKeyUp, scan_code, now));
+    return polled;
+}
+
+} // namespace
+
+TEST_CASE("Late key changes are each polled by a tick: a capital keeps its Shift, a doubled letter is pressed twice")
+{
+    using verity::host::EventType;
+    // "Aa" typed at 300 to 500 ms with Shift for the first; all of it reaches the loop after its ticks up to 600 ms
+    // ran.
+    const std::vector<std::string> polled =
+        PollLateKeys({KeyEvent(EventType::kKeyDown, 0x2A, 300), KeyEvent(EventType::kKeyDown, 0x1E, 330),
+                      KeyEvent(EventType::kKeyUp, 0x1E, 400), KeyEvent(EventType::kKeyUp, 0x2A, 410),
+                      KeyEvent(EventType::kKeyDown, 0x1E, 450), KeyEvent(EventType::kKeyUp, 0x1E, 500)},
+                     600, 60);
+    REQUIRE(polled.size() == 60);
+    // The ticks after 600 ms: A with Shift (a capital), nothing (A let go: the doubled letter is a new press), A alone,
+    // then nothing: in order, every state the game acts on.
+    const std::vector<std::string> after(polled.begin() + 50, polled.end());
+    const std::vector<std::string> expected = {"^A", "", "A", "", "", "", "", "", "", ""};
+    CHECK(after == expected);
+}
+
+TEST_CASE("Late overlapping keys: each key is polled once as the only one down, as a real-time poll saw it")
+{
+    using verity::host::EventType;
+    // Fast typing with rollover: O down, K down before O is up, O up, K up; the loop sees it all after 600 ms.
+    const std::vector<std::string> polled =
+        PollLateKeys({KeyEvent(EventType::kKeyDown, 0x18, 300), KeyEvent(EventType::kKeyDown, 0x25, 360),
+                      KeyEvent(EventType::kKeyUp, 0x18, 390), KeyEvent(EventType::kKeyUp, 0x25, 450)},
+                     600, 60);
+    REQUIRE(polled.size() == 60);
+    const std::vector<std::string> after(polled.begin() + 50, polled.end());
+    const std::vector<std::string> expected = {"O", "K", "", "", "", "", "", "", "", ""};
+    CHECK(after == expected);
+}
+
+TEST_CASE("A late release and press together: the key left down alone between them is polled")
+{
+    using verity::host::EventType;
+    // O and K are both down in time (the ticks see them together and type nothing); then O's release and A's press
+    // arrive together, late. K alone between them, 50 ms on XP, was when the original typed it.
+    const std::vector<std::string> polled =
+        PollLateKeys({KeyEvent(EventType::kKeyUp, 0x18, 340), KeyEvent(EventType::kKeyDown, 0x1E, 390)}, 400, 40,
+                     {KeyEvent(EventType::kKeyDown, 0x18, 300), KeyEvent(EventType::kKeyDown, 0x25, 330)});
+    REQUIRE(polled.size() == 40);
+    CHECK(polled[32] == "OK"); // the last tick before the late input, at 396 ms
+    CHECK(polled[33] == "K");
+    CHECK(polled[34] == "AK");
+}
+
+namespace {
+
+// How many multimedia ticks see `scan_code` down when a tap (down at 300 ms, up 1 ms later) reaches a loop that is
+// far behind: both arrive in the first pass, with the clock at 2,000 ms and every tick from 12 ms on still owed. A
+// window timer (the TTimer) runs too, and falls due between the tap and the next multimedia tick.
+int TicksSeeingLateTap(int scan_code)
+{
+    using verity::host::EventType;
+    HostScope scope;
+    auto& scheduler = verity::legacy::Scheduler::Instance();
+    int seen = 0;
+    int ticks = 0;
+    Forms::TApplication application;
+    const unsigned mm = scheduler.Add(verity::legacy::Scheduler::Kind::kMultimedia, 12, [&] {
+        if (verity::legacy::Keyboard::Instance().Down(scan_code))
+            ++seen;
+        if (++ticks == 300)
+            application.Terminate();
+    });
+    const unsigned window = scheduler.Add(verity::legacy::Scheduler::Kind::kWindowMessage, 12, [] {});
+    scheduler.RunDue(0);
+    scope.host.pending = {KeyEvent(EventType::kKeyDown, scan_code, 300), KeyEvent(EventType::kKeyUp, scan_code, 301)};
+    scope.host.now = 2000;
+    application.Run();
+    scheduler.Remove(window);
+    scheduler.Remove(mm);
+    return seen;
+}
+
+} // namespace
+
+TEST_CASE("A late tap is polled by one tick, not by the ticks a loop that is behind still owes (SEMANTICS.md #13)")
+{
+    // The release must wait for one multimedia tick after the press (KeyPacing). The ticks the loop owes past that
+    // one run after the release: run before it, they would see the key held for up to 84 ticks (1 s), and the game's
+    // own repeat (40 ticks, then every 5) would type the letter again (6x login: "secret12" sent as "secret122222").
+    CHECK(TicksSeeingLateTap(0x1E) == 1); // A: typed once
+}
+
+TEST_CASE("A late arrow release stops the walk on the next tick, even when the loop is behind")
+{
+    // The same for a walk: an arrow tapped while the loop is behind is one step's press, not a held arrow.
+    CHECK(TicksSeeingLateTap(0xCD) == 1); // DIK_RIGHT
+}
+
+TEST_CASE("Key changes that arrive in time keep their own times")
+{
+    using verity::host::EventType;
+    // The same capital, delivered before its ticks: the ticks between 300 and 410 ms see exactly what was down.
+    HostScope scope;
+    auto& scheduler = verity::legacy::Scheduler::Instance();
+    std::vector<std::string> polled;
+    Forms::TApplication application;
+    const unsigned mm = scheduler.Add(verity::legacy::Scheduler::Kind::kMultimedia, 12, [&] {
+        const auto& keyboard = verity::legacy::Keyboard::Instance();
+        polled.push_back(std::string(keyboard.Down(0x2A) ? "^" : "") + (keyboard.Down(0x1E) ? "A" : ""));
+        if (polled.size() == 40)
+            application.Terminate();
+    });
+    scheduler.RunDue(0);
+    scope.host.pending = {KeyEvent(EventType::kKeyDown, 0x2A, 300), KeyEvent(EventType::kKeyDown, 0x1E, 330),
+                          KeyEvent(EventType::kKeyUp, 0x1E, 400), KeyEvent(EventType::kKeyUp, 0x2A, 410)};
+    scope.host.now = 480;
+    application.Run();
+    scheduler.Remove(mm);
+    REQUIRE(polled.size() == 40);
+    for (std::size_t i = 0; i < polled.size(); ++i) {
+        const int tick_ms = 12 * static_cast<int>(i + 1);
+        const std::string expected = tick_ms <= 300   ? ""
+                                     : tick_ms <= 330 ? "^"
+                                     : tick_ms <= 400 ? "^A"
+                                     : tick_ms <= 410 ? "^"
+                                                      : "";
+        CHECK_MESSAGE(polled[i] == expected, "tick at " << tick_ms << " ms");
+    }
+}
+
+namespace {
+// What the mouse button hook saw; the hooks stay for the whole run, so it writes here only while a test points it at
+// its own list.
+std::vector<std::string>* mouse_button_log = nullptr;
+} // namespace
+
+TEST_CASE("The mouse button hook runs right after each press and release reaches the form, never for a move")
+{
+    HostScope scope;
+    static const bool installed = [] {
+        verity::legacy::AddMouseButtonHook([] {
+            if (mouse_button_log)
+                mouse_button_log->push_back("hook");
+        });
+        return true;
+    }();
+    (void)installed;
+    std::vector<std::string> log;
+    mouse_button_log = &log;
+    Forms::TApplication application;
+    auto* form = new Forms::TForm(nullptr);
+    form->OnMouseDown = [&](System::TObject*, Controls::TMouseButton, Classes::TShiftState, int x, int y) {
+        log.push_back("down " + std::to_string(x) + "," + std::to_string(y));
+    };
+    form->OnMouseUp = [&](System::TObject*, Controls::TMouseButton, Classes::TShiftState, int, int) {
+        log.push_back("up");
+        application.Terminate();
+    };
+    form->OnMouseMove = [&](System::TObject*, Classes::TShiftState, int, int) { log.push_back("move"); };
+    application.FormLoaded(form);
+    verity::host::Event move;
+    move.type = verity::host::EventType::kMouseMove;
+    move.x = 150;
+    move.y = 81;
+    move.time_ms = 10;
+    verity::host::Event down = move;
+    down.type = verity::host::EventType::kMouseDown;
+    down.time_ms = 140;
+    verity::host::Event up = down;
+    up.type = verity::host::EventType::kMouseUp;
+    up.time_ms = 190;
+    scope.host.pending = {move, down, up};
+    scope.host.now = 200;
+    application.Run();
+    mouse_button_log = nullptr;
+    CHECK(log == std::vector<std::string>{"move", "down 150,81", "hook", "up", "hook"});
+}
+
+TEST_CASE("OnDisconnect sees the socket already inactive, so Active = false there does not disconnect again")
+{
+    // Client::HandleDisconnect ends with client->Active = false; in Delphi 5 TCustomSocket.Event cleared FActive
+    // before calling OnDisconnect, so that line did nothing. It must not re-enter the disconnect (endless recursion).
+    Scktcomp::TClientSocket socket;
+    socket.Address = "127.0.0.1";
+    socket.Port = 9; // nothing listens: the connection is still being made when it is closed
+    int disconnects = 0;
+    bool active_inside = true;
+    socket.OnDisconnect = [&](System::TObject*, Scktcomp::TCustomWinSocket*) {
+        ++disconnects;
+        active_inside = socket.Active;
+        socket.Active = false;
+    };
+    socket.Active = true;
+    REQUIRE(socket.Active);
+    socket.Active = false;
+    CHECK(disconnects == 1);
+    CHECK_FALSE(active_inside);
+    CHECK_FALSE(socket.Active);
+    socket.Active = false; // closed already: no event
+    CHECK(disconnects == 1);
+}
+
+TEST_CASE("Set<> adds and removes in place and ignores elements outside its range")
+{
+    TFontStyles styles;
+    styles << fsBold << fsUnderline;
+    CHECK(styles.Contains(fsBold));
+    styles >> fsBold;
+    CHECK_FALSE(styles.Contains(fsBold));
+    CHECK(styles.Contains(fsUnderline));
+    CHECK(TFontStyles() == TFontStyles());
+}

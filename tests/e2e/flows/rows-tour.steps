@@ -1,0 +1,114 @@
+# After enter-game.steps, for heroine seeded by rows.seed.json (admin level 4; gold, potions, a dagger and the Cleric
+# Costume in the inventory, the gloves on). Walks the parts of rows 14, 20, 30 and 58 of
+# docs/client/FEATURES.md the other tours leave: a refresh, a map item's label, junk, taking off an item, the saved
+# inventory layout, and the eight settings switches the interface tour leaves.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+
+# Refresh (F12, row 14): the request and the server's reply with the map's players, npcs and items.
+key:F12
+packet:out OP_REFRESH AC_REQUEST
+packet:in OP_REFRESH AC_RESULT
+wait:1000
+
+# A map item's label (row 20): the Cleric Costume (fifth inventory cell) dropped on the tile right of her, the pointer
+# rested on it (its name shows), then picked up again.
+click:80,330
+wait:1500
+drag:230,352,344,174
+packet:out OP_ITEM AC_DROP
+packet:in OP_ITEM AC_DROP
+wait:1000
+hover:344,174
+wait:700
+shot:item-label
+click:344,174
+packet:out OP_ITEM AC_PICKUP
+packet:in OP_ITEM AC_PICKUP
+wait:1500
+
+# Junk (row 20): the dagger (fourth cell) dragged onto the inventory's Junk button (533..571 x 398..436); one item
+# goes without an amount box (InventoryController::MouseUp).
+drag:205,352,552,417
+packet:out OP_ITEM AC_JUNK
+packet:in OP_ITEM AC_JUNK
+wait:1000
+shot:item-junked
+
+# Taking off (row 30): the paperdoll from the inventory's button, a right click on the gloves' box (the window at
+# 133,13; the box 21..76 x 187..240 inside it), the request and the server's reply.
+click:530,348
+packet:out OP_PAPERDOLL AC_REQUEST
+packet:in OP_PAPERDOLL
+wait:1000
+rclick:181,226
+packet:out OP_PAPERDOLL AC_DELETE
+packet:in OP_PAPERDOLL AC_DELETE
+wait:1000
+shot:gloves-off
+click:455,280
+wait:1000
+
+# The saved layout (row 30): the potions (third cell) dragged to the eleventh cell of the second row, which the game
+# writes to its registry stand-in (InventoryController::SaveLayoutChanges); then a log out and in again on the same
+# page (the corner close button and its OK, as flows/relogin.steps), and the inventory shows them where they were put.
+drag:180,352,400,378
+wait:1000
+shot:layout-moved
+click:610,20
+wait:1500
+click:324,196
+wait:4000
+click:115,340
+packet:in raw 2@30
+wait:1000
+type:tester
+key:Tab
+type:secret12
+wait:300
+click:405,402
+packet:in OP_LOGIN AC_RESULT@30
+wait:1000
+click:555,106
+packet:in OP_PLAY AC_RESULT@30
+packet:out OP_PLAY AC_PLAY@120
+packet:in OP_PLAY AC_RESULT@30
+ingame
+wait:2000
+click:80,330
+wait:1500
+shot:layout-after-relog
+
+# The settings panel (row 58): one click on each of the eight switches interface-tour.steps leaves (sound, music,
+# keyboard layout, language, speech balloons, word filter, chat log, requests), the panel shot, and the setup.ini
+# the game wrote printed before and after (Config's setters write it at once). Music on asks first when the game
+# marked it unavailable (an OK/Cancel box; its OK at 324,196); otherwise that click lands on the map.
+click:608,419
+wait:1000
+eval:Module.FS.readFile('/game/config/setup.ini', { encoding: 'utf8' })
+click:326,362
+wait:500
+click:326,380
+wait:800
+shot:settings-music
+click:324,196
+wait:800
+click:608,419
+wait:800
+click:326,398
+wait:300
+click:326,416
+wait:300
+click:566,362
+wait:300
+click:566,398
+wait:300
+click:566,416
+wait:300
+click:566,434
+wait:800
+shot:settings-flipped
+eval:Module.FS.readFile('/game/config/setup.ini', { encoding: 'utf8' })

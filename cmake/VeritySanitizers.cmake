@@ -1,0 +1,82 @@
+# VERITY_SANITIZE: "" (none), "address", "undefined", or "address;undefined" (gcc/clang on Linux).
+# Applied to every target in the build through the global flags, so libraries and tests are instrumented alike.
+set(VERITY_SANITIZE "" CACHE STRING "Sanitizers to build with: address, undefined, or both")
+
+if(VERITY_SANITIZE)
+    if(MSVC)
+        if("address" IN_LIST VERITY_SANITIZE)
+            add_compile_options(/fsanitize=address /Zi)
+            add_link_options(/INCREMENTAL:NO)
+            # The STL's container annotations need stl_asan.lib (Visual Studio's optional ASan component) and every
+            # object linked built with them, while vcpkg's libraries (gtest, Boost, OpenSSL...) are not: the link
+            # fails on /failifmismatch "annotate_string". Without them ASan still checks every heap, stack and
+            # global access; only reads between a string's or vector's size and capacity go unflagged.
+            add_compile_definitions(_DISABLE_STL_ANNOTATION)
+            if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+                # CMake links through lld-link, not the clang-cl driver, so the runtime is named here as for UBSan
+                # (the DLL runtime, with the /MD C runtime). The DLL is copied beside the executables, so the tests,
+                # their discovery at build time and the server run without the compiler's folders on PATH.
+                if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+                    set(_verity_asan_arch i386)
+                else()
+                    set(_verity_asan_arch x86_64)
+                endif()
+                execute_process(COMMAND "${CMAKE_CXX_COMPILER}" /clang:-print-resource-dir
+                    OUTPUT_VARIABLE _verity_clang_resources OUTPUT_STRIP_TRAILING_WHITESPACE)
+                file(TO_CMAKE_PATH "${_verity_clang_resources}" _verity_clang_resources)
+                set(_verity_asan_dll "${_verity_clang_resources}/lib/windows/clang_rt.asan_dynamic-${_verity_asan_arch}.dll")
+                if(NOT EXISTS "${_verity_asan_dll}")
+                    message(FATAL_ERROR "AddressSanitizer runtime not found: ${_verity_asan_dll}")
+                endif()
+                foreach(_verity_dir server tests/server)
+                    file(COPY "${_verity_asan_dll}" DESTINATION "${CMAKE_BINARY_DIR}/${_verity_dir}")
+                endforeach()
+                add_link_options(clang_rt.asan_dynamic-${_verity_asan_arch}.lib
+                    clang_rt.asan_dynamic_runtime_thunk-${_verity_asan_arch}.lib)
+                # clang-cl's default stack-use-after-return instrumentation breaks the MSVC runtime's exception
+                # handling: any throw from inside a catch block (`throw;`, a new exception, std::rethrow_exception)
+                # dies in VCRUNTIME140 with an access violation, as a 40-line program shows with clang 23 alone.
+                # Endpoint::listen rethrows, so its failure paths crashed. Without the fake stack they work.
+                add_compile_options(/clang:-fsanitize-address-use-after-return=never)
+            endif()
+        endif()
+        if("undefined" IN_LIST VERITY_SANITIZE)
+            if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+                message(FATAL_ERROR "UBSan needs clang-cl or a gcc/clang Linux build")
+            endif()
+            add_compile_options(-fsanitize=undefined -fno-sanitize-recover=all)
+            # The runtime's architecture follows the target (the client's native build is x86, the server x64).
+            if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+                set(_verity_ubsan_arch i386)
+            else()
+                set(_verity_ubsan_arch x86_64)
+            endif()
+            add_link_options(clang_rt.ubsan_standalone-${_verity_ubsan_arch}.lib
+                clang_rt.ubsan_standalone_cxx-${_verity_ubsan_arch}.lib)
+        endif()
+    else()
+        string(REPLACE ";" "," _verity_san "${VERITY_SANITIZE}")
+        add_compile_options(-fsanitize=${_verity_san} -fno-omit-frame-pointer -fno-sanitize-recover=all)
+        add_link_options(-fsanitize=${_verity_san})
+    endif()
+endif()
+
+# VERITY_UNINIT_PROBE: the uninitialised-memory probe (never a build for players). "stack" fills every automatic
+# variable with a non-zero pattern before its first write (-ftrivial-auto-var-init=pattern: 0xAA bytes); "heap" makes
+# the server's operator new (server/src/app/ZeroedHeap.cpp) fill each block with 0xA5 instead of zero; "stack;heap"
+# both. A test or replay that passes on a normal build and fails on a probe build reads memory before writing it:
+# under "stack" that is a live bug in a normal build, under "heap" alone a reliance on SEMANTICS.md S-UNINIT's zeroed
+# heap.
+set(VERITY_UNINIT_PROBE "" CACHE STRING "Uninitialised-memory probe: stack, heap, or both")
+if("stack" IN_LIST VERITY_UNINIT_PROBE)
+    if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        add_compile_options(/clang:-ftrivial-auto-var-init=pattern)
+    elseif(MSVC)
+        message(FATAL_ERROR "VERITY_UNINIT_PROBE=stack needs clang, clang-cl or gcc (cl's /RTCs fills debug stacks)")
+    else()
+        add_compile_options(-ftrivial-auto-var-init=pattern)
+    endif()
+endif()
+if("heap" IN_LIST VERITY_UNINIT_PROBE)
+    add_compile_definitions(VERITY_HEAP_PROBE_FILL=0xA5)
+endif()

@@ -1,0 +1,41 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with chest.seed.json (six potions, one in each of the first six
+# inventory cells): on map 14 below the chest at 5,12, b beside it. A click on its tile opens it (OP_CHEST AC_OPEN);
+# a potion dragged from the inventory onto the chest window (35,23; its list 52..287 x 47..266) goes in at once, one
+# of it (OP_CHEST AC_ADD, the server's AC_RESULT, and b, beside the chest, gets AC_UPDATE: chest-b.steps). A chest
+# holds five kinds, so the sixth is refused (OP_CHEST AC_HIT: the chest is full). A right click on the first row of
+# the chest's list (y 59) takes that item (OP_CHEST AC_GET, the server's AC_PICKUP). Row 44.
+
+ingame
+wait:1000
+click:418,197
+wait:3000
+click:80,330
+wait:1500
+click:344,142
+packet:out OP_CHEST AC_OPEN
+packet:in OP_CHEST AC_OPEN@15
+wait:1000
+shot:chest
+drag:130,352,170,150
+packet:out OP_CHEST AC_ADD
+packet:in OP_CHEST AC_RESULT@15
+wait:1000
+drag:155,352,170,150
+wait:1000
+drag:180,352,170,150
+wait:1000
+drag:205,352,170,150
+wait:1000
+drag:230,352,170,150
+wait:1000
+drag:255,352,170,150
+packet:out OP_CHEST AC_ADD
+packet:in OP_CHEST AC_HIT@15
+wait:1000
+shot:chest-full
+rclick:170,59
+packet:out OP_CHEST AC_GET
+packet:in OP_CHEST AC_PICKUP@15
+wait:1000
+shot:taken
+wait:3000

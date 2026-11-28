@@ -1,0 +1,26 @@
+# After enter-game.steps, for heroine seeded by barber.seed.json (level 1, so the price is 200; 5000 gold): on map 51
+# below Babs Haircutter (npc 32). Her window (at 165,53) lists three rows 37 pixels apart from y 76: the next hair
+# style, the next hair color (each a click, shown on the preview), and buy, which asks first (OK at 324,196) and sends
+# the style and color (OP_BARBER AC_BUY); the server's reply changes her hair (OP_BARBER AC_UPDATE), row 45.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+npc:32
+packet:out OP_BARBER AC_OPEN
+packet:in OP_BARBER AC_OPEN@15
+wait:1000
+click:265,94
+wait:500
+click:265,131
+wait:500
+shot:barber-preview
+click:265,168
+wait:800
+shot:barber-ask
+click:324,196
+packet:out OP_BARBER AC_BUY
+packet:in OP_BARBER AC_UPDATE@15
+wait:1000
+shot:new-hair

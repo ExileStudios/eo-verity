@@ -1,0 +1,22 @@
+{
+  "heroine": {
+    "nav_map": 15,
+    "nav_x": 6,
+    "nav_y": 10,
+    "nav_direction": 2,
+    "gender": 0,
+    "level": 10,
+    "eq_armor": 163,
+    "partner": "her"
+  },
+  "hero": {
+    "nav_map": 15,
+    "nav_x": 7,
+    "nav_y": 10,
+    "nav_direction": 2,
+    "gender": 1,
+    "level": 10,
+    "eq_armor": 133,
+    "partner": "her"
+  }
+}

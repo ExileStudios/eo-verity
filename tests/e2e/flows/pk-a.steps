@@ -1,0 +1,38 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with pk.seed.json (map 277, a player-killing map; a facing
+# down with a bow and arrows in the shield slot, b three tiles below her, hurt): shoots b from three tiles away until
+# b dies (row 25 of docs/client/FEATURES.md). A bow reaches 6 tiles, and only with arrows (Packets.cpp,
+# Attack_Execute); on a player-killing map a swing hits the first player in reach outside her group. Each packet:
+# step waits for that packet after the action before it; an @seconds wait is for what the other player does.
+
+ingame
+wait:1000
+# The one-time safety comment: its OK button (the box's right button).
+click:418,197
+# b's greeting, which also proves b stands in view.
+packet:in OP_CHAT@90
+wait:500
+
+# Ctrl swings the way she faces (down, seeded); the hit or miss comes back to her (OP_PLAYER AC_RESULT: b's id, hers,
+# the damage, the direction, b's health and whether b died). A hit can miss (half the time or more), so she swings
+# eight times, a second apart as a player would; the first that hits kills b, and the rest find no one in reach.
+key:Control@100
+packet:out OP_ATTACK
+packet:in OP_PLAYER AC_RESULT
+wait:500
+shot:first-shot
+wait:1000
+key:Control@100
+wait:1000
+key:Control@100
+wait:1000
+key:Control@100
+wait:1000
+key:Control@100
+wait:1000
+key:Control@100
+wait:1000
+key:Control@100
+wait:1000
+key:Control@100
+wait:1000
+shot:after-shots

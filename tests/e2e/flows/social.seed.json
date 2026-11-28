@@ -1,0 +1,16 @@
+{
+  "heroine": {
+    "nav_map": 192,
+    "nav_x": 7,
+    "nav_y": 6,
+    "invblob": "21:1:EOF",
+    "skillblob": "18:1:EOF",
+    "mp_now": 10
+  },
+  "hero": {
+    "nav_map": 192,
+    "nav_x": 6,
+    "nav_y": 6,
+    "invblob": "47:1:EOF"
+  }
+}

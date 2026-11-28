@@ -1,0 +1,80 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with social.seed.json (a beside b on the start map, one dagger
+# to trade, the group spell Aura): invites b to a group, casts Aura on the group, takes b out of it again, attacks
+# the air beside b, then accepts b's trade and trades the dagger for b's item (rows 25, 26, 36 and 37 of
+# docs/client/FEATURES.md). Each packet: step waits for that packet after the action before it; an @seconds wait is
+# for what the other player does.
+
+ingame
+wait:1000
+# The one-time safety comment: its OK button (the box's right button).
+click:418,197
+wait:500
+
+# Group (row 36): option 3 of the player menu on b invites b (OP_GROUP AC_REQUEST, kind 1); once b accepts, both get
+# the new group's member list (OP_GROUP AC_NEW).
+playermenu:3
+wait:300
+shot:invite-sent
+packet:out OP_GROUP AC_REQUEST
+packet:in OP_GROUP AC_NEW@60
+wait:500
+
+# A group spell (row 26): F1 uses the first spell of the grid, Aura (target kind 3: the group, two or more). It is
+# chanted (OP_MAGIC AC_REQUEST) and cast on the group (OP_MAGIC AC_GROUP); the map sees the heal (OP_MAGIC AC_GROUP).
+click:80,379
+wait:500
+key:F1
+packet:out OP_MAGIC AC_REQUEST
+packet:out OP_MAGIC AC_GROUP
+packet:in OP_MAGIC AC_GROUP
+wait:1000
+shot:group-healed
+
+# The group panel asks for the list (OP_GROUP AC_GET); a click on b's row in the member column (440-520, 14-pixel
+# rows from 350: b is the second) takes b out (OP_GROUP AC_DELETE); the group is told (OP_GROUP AC_DELETE).
+click:608,379
+packet:out OP_GROUP AC_GET
+wait:1000
+shot:group-panel
+click:480,371
+packet:out OP_GROUP AC_DELETE
+packet:in OP_GROUP AC_DELETE
+wait:1000
+shot:group-left
+
+# Attack (row 25): Ctrl swings at the tile in front (OP_ATTACK AC_DO); b sees the swing (b's steps). The inventory
+# panel opens first, for the trade's drag.
+click:80,339
+wait:500
+key:Control
+packet:out OP_ATTACK AC_DO
+
+# Trade (row 37): b asks (a's group invite set a's own request cooldown, 300 ticks of the 120 ms timer, so b asks):
+# b's request (OP_TRADE AC_REQUEST) asks "trade?"; the box's left button accepts (OP_TRADE AC_CONFIRM) and both
+# windows open (OP_TRADE AC_OPEN).
+packet:in OP_TRADE AC_REQUEST@60
+wait:500
+shot:trade-asked
+click:324,196
+packet:out OP_TRADE AC_CONFIRM
+packet:in OP_TRADE AC_OPEN
+wait:500
+# The dagger (inventory cell 0: 114 + 13, 339 + 13) dragged into the trade window's own half (window 49,13 + 280..515
+# x 43..243): a lone item goes in without an amount box (OP_TRADE AC_ADD); both windows show it (OP_TRADE AC_RESULT).
+drag:127,352,440,150
+packet:out OP_TRADE AC_ADD
+packet:in OP_TRADE AC_RESULT
+wait:500
+shot:trade-offered
+# b offers its item and agrees (OP_TRADE AC_UPDATE: the other side agreed); then a agrees: the trade window's OK
+# (window + 357..445, 253..280), then the box's left button (OP_TRADE AC_UPDATE out); the trade is done for both
+# (OP_TRADE AC_DO).
+packet:in OP_TRADE AC_UPDATE@60
+wait:500
+click:450,279
+wait:500
+click:324,196
+packet:out OP_TRADE AC_UPDATE
+packet:in OP_TRADE AC_DO
+wait:1000
+shot:traded

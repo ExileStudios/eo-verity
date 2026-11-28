@@ -1,0 +1,20 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with pk.seed.json (b hurt, three tiles below a on a
+# player-killing map): greets a, is shot from three tiles away and dies (row 25 of docs/client/FEATURES.md): the hit
+# (OP_PLAYER AC_RESULT), then the respawn on the start map (OP_MAP AC_REQUEST, the warp to another map). Each packet:
+# step waits for that packet after the action before it; an @seconds wait is for what a does.
+
+ingame
+wait:1000
+click:418,197
+wait:500
+# A greeting in the chat (the chat panel first), which a waits for.
+click:80,419
+wait:500
+type:hello
+key:Enter
+packet:out OP_CHAT
+
+packet:in OP_PLAYER AC_RESULT@90
+packet:in OP_MAP AC_REQUEST@60
+wait:3000
+shot:respawned
