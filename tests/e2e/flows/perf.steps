@@ -1,0 +1,7 @@
+# Frame pacing and cost in game (after enter-game.steps): call:perf walks at each CPU throttle rate (lib/perf.mjs).
+
+# The one-time safety comment of a new character (a click on the map otherwise).
+click:418,197
+wait:1000
+call:perf
+shot:perf-end

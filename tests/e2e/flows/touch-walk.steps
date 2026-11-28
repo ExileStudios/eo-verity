@@ -1,0 +1,35 @@
+# A tap on the map acts on the tile under the finger the first time (client/web/verity-touch.js; ADAPTATIONS, Touch
+# devices: the tile under the finger; SEMANTICS 29), for tester/heroine seeded by touch-walk.seed.json on map 1 at
+# 12,9 (run mobile.mjs <build> --server --server-reuse --seed flows/touch-walk.seed.json). The original reads the
+# tile under the pointer from the last move its timer handled; a finger has no hover, so each tap's button waits one
+# such tick after its move. Each tap is on a tile no earlier tap touched: without the wait she would walk to the last
+# tap's tile, or nowhere.
+
+# The menu, Play Game, the login form typed on the keyboard that comes up for the account box, the first character.
+wait:8000
+tap:115,340
+wait:3000
+keyboard:up
+wait:500
+type:tester
+key:Tab
+wait:600
+type:secret12
+wait:800
+tap:405,402
+wait:5000
+tap:555,106
+wait:15000
+shot:in-game
+# (Privilege 0 in the seed: an admin is greeted by a safety box, Packetproces.cpp, which a tap would have to close.)
+
+# One tile right (the tile's middle: 32 right of and 16 below hers at 312,158), then back one tile left.
+at:60
+tap:344,174
+walked:1,0
+shot:walked-right
+at
+tap:280,142
+walked:-1,0
+shot:walked-back
+touchlog

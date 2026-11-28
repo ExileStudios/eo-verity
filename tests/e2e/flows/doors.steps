@@ -1,0 +1,25 @@
+# After enter-game.steps, for heroine seeded by doors.seed.json: on map 5 at 19,14 facing up, below the door at 19,13
+# (an unlocked door: its warp's door value is 1; it leads into map 91). Walking into a closed door asks the server to
+# open it (GameController::TryOpenDoor); walking into the open door takes its warp.
+
+ingame
+wait:1000
+# The one-time safety comment that greets a new character: its OK button.
+click:418,197
+wait:1000
+shot:at-door
+
+# Up into the closed door: the open request, and the server's reply opens it on the map.
+key:ArrowUp@40
+packet:out OP_DOOR AC_OPEN
+packet:in OP_DOOR AC_OPEN
+wait:1000
+shot:door-open
+
+# Up again, through the open door: its warp into the house (map 91).
+key:ArrowUp@600
+packet:in OP_MAP AC_REQUEST@15
+packet:out OP_MAP AC_GET
+packet:in OP_MAP AC_UPDATE
+wait:2000
+shot:inside

@@ -1,0 +1,25 @@
+# After enter-game.steps, for heroine seeded by musician.seed.json: the Harp held (item 349, doll graphic 49) and the
+# Bard spell learned (spell 17, type 2). Using a type 2 spell with a harp or guitar held opens the musician window
+# (Ctrl_spells.cpp); its keys play notes (Ctrl_musician.cpp: the window at 15,176, the keys 16 to 253 right of and
+# 15 to 73 below its corner, its Cancel 93 to 181 right of and 82 to 108 below).
+
+ingame
+wait:1000
+# The one-time safety comment that greets a new character: its OK button.
+click:418,197
+wait:1000
+
+# F1: the spell in the grid's first cell.
+key:F1
+wait:1500
+shot:musician-open
+click:60,200
+packet:out OP_MUSIC AC_DO
+wait:1000
+click:200,230
+packet:out OP_MUSIC AC_DO
+wait:1000
+shot:musician-notes
+click:152,271
+wait:1000
+shot:musician-closed

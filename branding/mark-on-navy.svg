@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>EO Verity</title>
+  <defs>
+    <radialGradient id="ev-sky" cx="107.5" cy="87" r="199.7" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1A2858"/><stop offset=".6" stop-color="#0B1230"/><stop offset="1" stop-color="#060A1C"/></radialGradient>
+    <linearGradient id="ev-gold" x1="43.5" y1="41.5" x2="212.5" y2="210.5" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFE8A8"/><stop offset=".55" stop-color="#F0BF4F"/><stop offset="1" stop-color="#C4861F"/></linearGradient>
+    <linearGradient id="ev-silver" x1="0" y1="41.5" x2="0" y2="210.5" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F2F5FF"/><stop offset="1" stop-color="#A9C1F4"/></linearGradient>
+    <path id="ev-moon" d="M67.5 53.3A85.5 85.5 0 1 0 212.6 130.5A82.2 82.2 0 0 1 67.5 53.3Z"/>
+    <mask id="ev-gap" maskUnits="userSpaceOnUse" x="23.5" y="21.5" width="209" height="209">
+      <rect x="23.5" y="21.5" width="209" height="209" fill="#fff"/>
+      <use href="#ev-moon" fill="#000" stroke="#000" stroke-width="11.5" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#ev-sky)"/>
+  <rect x="0.5" y="0.5" width="255" height="255" rx="55.5" fill="none" stroke="#FFE8A8" stroke-opacity=".14" stroke-width="1"/>
+  <path d="M198 51Q199.4 58.6 207 60Q199.4 61.4 198 69Q196.6 61.4 189 60Q196.6 58.6 198 51Z" fill="#FFE8A8" opacity="0.95"/>
+  <path d="M216 81.8Q216.7 85.3 220.2 86Q216.7 86.7 216 90.2Q215.3 86.7 211.8 86Q215.3 85.3 216 81.8Z" fill="#FFE8A8" opacity="0.7"/>
+  <path d="M89.6 71.6H109.1L136.8 145.9L161.5 71.6H169.9L133 182.3H130.8ZM80.9 71.6H115.6V75.5Q110.5 75.5 113.4 83.1L118.8 97.6H99.3L93.8 83.1Q91 75.5 80.9 75.5ZM155.6 71.6H177.4V75.5Q168.6 75.5 166 83.1L161.2 97.6H152.8L157.7 83.1Q160.2 75.5 155.6 75.5Z" fill="url(#ev-silver)" mask="url(#ev-gap)"/>
+  <use href="#ev-moon" fill="url(#ev-gold)"/>
+</svg>

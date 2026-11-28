@@ -1,0 +1,98 @@
+# After enter-game.steps, for heroine seeded by inn.seed.json (gold): on map 68 below the Estaq Innkeeper (npc 156). Her
+# window (at 49,15) lists rows 37 pixels apart from y 65 (Citizenship and Sleep on the menu; Sign up and Give up on the
+# citizenship page) and text one 16-pixel line a row from y 62. Sign up: the page's link (line 10, y 230) starts the
+# test, three questions in the input box (its OK at 260,211), and the answers go to the server (OP_INN AC_RESULT both
+# ways). Give up: its page's link (line 6, y 166) gives the citizenship up (OP_INN AC_DELETE both ways). Signed up
+# again, Sleep asks the price (OP_INN AC_REQUEST both ways), a question (OK at 324,196), then sleeps (OP_INN
+# AC_CONFIRM both ways). Each answer comes in a message box (OK at 418,197); the window is then closed and opened
+# again from the innkeeper, on its menu (Cancel at 238,281 on a page, at 186,281 on the menu, where giving up leaves
+# it). Row 47.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+npc:156
+packet:out OP_INN AC_OPEN
+packet:in OP_INN AC_OPEN@15
+wait:1000
+click:150,83
+wait:800
+click:150,83
+wait:800
+click:120,230
+wait:800
+shot:question-1
+type:apozen
+click:260,211
+wait:800
+type:6
+click:260,211
+wait:800
+type:bridge
+click:260,211
+packet:out OP_INN AC_RESULT
+packet:in OP_INN AC_RESULT@15
+wait:1500
+shot:citizen
+click:418,197
+wait:600
+click:238,281
+wait:800
+npc:156
+packet:out OP_INN AC_OPEN
+packet:in OP_INN AC_OPEN@15
+wait:1000
+click:150,83
+wait:800
+click:150,120
+wait:800
+shot:give-up-page
+click:120,166
+packet:out OP_INN AC_DELETE
+packet:in OP_INN AC_DELETE@15
+wait:1500
+shot:gave-up
+click:418,197
+wait:600
+click:186,281
+wait:800
+npc:156
+packet:out OP_INN AC_OPEN
+packet:in OP_INN AC_OPEN@15
+wait:1000
+click:150,83
+wait:800
+click:150,83
+wait:800
+click:120,230
+wait:800
+type:apozen
+click:260,211
+wait:800
+type:6
+click:260,211
+wait:800
+type:bridge
+click:260,211
+packet:out OP_INN AC_RESULT
+packet:in OP_INN AC_RESULT@15
+wait:1500
+click:418,197
+wait:600
+click:238,281
+wait:800
+npc:156
+packet:out OP_INN AC_OPEN
+packet:in OP_INN AC_OPEN@15
+wait:1000
+click:150,120
+packet:out OP_INN AC_REQUEST
+packet:in OP_INN AC_REQUEST@15
+wait:800
+shot:sleep-ask
+click:324,196
+packet:out OP_INN AC_CONFIRM
+packet:in OP_INN AC_CONFIRM@15
+wait:3000
+shot:slept

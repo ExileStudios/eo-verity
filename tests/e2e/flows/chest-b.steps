@@ -1,0 +1,10 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with chest.seed.json: stands beside the chest at 5,12 while a
+# fills it (chest-a.steps); each change reaches b too (OP_CHEST AC_UPDATE, row 44).
+
+ingame
+wait:1000
+click:418,197
+packet:in OP_CHEST AC_UPDATE@120
+wait:1000
+shot:chest-changed
+wait:20000

@@ -1,0 +1,10 @@
+# After enter-game.steps, for heroine seeded by drain-hp.seed.json: on map 231, whose timed effect drains hit points.
+# The server's effect timer takes a tenth of her maximum (never the last point) and sends her the map's drain list
+# (OP_EFFECT AC_TARGET: her new hit points, and each drained player's), row 21.
+
+ingame
+wait:1000
+click:418,197
+packet:in OP_EFFECT AC_TARGET@60
+wait:500
+shot:hp-drained

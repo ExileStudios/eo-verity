@@ -1,0 +1,35 @@
+# Asset loading, measured: the bytes the page downloaded and the longest gap between presented frames at each stage
+# (mark: steps, lib/session.mjs), for tester/heroine (new-player.steps; run with --server-reuse). Run cold (a fresh
+# profile), warm (--profile DIR, a second visit), with and without the idle prefetch (--query prefetch=0) and under
+# a throttled network (--throttle fast3g).
+
+# The menu is up after the session's start wait.
+mark:menu
+
+# Play Game: the login form.
+click:115,340
+wait:3000
+mark:login-form
+type:tester
+key:Tab
+type:secret12
+wait:300
+click:405,402
+wait:5000
+shot:character-select
+mark:character-select
+
+# Login with the first slot: the first map, every graphics library it draws from.
+click:555,106
+wait:15000
+shot:in-game
+mark:in-game
+
+# Walk a little (new tiles and characters come into view), then a minute in the game.
+key:ArrowLeft@1500
+key:ArrowUp@1500
+wait:2000
+mark:walked
+wait:60000
+shot:after-a-minute
+mark:after-a-minute

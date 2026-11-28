@@ -1,0 +1,8 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with walks.seed.json: stands at 3,4 on map 157 while a walks
+# through b (walks-a.steps). Row 12.
+
+ingame
+wait:1000
+click:418,197
+wait:25000
+shot:stood

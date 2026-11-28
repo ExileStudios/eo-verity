@@ -1,0 +1,55 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with social.seed.json (one item to trade): asks to join a's
+# group, accepts a's trade, offers the item, sees a take the dagger back and offer it again, agrees, takes the
+# agreement back, and sees a cancel. Each packet: step waits for that packet after the action before it; an @seconds
+# wait is for what a does.
+
+ingame
+wait:1000
+click:418,197
+# a box on a's screen (her own safety comment) hides a request until it is closed, as in the original.
+wait:3000
+
+# Join (row 36): option 2 of the player menu on a asks to join her group (OP_GROUP AC_REQUEST, kind 0); a accepts and
+# both get the new group's list (OP_GROUP AC_NEW).
+playermenu:2
+packet:out OP_GROUP AC_REQUEST
+packet:in OP_GROUP AC_NEW@60
+wait:500
+shot:joined
+
+# Trade (row 37): a's request (OP_TRADE AC_REQUEST) asks "trade?"; the box's left button accepts (OP_TRADE AC_CONFIRM)
+# and both windows open (OP_TRADE AC_OPEN). The inventory panel first, for the drag.
+click:80,339
+packet:in OP_TRADE AC_REQUEST@60
+wait:500
+click:324,196
+packet:out OP_TRADE AC_CONFIRM
+packet:in OP_TRADE AC_OPEN
+wait:500
+# b offers its item first (OP_TRADE AC_ADD, AC_RESULT); then a's dagger comes in, is taken back and comes in again:
+# three more OP_TRADE AC_RESULT.
+drag:127,352,440,150
+packet:out OP_TRADE AC_ADD
+packet:in OP_TRADE AC_RESULT
+packet:in OP_TRADE AC_RESULT@60
+packet:in OP_TRADE AC_RESULT@60
+packet:in OP_TRADE AC_RESULT@60
+# The window's OK is refused for 20 ticks of the 120 ms timer after the offer changes (TRADE_ACCEPT_DELAY_TICKS).
+wait:2500
+click:450,279
+wait:500
+click:324,196
+packet:out OP_TRADE AC_UPDATE
+packet:in OP_TRADE AC_HIT
+wait:500
+shot:trade-agreed
+# Cancel while agreed takes the agreement back (OP_TRADE AC_UPDATE out, AC_HIT back), and leaves the window open.
+click:543,279
+packet:out OP_TRADE AC_UPDATE
+packet:in OP_TRADE AC_HIT
+wait:500
+shot:trade-withdrawn
+# a cancels the trade: b's window closes (OP_TRADE AC_CLOSE).
+packet:in OP_TRADE AC_CLOSE@60
+wait:1000
+shot:trade-cancelled

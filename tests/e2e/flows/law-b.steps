@@ -1,0 +1,10 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with law.seed.json: on map 157 while a divorces b at Law Bob
+# (law-a.steps); the divorce reaches b (OP_LAW AC_RESULT, a message box). Row 48.
+
+ingame
+wait:1000
+click:418,197
+packet:in OP_LAW AC_RESULT@120
+wait:800
+shot:divorce-told
+wait:8000

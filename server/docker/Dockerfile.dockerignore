@@ -1,0 +1,15 @@
+# The build context is the repository root; only what the server build reads goes in.
+**
+!CMakeLists.txt
+!VERSION
+!CMakePresets.json
+!vcpkg.json
+!vcpkg-configuration.json
+!cmake/**
+!compat/**
+!server/**
+!tests/server/**
+# the host tools the root CMakeLists.txt adds with VERITY_BUILD_TOOLS (the image preset's "tools" feature):
+# verity_toollib and the developer tools (tools/), the asset step (client/tools/)
+!tools/**
+!client/tools/**

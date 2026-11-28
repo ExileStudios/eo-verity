@@ -1,0 +1,171 @@
+# duo.mjs, player a (heroine, the leader of the guild TST seeded by guild.seed.json, with gold), after enter-game.steps:
+# on map 108 below Guild Bob (npc 46), b (hero, in no guild) beside her. The guild window (at 49,15) has rows 37 pixels
+# apart from y 83 (on the main page: Information, Membership, Administration, Bank; on Administration: Description, Rank
+# names, Assign a rank, Remove a member, Disband), each text page ends with its link, Back (143,281) leads to the page
+# before, and each answered change leaves the window on Administration. The server answers one guild request of these
+# kinds in more than 5 s, over the whole server, so each request waits 6 s or more. b asks to join through a
+# (guild-b.steps): a gets the request in the large box (OK at 324,228) and accepts it (OP_GUILD AC_DO; the server takes
+# 1000 from the guild's bank and tells a, AC_RESULT). a looks the guild up (AC_PUBLIC) and lists its members
+# (AC_PRIVATE), gives b rank 2 (the form: name, Tab, rank; OK at 272,171: AC_RANK, b gets AC_CONFIRM), reads and changes
+# the description (AC_GET, then AC_UPDATE), opens the rank names (AC_GET, the form at OK 272,240: AC_UPDATE), opens the
+# bank and deposits (AC_GET, AC_SELL, the amount box: its 1 made 1000 by typing three zeros, as the game takes no less;
+# OK at 294,208: AC_BUY both ways; the new balance's box closes onto the main page), removes b, who has left by then
+# (AC_REMOVE: refused as not a member, which the client words as "Hero is a leader of the guild!", docs/QUIRKS.md; the
+# refusal leaves the window on the Remove page), and disbands the guild (AC_JUNK, which this server leaves unanswered).
+# Creating a guild needs 10 players on the map: beyond the duo. Row 38.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+hover:player
+packet:in OP_GUILD AC_RESULT@120
+wait:800
+shot:join-request
+click:324,228
+packet:out OP_GUILD AC_DO
+packet:in OP_GUILD AC_RESULT@15
+wait:800
+shot:accepted
+click:418,197
+wait:6500
+npc:46
+packet:out OP_GUILD AC_OPEN
+packet:in OP_GUILD AC_OPEN@15
+wait:1000
+click:150,83
+wait:600
+click:150,83
+wait:800
+type:TST
+wait:300
+click:260,211
+packet:out OP_GUILD AC_PUBLIC
+packet:in OP_GUILD AC_PUBLIC@15
+wait:1000
+shot:info
+click:143,281
+wait:6500
+click:150,120
+wait:800
+type:TST
+wait:300
+click:260,211
+packet:out OP_GUILD AC_PRIVATE
+packet:in OP_GUILD AC_PRIVATE@15
+wait:1000
+shot:members
+click:143,281
+wait:600
+click:143,281
+wait:6500
+click:150,157
+wait:600
+click:150,157
+wait:600
+click:120,230
+wait:800
+type:hero
+key:Tab
+type:2
+wait:300
+shot:rank-form
+click:272,171
+packet:out OP_GUILD AC_RANK
+packet:in OP_GUILD AC_RESULT@15
+wait:800
+shot:ranked
+click:418,197
+wait:600
+wait:6500
+click:150,83
+packet:out OP_GUILD AC_GET
+packet:in OP_GUILD AC_GET@15
+wait:1000
+shot:description
+click:140,118
+wait:800
+type:Tested by two players
+wait:300
+click:260,211
+packet:out OP_GUILD AC_UPDATE
+packet:in OP_GUILD AC_RESULT@15
+wait:800
+shot:described
+click:418,197
+wait:600
+wait:6500
+click:150,120
+packet:out OP_GUILD AC_GET
+packet:in OP_GUILD AC_RANK@15
+wait:1000
+shot:rank-names
+wait:6000
+click:272,240
+packet:out OP_GUILD AC_UPDATE
+packet:in OP_GUILD AC_RESULT@15
+wait:800
+shot:rank-names-saved
+click:418,197
+wait:600
+click:143,281
+wait:6500
+shot:main
+click:150,194
+packet:out OP_GUILD AC_GET
+packet:in OP_GUILD AC_SELL@15
+wait:1000
+shot:bank
+wait:6000
+click:140,214
+wait:800
+type:000
+wait:300
+shot:deposit-box
+click:294,208
+packet:out OP_GUILD AC_BUY
+packet:in OP_GUILD AC_BUY@15
+wait:1000
+shot:deposited
+click:418,197
+wait:6500
+click:150,157
+wait:600
+click:150,194
+wait:600
+shot:remove-page
+click:120,230
+wait:300
+click:120,214
+wait:300
+click:120,198
+wait:300
+click:120,182
+wait:800
+type:hero
+wait:300
+click:260,211
+packet:out OP_GUILD AC_REMOVE
+packet:in OP_GUILD AC_RESULT@15
+wait:800
+shot:removed
+click:418,197
+wait:600
+click:143,281
+wait:600
+click:150,231
+wait:600
+shot:disband-page
+click:120,230
+wait:300
+click:120,214
+wait:300
+click:120,198
+wait:300
+click:120,182
+wait:800
+shot:disband-ask
+click:324,196
+packet:out OP_GUILD AC_JUNK
+wait:1000
+shot:disbanded

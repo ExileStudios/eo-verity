@@ -1,0 +1,53 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "eo-verity",
+  "version-string": "1.0.0",
+  "description": "Endless Online 0.0.28 server and client for modern toolchains",
+  "builtin-baseline": "2f8bf7a5bad48aaef99d80b221fca712f016ab8f",
+  "dependencies": [],
+  "features": {
+    "server": {
+      "description": "The game server: TCP and WebSocket listeners, SQLite, logging, Argon2id (libsodium)",
+      "dependencies": [
+        "boost-asio",
+        "boost-beast",
+        "sqlite3",
+        "spdlog",
+        "libsodium"
+      ]
+    },
+    "mysql": {
+      "description": "The MariaDB/MySQL database backend for the server (Boost.MySQL, BSL-1.0)",
+      "dependencies": [
+        "boost-mysql"
+      ]
+    },
+    "tls": {
+      "description": "wss:// for the server's WebSocket listener (OpenSSL)",
+      "dependencies": [
+        {
+          "name": "boost-asio",
+          "features": [
+            "ssl"
+          ]
+        },
+        "openssl"
+      ]
+    },
+    "tools": {
+      "description": "The host tools' library and the tools on it (tools/): zlib and brotli for the assets and the release packages, liblzma for the release's font sources, SQLite for the live flows",
+      "dependencies": [
+        "zlib",
+        "brotli",
+        "liblzma",
+        "sqlite3"
+      ]
+    },
+    "tests": {
+      "description": "Unit and integration tests",
+      "dependencies": [
+        "gtest"
+      ]
+    }
+  }
+}

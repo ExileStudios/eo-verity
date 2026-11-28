@@ -1,0 +1,43 @@
+# After enter-game.steps, for heroine seeded by board.seed.json (admin level 4: an admin may delete posts): on map 5
+# two tiles below the board at 12,43. A click on its tile opens it (OP_MSGBOARD AC_OPEN). The board window (at 77,16)
+# has its left button at 406,282 (Write on the list, Send while writing, Delete on a post), Cancel at 502,282, and
+# lists the posts one a line from y 63. Write, a subject, a click in the message box (91..522 x 90..260), a message,
+# Send: the new post (OP_MSGBOARD AC_NEW; the server sends nothing back). Closed and opened again, the list has it; a
+# click on its line asks for it (AC_GET) and shows it (AC_SET); Delete removes it (AC_DELETE). Row 50.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+click:376,126
+packet:out OP_MSGBOARD AC_OPEN
+packet:in OP_MSGBOARD AC_OPEN@15
+wait:1000
+shot:board
+click:406,282
+wait:800
+type:verity board
+click:300,180
+wait:300
+type:a post from the tour
+wait:300
+shot:board-writing
+click:406,282
+packet:out OP_MSGBOARD AC_NEW
+wait:1500
+click:502,282
+wait:800
+click:376,126
+packet:out OP_MSGBOARD AC_OPEN
+packet:in OP_MSGBOARD AC_OPEN@15
+wait:1000
+shot:board-posted
+click:200,71
+packet:out OP_MSGBOARD AC_GET
+packet:in OP_MSGBOARD AC_SET@15
+wait:1000
+shot:board-post
+click:406,282
+packet:out OP_MSGBOARD AC_DELETE
+wait:1500
+shot:board-deleted

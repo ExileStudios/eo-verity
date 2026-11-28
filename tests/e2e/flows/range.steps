@@ -1,0 +1,16 @@
+# After enter-game.steps, for heroine seeded by range.seed.json: on map 5 at 1,61, facing down, fifteen tiles straight
+# above the standing npc of the spawn at 1,76 (npc 276, speed 7: it never walks), out of her view when she enters, so
+# the client does not know it. Walking down, the step that puts it at the edge of her view (11 or 12 steps away) has it
+# in the server's walk reply (OP_MOVE AC_RESULT); the client asks for what it does not know (OP_RANGE AC_REQUEST) and
+# the server answers (OP_RANGE AC_RESULT), row 14. A packet: step counts what came since the last action, so the walk
+# down is one held key.
+
+ingame
+wait:1000
+click:418,197
+wait:500
+key:ArrowDown@3000
+packet:out OP_RANGE AC_REQUEST@10
+packet:in OP_RANGE AC_RESULT@10
+wait:500
+shot:range

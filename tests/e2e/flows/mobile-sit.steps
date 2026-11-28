@@ -1,0 +1,60 @@
+# The Sit control's label on a phone (client/web/verity-controls.js, client/web_hooks/SitState.cpp): Sit while she
+# stands, Stand while she sits, each set by the game's own state after the server's reply, never by the tap; the label
+# fits its button. Across a lost and resumed connection it follows the state the game holds then. For tester/heroine
+# seeded by mobile-controls.seed.json (map 1, privilege 0), after new-player.steps made them:
+#   mobile.mjs <build> --server --server-reuse --seed flows/mobile-controls.seed.json --steps-file THIS
+#   ... --width 412 --height 915   (portrait: the controls below the picture)
+
+# The login typed on the phone, as mobile-controls.steps.
+wait:8000
+keyboard:down
+tap:115,340
+keyboard:up
+type:tester
+key:Tab
+wait:600
+type:secret12
+wait:800
+tap:405,402
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:555,106
+at:60
+wait:1500
+
+# Standing in the game: Sit.
+label:sit=Sit
+pageshot:sit-standing
+# F11 sits her on the floor: the server's reply (OP_REST in), then Stand.
+control:sit
+packet:out OP_REST
+packet:in OP_REST
+label:sit=Stand
+wait:1000
+shot:sit-sitting
+pageshot:sit-sitting
+# F11 again stands her: Sit.
+control:sit
+packet:out OP_REST
+packet:in OP_REST
+label:sit=Sit
+wait:1000
+pageshot:sit-stood
+
+# Sitting when the connection is lost and resumed (the server restarted): the label follows what the game holds once
+# it is back (the resume keeps her sitting: Stand), and the next tap stands her (Sit).
+control:sit
+packet:out OP_REST
+packet:in OP_REST
+label:sit=Stand
+call:server-restart
+call:reconnect-wait
+at:60
+wait:1500
+label:sit=Stand
+pageshot:sit-resumed
+control:sit
+packet:out OP_REST
+packet:in OP_REST
+label:sit=Sit

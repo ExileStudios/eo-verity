@@ -1,0 +1,17 @@
+# duo.mjs, player b (hero), after new-player-2.steps: arrives, gets a's private message, steps aside, plays an
+# emote and answers a.
+# The safety comment comes a moment after the game screen: wait for it before its OK.
+wait:3000
+click:418,197
+wait:9000
+shot:b-got-pm
+key:ArrowRight@600
+wait:1500
+key:Numpad7
+wait:2000
+type:!heroine hi back
+key:Enter
+wait:3000
+shot:b-end
+# Stays while a opens and closes b's paperdoll.
+wait:25000

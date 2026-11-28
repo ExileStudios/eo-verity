@@ -1,0 +1,25 @@
+# After enter-game.steps, for heroine seeded by questbook.seed.json (as wise-man.seed.json: below the Wise Man, quest 4,
+# whose dialog starts his quest for her): the quest book. The top bar's quest button (75..94 x 0..10) asks for her
+# quests in progress (OP_QUEST AC_LIST of kind 1 both ways) and opens the book (at 77,16); its history button (410,282)
+# asks for the finished ones (AC_LIST of kind 2 both ways). Row 49.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+npc:166
+packet:out OP_QUEST AC_DO
+packet:in OP_QUEST AC_TALK@15
+wait:1000
+click:190,280
+wait:800
+click:85,5
+packet:out OP_QUEST AC_LIST
+packet:in OP_QUEST AC_LIST@15
+wait:1000
+shot:quest-book
+click:410,282
+packet:out OP_QUEST AC_LIST
+packet:in OP_QUEST AC_LIST@15
+wait:1000
+shot:quest-history

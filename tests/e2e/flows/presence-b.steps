@@ -1,0 +1,29 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with presence.seed.json (the Harp held, the Bard spell): rests
+# on the floor and stands up, then plays two notes, for a to see (presence-a.steps).
+
+ingame
+wait:1000
+click:418,197
+# a hovers over b meanwhile.
+wait:8000
+
+# F11 sits on the floor (OP_REST AC_REQUEST) and stands up again.
+key:F11
+packet:out OP_REST AC_REQUEST
+wait:3000
+key:F11
+packet:out OP_REST AC_REQUEST
+wait:2000
+
+# F1: the Bard spell with the harp held opens the musician window; two keys play two notes (OP_MUSIC AC_DO), then
+# its Cancel.
+key:F1
+wait:1500
+click:60,200
+packet:out OP_MUSIC AC_DO
+wait:1000
+click:200,230
+packet:out OP_MUSIC AC_DO
+wait:1000
+click:152,271
+wait:8000

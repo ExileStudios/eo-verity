@@ -1,0 +1,410 @@
+{
+  "hunks": [
+    {
+      "id": "A001",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "28038fb24617e9506429eb8dacc867114a35b5ba8f52169169ed8ff03272cb6a",
+      "added_sha256": "d5af8d7b5cec6f86c240433014ecfd6132742a1b92ab4253e3b6d3378eb1c6e4",
+      "count": 1
+    },
+    {
+      "id": "A001",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "871aafe438a1a95b7b699a4390bac73239b891f3f272d8046c655ccebb639215",
+      "added_sha256": "f125eaee91911f7c92fe6cfe5b0dc2183e9b76f39704a156110572928c052100",
+      "count": 1
+    },
+    {
+      "id": "A002",
+      "file": "Register.cpp",
+      "removed_sha256": "056b8a551993a89d8f19de516f91bf75c20bf24a26fbd23d4b2d457e71f4c779",
+      "added_sha256": "1650982c9e2c2767deafdd58b59d53ac49255e1751490c78dd16512933b483c5",
+      "count": 2
+    },
+    {
+      "id": "A002",
+      "file": "Register.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "13dfa0b293acbe14b9173f0d823b69f2336381665c120f187ff58ccb07da2e04",
+      "count": 2
+    },
+    {
+      "id": "A002",
+      "file": "Register.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "8293318e185409b52840104c2ae62bbcaf1dee6f9ad1e13c029392d9edd607d1",
+      "count": 2
+    },
+    {
+      "id": "A003",
+      "file": "Ctrl_social.cpp",
+      "removed_sha256": "3c2a0424e5697f374fdad4301f89c6f81543d00629a1e1a220caf04177446c09",
+      "added_sha256": "89a26476d54b001bcf96d6dce58348585302e059575f79bef5c8e4e84a02a2be",
+      "count": 1
+    },
+    {
+      "id": "A003",
+      "file": "Ctrl_social.cpp",
+      "removed_sha256": "aa94344267c185d16131668148d126f63d1681c0c6681bc97c5c1801f51240cb",
+      "added_sha256": "bda70e4eb9a306e40b37870f35fe19d2e3c463658b2af3cce27129b6b033b1cc",
+      "count": 1
+    },
+    {
+      "id": "A003",
+      "file": "Ctrl_social.cpp",
+      "removed_sha256": "d5671836aba61aec148b7813a98db9d2987cd0c3553230cc5c887341a0d2e174",
+      "added_sha256": "4662fe8eade9060b3b75d089f6584999558f7320d2651b66418469a949175535",
+      "count": 1
+    },
+    {
+      "id": "A003",
+      "file": "Ctrl_social.cpp",
+      "removed_sha256": "de2b80f7066b9a31dfb0c744cf275f72a0bd66c66eecff4300f57449da7a40f4",
+      "added_sha256": "03aa83e4b481a58ffd418a04590b492d8e22d8b06d46b70d746f9af05b0b0748",
+      "count": 1
+    },
+    {
+      "id": "A003",
+      "file": "Fileprotection.cpp",
+      "removed_sha256": "4ab0ea1ca8a6d898441abd7354c22957a4186754e0d6d8a2cf53ddbd3ff57c9a",
+      "added_sha256": "297bdd247ee5a9009ec115d65d112e3d43f5a30c264a219a2bdf71d3ff89379e",
+      "count": 4
+    },
+    {
+      "id": "A003",
+      "file": "Packetcontrols.cpp",
+      "removed_sha256": "0374497da02dcb82332d6bf2a871a239ad10ca1a36a3b32577f1bfb111122574",
+      "added_sha256": "9b8bec6de5703fba721fbda13c7efab6e0b9cedceb2eb636bf61914a792450d0",
+      "count": 1
+    },
+    {
+      "id": "A003",
+      "file": "Packetcontrols.cpp",
+      "removed_sha256": "0b0ffb311c0a8629564ca2e9f9b543093690105e8aac5b30aad22344cc578cdc",
+      "added_sha256": "5b6555a4734a36a65c27e26fa0aea7ed7d9b69be25f8fa660dc959c3151d4d3c",
+      "count": 1
+    },
+    {
+      "id": "A003",
+      "file": "Packetcontrols.cpp",
+      "removed_sha256": "d1cfe177f5b4d568ea3c13bafbaa27faa282fa5a80fa70658ef8e41eb7d91583",
+      "added_sha256": "45b2f7a4fba144b5eff3759e3f92403826b7efed19928a5158e6a174fdab0f81",
+      "count": 1
+    },
+    {
+      "id": "A003",
+      "file": "Stringunit.cpp",
+      "removed_sha256": "4ab0ea1ca8a6d898441abd7354c22957a4186754e0d6d8a2cf53ddbd3ff57c9a",
+      "added_sha256": "297bdd247ee5a9009ec115d65d112e3d43f5a30c264a219a2bdf71d3ff89379e",
+      "count": 5
+    },
+    {
+      "id": "A003",
+      "file": "Stringunit.cpp",
+      "removed_sha256": "595204078a301e0a914b3e1ca876f86d08daa36359be0f92b9200ba5257761d6",
+      "added_sha256": "e3fc50868454c92bccbc7fc4f4844823c6ff92c899d35592abca803098fc917f",
+      "count": 1
+    },
+    {
+      "id": "A003",
+      "file": "Stringunit.cpp",
+      "removed_sha256": "5cd35352a338d8bfe0439ecd6070520e3877896f450e9827e39195e6635562c3",
+      "added_sha256": "252a94aa242053af87da574f5efa235779042e135bdb70557495dc32b600983f",
+      "count": 1
+    },
+    {
+      "id": "A003",
+      "file": "Stringunit.cpp",
+      "removed_sha256": "72610aff79072ea17ec60887cac887314c385e51c2e3e58571ab2efc21b88de9",
+      "added_sha256": "79d2189b2f9668c5bea2b06c09844010ab9c242d3c05c9e3e161ff3236c0fd0f",
+      "count": 2
+    },
+    {
+      "id": "A003",
+      "file": "Stringunit.cpp",
+      "removed_sha256": "d7ef4cce3e2c030f0c6d9e1610930de475965733f739d7ad8d6a1d4673433b0b",
+      "added_sha256": "cfc2f0e0190649b6c3df57c337b9907092bb0daeb1684f8c385760129bbda9f4",
+      "count": 1
+    },
+    {
+      "id": "A003",
+      "file": "Stringunit.cpp",
+      "removed_sha256": "e9d041ca89308543974184f8d60eb55617e3a59caa19f23e0b2607bffda933a4",
+      "added_sha256": "96de6bb58dbd776c0a5509a1b40e8e5d488b856d0e881c3be205c99e31a62937",
+      "count": 1
+    },
+    {
+      "id": "A004",
+      "file": "Gfx_balloon.cpp",
+      "removed_sha256": "4fccf6891f359ceb56be8249252ef9d9d421970bd9f9bc6abd914948a094adb1",
+      "added_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "count": 1
+    },
+    {
+      "id": "A004",
+      "file": "Gfx_balloon.cpp",
+      "removed_sha256": "9d72d43140ca9595315db6bfa35b376e20d0fd8ec0901d36d5061feb13da9eb8",
+      "added_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "count": 1
+    },
+    {
+      "id": "A005",
+      "file": "Filelogger.cpp",
+      "removed_sha256": "1fb11b356bda657733d0a0cac3f4aaca68a14ac0e76037d832418a02e0e0dfc5",
+      "added_sha256": "24dcd35f2d1af0ca3c17a117bf509b636743740990c13b1e29bb18489c56fc7a",
+      "count": 1
+    },
+    {
+      "id": "A006",
+      "file": "Packetoperations.cpp",
+      "removed_sha256": "148f17e35d51ed85d34748413650df24210aa78b870048dc38aefae8a9577587",
+      "added_sha256": "81d9b55d07f2e2e830f60051994c228e30559731d72425700c624ddf0210d7af",
+      "count": 2
+    },
+    {
+      "id": "A006",
+      "file": "Packetoperations.cpp",
+      "removed_sha256": "b6837744ba4f034ae3eaa5b0fbf635b24096654d7f289e18377e490205aa36e3",
+      "added_sha256": "d480166317d293559cbbd23dbd29a05cf1031e7b71f3c5964e8d3b72ec1650a0",
+      "count": 3
+    },
+    {
+      "id": "A007",
+      "file": "Ctrl_news.cpp",
+      "removed_sha256": "4bbea519001657b5a9f6f0a92fb6570c6078aa1f57c65fcaef9ca8402e6d7c27",
+      "added_sha256": "909030a8a254c3896adcc4843415fdab30a280e394b925c61f162ccb46b8964c",
+      "count": 1
+    },
+    {
+      "id": "A008",
+      "file": "Ctrl_interface.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "b2eaf62621c4b4a6b3468f4cced847362de214088b923a7be5a8df6f37623227",
+      "count": 1
+    },
+    {
+      "id": "A009",
+      "file": "Sys_npc.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "fba988a0ebba4d747a103e8a439095b6a17d53bd1ed8f1c2397b6769c226099f",
+      "count": 1
+    },
+    {
+      "id": "A010",
+      "file": "Packetcontrols.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "c291cb7522daeafd9473357998a3fdbe35ea9b9fbcc52c90ee87a0d463c85567",
+      "count": 1
+    },
+    {
+      "id": "A010",
+      "file": "Packetcontrols.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "c45ad76ef6bf3d7ca71852fc31c2b454b193ce3ef148815d97b223e964d0b88a",
+      "count": 1
+    },
+    {
+      "id": "A011",
+      "file": "Ctrl_chat.cpp",
+      "removed_sha256": "70c376f2c7e326a513c0975d2ad27d00a158e249fcefd160d8ab240ed6e12046",
+      "added_sha256": "003b9af1faa73d4ebbc553ffb32496201108f5dbe47ee961eef0b9b95d29c6ed",
+      "count": 1
+    },
+    {
+      "id": "A011",
+      "file": "Ctrl_chat.cpp",
+      "removed_sha256": "7a49d8706933b38d059d6899fafebfa53cfbd27bcd5d0b1932b91c0e6e803b82",
+      "added_sha256": "d6c7526dbcb71655e685e66c5b3fbaea93f25caa7ba397c943c8b380f315d445",
+      "count": 1
+    },
+    {
+      "id": "A012",
+      "file": "Gfx_game.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "9a0dcd4f3a7e22336e69bdea04f28630ff09ab31e1aeda1a1400f889c82daa86",
+      "count": 1
+    },
+    {
+      "id": "A013",
+      "file": "Packetproces.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "a29e0238622b5ed377d88e6c4659f8ed2e9eecfcb17c343e3c6993e96c9800ae",
+      "count": 1
+    },
+    {
+      "id": "A013",
+      "file": "Packetproces.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "d6e5f969fdce83e4308cfd26847e602f6d778fddd3508c7ef7cfe7cdf929c623",
+      "count": 1
+    },
+    {
+      "id": "A014",
+      "file": "Mapprotection.cpp",
+      "removed_sha256": "4ca67569d0968ca0adaa9bb3c2190339e0acadb7dfc5482c9c8bea25e44a6f0e",
+      "added_sha256": "530cf6b83c5c720579cdc94ca5caf400cb048b4a6eab15e170ff28ae9ef85671",
+      "count": 1
+    },
+    {
+      "id": "A014",
+      "file": "Mapprotection.cpp",
+      "removed_sha256": "d83826d488bec28e98a5013cc4999458e15abef799f6790d02c66888062365d6",
+      "added_sha256": "ff1191bc8068e0da3dc961d9797027299b51e046c3fa07f82cf7b3b2b831114c",
+      "count": 1
+    },
+    {
+      "id": "A014",
+      "file": "Mapprotection.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "ccc0b704be907847014765229e10df1430cbea7030dba5991c2bba37d085b290",
+      "count": 1
+    },
+    {
+      "id": "A014",
+      "file": "Mapprotection.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "f3efe564eb2478d478de3ce7003d9a892ad675044118edd6ce6187b452720d0a",
+      "count": 1
+    },
+    {
+      "id": "A014",
+      "file": "Sys_npc.h",
+      "removed_sha256": "40ee18e17304f7b9db053d80e3c5ddf5e848b2ce0617ec637e643dc1080d3a65",
+      "added_sha256": "2e940bd298f51f78b9c0ec65edf46b433f96f439fa91e98c1fd63f739b5713c4",
+      "count": 1
+    },
+    {
+      "id": "A014",
+      "file": "Sys_npc.h",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "db25bc5a4e6d76ee7f3971f42dbae86f82e77c4b4c378a1fa36306478157faac",
+      "count": 1
+    },
+    {
+      "id": "A014",
+      "file": "Sys_player.h",
+      "removed_sha256": "40ee18e17304f7b9db053d80e3c5ddf5e848b2ce0617ec637e643dc1080d3a65",
+      "added_sha256": "2e940bd298f51f78b9c0ec65edf46b433f96f439fa91e98c1fd63f739b5713c4",
+      "count": 1
+    },
+    {
+      "id": "A014",
+      "file": "Sys_player.h",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "db25bc5a4e6d76ee7f3971f42dbae86f82e77c4b4c378a1fa36306478157faac",
+      "count": 1
+    },
+    {
+      "id": "A014",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "27d5fec473a6e6f2ed5591e769fb3dd6e1a69fc352db1cb3ea5c050f3891d83f",
+      "added_sha256": "35648036932577768482c3e38fc470b724a5cd5f9066d31f6aadbe7b168dd5fb",
+      "count": 1
+    },
+    {
+      "id": "A014",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "640d5c32299a57dc53da11153a4173dfc014b47450eab8dd968c058e5e3ae5c1",
+      "added_sha256": "6ba575994a1da0041b4a76c061c2dceeaf4805e5b6ac34735788683601846c3d",
+      "count": 1
+    },
+    {
+      "id": "A015",
+      "file": "Ctrl_chat.h",
+      "removed_sha256": "19c851eedcbf5b09b69fe20122ee91b53d80db1ec7a1786e534fc6d8de120afc",
+      "added_sha256": "4417ce1c1a9205d824966bfbf038b3f6c30d53c9f5ccac4e50ae66cdfbda0c3f",
+      "count": 1
+    },
+    {
+      "id": "A016",
+      "file": "Sys_item.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "cfda7263c90620997726f4fb38a88688ccd83ddf783054934ca2df44d470cb9b",
+      "count": 2
+    },
+    {
+      "id": "A017",
+      "file": "Sys_players.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "3f08c81df54f0f1ad628629ce69205a171ba47d0f60554c213a75155ad155e91",
+      "count": 1
+    },
+    {
+      "id": "A018",
+      "file": "Sys_effects.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "e891f7c59cd2a0e954314aa62f477fe8bbf307b297830508712748ef9851c32c",
+      "count": 1
+    },
+    {
+      "id": "A018",
+      "file": "Sys_players.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "e891f7c59cd2a0e954314aa62f477fe8bbf307b297830508712748ef9851c32c",
+      "count": 1
+    },
+    {
+      "id": "A019",
+      "file": "Sys_npcs.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "8a6290c3d2eed48a99f185a10e621c9aa4b9bfc1d55028d4265cda29aeb35c81",
+      "count": 1
+    },
+    {
+      "id": "A020",
+      "file": "Classvalues.cpp",
+      "removed_sha256": "dd1fd3355d5d9b80bafbaf60144d172f837d87bd620109bee5fd498b182c61c8",
+      "added_sha256": "a710b37cf32a691bb6cb93c76b7f5938352a8d7c815da858012e18ac0eac8349",
+      "count": 1
+    },
+    {
+      "id": "A020",
+      "file": "Itemvalues.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "99e1554db67e722a603bcd767ebd5854485d6ae29807662fb1687bdda90a9938",
+      "count": 1
+    },
+    {
+      "id": "A021",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "461bf7c94a8ed3dbda6cf43507873e510617221c96c2e6fe1251c5f92db09344",
+      "added_sha256": "324cee150b4f059d554c1c956c1d89e6ec7b6f8551e0b215c141b1ab9a148661",
+      "count": 1
+    },
+    {
+      "id": "A021",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "278e7a18a062a2d6552451b7a3dd847444428ebd9b1c4ad0bb7a7761938d169f",
+      "count": 1
+    },
+    {
+      "id": "A021",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "7b4a2532c3702d65ff7ce1fd3a028ac814a8aeb128364242f2879b77c33c6621",
+      "count": 1
+    },
+    {
+      "id": "A021",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "93f63d94366cd33cb15466666cc7d99ee50d5653ab0898dca92f23ba3b730918",
+      "count": 1
+    },
+    {
+      "id": "A021",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "97793a353d374b8d946db05533ff81b4a1da9767b221649e8dd94a30d263445a",
+      "count": 1
+    },
+    {
+      "id": "A021",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "cd907ea27365c6f53f4cf9d9152d272fe7a8c6613fe37055b69e7d104dc19db8",
+      "count": 1
+    }
+  ]
+}

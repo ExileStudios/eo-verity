@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>EO Verity</title>
+  <defs>
+    <linearGradient id="fv-sky" x1="0" y1="0" x2="0" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1A2858"/><stop offset="1" stop-color="#060A1C"/></linearGradient>
+    <path id="fv-moon" d="M7 4.7A13.5 13.5 0 1 0 29.5 16.6A12.7 12.7 0 0 1 7 4.7Z"/>
+    <mask id="fv-gap" maskUnits="userSpaceOnUse" x="-17.4" y="-17" width="66.9" height="66.9">
+      <rect x="-17.4" y="-17" width="66.9" height="66.9" fill="#fff"/>
+      <use href="#fv-moon" fill="#000" stroke="#000" stroke-width="2.3" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="url(#fv-sky)"/>
+  <path d="M9.8 8.2H14.5L17.9 17.2L21 8.2H23.6L17.6 25.7H16.5Z" fill="#F2F5FF" mask="url(#fv-gap)"/>
+  <use href="#fv-moon" fill="#F0BF4F"/>
+</svg>

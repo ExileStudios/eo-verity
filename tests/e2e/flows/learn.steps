@@ -1,0 +1,84 @@
+# After enter-game.steps, for heroine seeded by learn.seed.json (level 30, the intelligence and wisdom Heal Self needs,
+# gold, no skills, nothing worn: the reset refuses a player who wears anything): on map 156 below the Aeven Skill Master
+# (npc 116). His window (at 49,13) lists rows 37 pixels apart from y 63 (Learn, Forget, Forget all on the menu); Back at
+# 143,280. Learn, Heal Self (the first row, right of its requirements link): a question (OK at 324,196), then the
+# request (OP_SKILL AC_GET both ways). Forget: the input box (its OK at 260,211) takes the skill's name (OP_SKILL
+# AC_DELETE both ways). The game turns typing off as a skill is learned and back on only as a box closes, so the box is
+# opened, cancelled (354,211) and opened again before the name is typed, as a player has to. Forget all: its text page,
+# scrolled to its end with the scroll bar's lower arrow (308,248), twelve clicks, has the link on its last line (y 212
+# or 228, one 16-pixel line a row), a question (OK at 324,196), then the reset (OP_SKILL AC_JUNK both ways). The
+# forget's answer comes in a message box (OK at 418,197), closed before Forget all. Row 46.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+npc:116
+packet:out OP_SKILL AC_OPEN
+packet:in OP_SKILL AC_OPEN@15
+wait:1000
+click:150,81
+wait:800
+click:240,75
+wait:800
+shot:learn-ask
+click:324,196
+packet:out OP_SKILL AC_GET
+packet:in OP_SKILL AC_GET@15
+wait:1000
+shot:learned
+click:143,280
+wait:800
+click:150,118
+wait:800
+click:354,211
+wait:500
+click:150,118
+wait:800
+type:heal self
+wait:300
+shot:forget-ask
+click:260,211
+packet:out OP_SKILL AC_DELETE
+packet:in OP_SKILL AC_DELETE@15
+wait:1000
+shot:forgot
+click:418,197
+wait:800
+click:150,155
+wait:800
+click:308,248
+wait:200
+click:308,248
+wait:200
+click:308,248
+wait:200
+click:308,248
+wait:200
+click:308,248
+wait:200
+click:308,248
+wait:200
+click:308,248
+wait:200
+click:308,248
+wait:200
+click:308,248
+wait:200
+click:308,248
+wait:200
+click:308,248
+wait:200
+click:308,248
+wait:500
+shot:reset-page
+click:120,228
+wait:500
+click:120,212
+wait:800
+shot:reset-ask
+click:324,196
+packet:out OP_SKILL AC_JUNK
+packet:in OP_SKILL AC_JUNK@15
+wait:1000
+shot:reset

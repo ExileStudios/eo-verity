@@ -1,0 +1,128 @@
+# After enter-game.steps, for heroine seeded by combat.seed.json (admin level 4, 2 stat points, 2 skill points, the
+# spell Heal Self at level 1, health 5): stats, spells, skills, help and report, and the admin replies (rows 26, 27,
+# 28, 39 and 40 of docs/client/FEATURES.md). Each packet: step waits for that packet after the action before it, so
+# a feature that does not happen fails the run. Coordinates are the original's hit boxes on the 640 x 480 canvas.
+
+# The game screen up, however long the downloads took.
+ingame
+wait:1000
+
+# The one-time safety comment that greets a new character: its OK button (the box's right button).
+click:418,197
+wait:500
+
+# Stats (row 28): the status panel's training button for strength (StatusController::MouseDown, 209-226 x 338-353)
+# asks "Do you want to train?"; the box's left button (Sys_mouse.cpp: message_x + 90..178, message_y + 83..109)
+# sends the training (OP_SKILL AC_ADD, kind 1), and the server answers with the new stats (OP_SKILL AC_SET).
+click:80,439
+wait:500
+click:217,345
+wait:500
+shot:train-stat-asked
+click:324,196
+packet:out OP_SKILL AC_ADD
+packet:in OP_SKILL AC_SET
+wait:500
+shot:stat-trained
+
+# Spells (row 26): F1 uses the spell in the first cell of the spell grid (SpellController::UseSlot). Heal Self has no
+# target: it is chanted (OP_MAGIC AC_REQUEST) and cast on her own tile when the chant ends (OP_MAGIC AC_SELF); the
+# server answers with the heal (OP_MAGIC AC_SELF).
+click:80,379
+wait:500
+key:F1
+packet:out OP_MAGIC AC_REQUEST
+packet:out OP_MAGIC AC_SELF
+packet:in OP_MAGIC AC_SELF
+wait:500
+shot:healed-self
+
+# Skills (row 27): a click on the spell selects it (cell (0, 0): 201 + 22, 339 + 26); the training button beside the
+# grid (173-190 x 408-423) asks first; the left button sends the training (OP_SKILL AC_ADD, kind 2) and the server
+# answers with the skill's new level (OP_SKILL AC_CONFIRM). The skills panel button opens the skills grid, which
+# 0.0.28 never fills (only the spell grid gets the known skills).
+click:223,365
+wait:500
+click:181,415
+wait:500
+shot:train-skill-asked
+click:324,196
+packet:out OP_SKILL AC_ADD
+packet:in OP_SKILL AC_CONFIRM
+wait:500
+shot:skill-trained
+click:80,399
+wait:500
+shot:skills-panel
+
+# Admin replies (row 40): $p shows a player's stats (OP_ADMIN AC_PRIVATE) and $i the inventory and bank
+# (OP_ADMIN AC_LIST), each in the memo window, closed by its OK (window 49,15 + 92..182, 253..279); $x hides her
+# (OP_ADMIN AC_DELETE) and shows her again (OP_ADMIN AC_UPDATE).
+click:80,419
+wait:500
+type:$p heroine
+key:Enter
+packet:out OP_CHAT
+packet:in OP_ADMIN AC_PRIVATE
+wait:500
+shot:admin-player-stats
+click:186,281
+wait:500
+type:$i heroine
+key:Enter
+packet:in OP_ADMIN AC_LIST
+wait:500
+shot:admin-inventory
+click:186,281
+wait:500
+type:$x
+key:Enter
+packet:in OP_ADMIN AC_DELETE
+wait:1000
+shot:admin-hidden
+type:$x
+key:Enter
+packet:in OP_ADMIN AC_UPDATE
+wait:1000
+shot:admin-shown
+
+# Report and help (row 39): the help button opens the Endless Help window (ReportController, window 49,15; its
+# lines 16 pixels from 62). The second link, "I want to report someone." (line 10), opens the report form (two rows,
+# form 155,32; its OK at 73..161 x 194..220 less 69 for the three missing rows): the name, the reason, OK sends the
+# report (OP_ADMIN AC_PUBLIC), and every admin online, her too, is told (OP_ADMIN AC_RESULT). A "Thank you" box
+# follows (its OK, the right button).
+click:608,439
+wait:1000
+shot:help-window
+click:130,229
+wait:500
+type:heroine
+key:Tab
+type:testing the report form
+wait:300
+shot:report-form
+click:272,170
+packet:out OP_ADMIN AC_PUBLIC
+packet:in OP_ADMIN AC_RESULT
+wait:500
+shot:report-sent
+click:418,197
+wait:500
+# The third link, "I want to speak an admin." (line 11), opens the question box (175,95; its OK at 41..129 x
+# 103..129): OK sends the question (OP_ADMIN AC_PRIVATE), and the admins are told (OP_ADMIN AC_RESULT).
+click:130,245
+wait:500
+type:how do i trade
+wait:300
+shot:help-question
+click:260,211
+packet:out OP_ADMIN AC_PRIVATE
+packet:in OP_ADMIN AC_RESULT
+wait:500
+shot:help-question-sent
+click:418,197
+wait:500
+# The help window's Cancel (window + 92..182, 253..279).
+click:186,281
+wait:500
+shot:help-closed

@@ -1,0 +1,83 @@
+# After enter-game.steps, for heroine seeded by hunt.seed.json (map 1 by the snakes' spawn at 12,9): long walks in
+# every direction among the walking snakes, each followed by F12. The refresh (OP_REFRESH AC_RESULT) puts the player
+# where the server has them, so a refresh that moves her means the client had lost her real position: a step the
+# server refused (an npc on the tile that the client had not yet seen arrive) left her a tile off. With [server]
+# refused_step_refresh = on the server answers such a step with that same refresh at once, so F12 never moves her
+# (docs/server/ADAPTATIONS.md A-STEPSYNC). At full speed such a refusal is rare (about 1 step in 45 was measured);
+# verity-flow walk makes one on purpose and checks the server's answer with the setting on and off.
+
+# The game screen up; the snakes spawn 30 s after the server starts (map 1's file).
+ingame
+wait:1000
+
+# The one-time safety comment's OK button (a click on the map otherwise, which only turns her or walks a step).
+click:418,197
+wait:12000
+
+# The check: her tile before F12 against her tile after it.
+eval:(() => { window.verityOwnTile = () => { const me = Module.verityWorld.players.find((p) => p.own); return `${me.x},${me.y}`; }; window.verityRefreshKept = () => { const now = window.verityOwnTile(); if (now !== window.verityTileBefore) throw new Error(`F12 moved her from ${window.verityTileBefore} to ${now}: the client had lost her real position`); return now; }; return window.verityOwnTile(); })()
+
+key:ArrowRight@4000
+wait:1500
+eval:window.verityTileBefore = window.verityOwnTile()
+key:F12
+packet:in OP_REFRESH AC_RESULT
+wait:1000
+eval:window.verityRefreshKept()
+
+key:ArrowDown@4000
+wait:1500
+eval:window.verityTileBefore = window.verityOwnTile()
+key:F12
+packet:in OP_REFRESH AC_RESULT
+wait:1000
+eval:window.verityRefreshKept()
+
+key:ArrowLeft@4000
+wait:1500
+eval:window.verityTileBefore = window.verityOwnTile()
+key:F12
+packet:in OP_REFRESH AC_RESULT
+wait:1000
+eval:window.verityRefreshKept()
+
+key:ArrowUp@4000
+wait:1500
+eval:window.verityTileBefore = window.verityOwnTile()
+key:F12
+packet:in OP_REFRESH AC_RESULT
+wait:1000
+eval:window.verityRefreshKept()
+
+key:ArrowLeft@3000
+wait:1500
+eval:window.verityTileBefore = window.verityOwnTile()
+key:F12
+packet:in OP_REFRESH AC_RESULT
+wait:1000
+eval:window.verityRefreshKept()
+
+key:ArrowDown@3000
+wait:1500
+eval:window.verityTileBefore = window.verityOwnTile()
+key:F12
+packet:in OP_REFRESH AC_RESULT
+wait:1000
+eval:window.verityRefreshKept()
+
+key:ArrowRight@3000
+wait:1500
+eval:window.verityTileBefore = window.verityOwnTile()
+key:F12
+packet:in OP_REFRESH AC_RESULT
+wait:1000
+eval:window.verityRefreshKept()
+
+key:ArrowUp@3000
+wait:1500
+eval:window.verityTileBefore = window.verityOwnTile()
+key:F12
+packet:in OP_REFRESH AC_RESULT
+wait:1000
+eval:window.verityRefreshKept()
+shot:walk-sync

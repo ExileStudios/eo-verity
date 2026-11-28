@@ -1,0 +1,21 @@
+# In the game after enter-game.steps (append it: --steps-file flows/enter-game.steps runs first): close the safety
+# box, walk, say something in local chat.
+
+# "Safety comment (once)": OK.
+click:418,197
+wait:1000
+shot:game-start
+
+# Walk: an arrow held turns and steps; each step takes the original's walk time.
+key:ArrowDown@600
+wait:800
+shot:walked-down
+key:ArrowRight@600
+wait:800
+shot:walked-right
+
+# Local chat: the chat box takes the typing; Enter sends it, and the balloon and the chat line show it.
+type:hello world
+key:Enter
+wait:1500
+shot:said-hello

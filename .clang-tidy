@@ -1,0 +1,24 @@
+---
+# New code only (verity-check --tidy passes compat/, server/ outside src/game, tests/). The ported units are never
+# tidied.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  cert-err58-cpp,
+  clang-analyzer-*,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-special-member-functions,
+  misc-unused-parameters,
+  modernize-use-nullptr,
+  modernize-use-override,
+  performance-*,
+  readability-braces-around-statements,
+  readability-implicit-bool-conversion,
+  readability-redundant-*
+WarningsAsErrors: ''
+HeaderFilterRegex: '(compat|server/vcl|server/src/(app|net|db)|tests)/'
+FormatStyle: file
+...

@@ -1,0 +1,15 @@
+{
+  "heroine": {
+    "nav_map": 1,
+    "nav_x": 12,
+    "nav_y": 9,
+    "level": 0,
+    "experience": 130,
+    "stat_constitution": 40,
+    "eq_weapon": 21,
+    "invblob": "1:10:EOF",
+    "skillblob": "4:1:EOF",
+    "hp_now": 60,
+    "mp_now": 10
+  }
+}

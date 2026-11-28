@@ -1,0 +1,14 @@
+{
+  "heroine": {
+    "nav_map": 192,
+    "nav_x": 7,
+    "nav_y": 6
+  },
+  "hero": {
+    "nav_map": 192,
+    "nav_x": 6,
+    "nav_y": 6,
+    "eq_weapon": 349,
+    "skillblob": "17:1:EOF"
+  }
+}

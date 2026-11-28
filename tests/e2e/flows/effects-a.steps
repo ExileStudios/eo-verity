@@ -1,0 +1,23 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with effects.seed.json (both on map 235, b beside a, below a
+# spike tile, with a Potion of Love and a healing potion): another player's effects. b drinks the Potion of Love: its
+# effect on b reaches a (OP_EFFECT AC_SET, row 21); b drinks the healing potion: a sees b's heal (OP_GAMEBAR
+# AC_UPDATE, row 29); b steps onto the spikes: a sees b hurt (OP_EFFECT AC_CAST, row 21). Then a opens b's book from
+# the player menu (its second option: OP_BOOK AC_REQUEST, the server's AC_RESULT), row 31.
+
+ingame
+wait:1000
+click:418,197
+packet:in OP_EFFECT AC_SET@90
+wait:500
+shot:b-potion-effect
+packet:in OP_GAMEBAR AC_UPDATE@60
+packet:in OP_EFFECT AC_CAST@60
+wait:500
+shot:b-on-spikes
+wait:5000
+playermenu:1
+packet:out OP_BOOK AC_REQUEST
+packet:in OP_BOOK AC_RESULT@15
+wait:1000
+shot:b-book
+wait:3000

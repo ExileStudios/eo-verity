@@ -1,0 +1,27 @@
+# After enter-game.steps, for heroine seeded by locker.seed.json (one item 258, the first inventory cell): on
+# map 84 below the locker at 14,1. A click on its tile opens it (OP_LOCKER AC_OPEN); the item dragged from the
+# inventory onto the locker window (49,13; its list 66..301 x 30..230) goes in at once, one of it (OP_LOCKER AC_ADD,
+# the server's AC_RESULT); a right click on the first row of the locker's list (from y 63) takes that item out
+# (OP_LOCKER AC_GET, the server's AC_PICKUP), row 43.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+click:80,330
+wait:1500
+click:344,142
+packet:out OP_LOCKER AC_OPEN
+packet:in OP_LOCKER AC_OPEN@15
+wait:1000
+shot:locker
+drag:130,352,180,150
+packet:out OP_LOCKER AC_ADD
+packet:in OP_LOCKER AC_RESULT@15
+wait:1000
+shot:item-stored
+rclick:150,81
+packet:out OP_LOCKER AC_GET
+packet:in OP_LOCKER AC_PICKUP@15
+wait:1000
+shot:item-taken

@@ -1,0 +1,49 @@
+# After enter-game.steps, for heroine seeded by hunt.seed.json (map 1 by the snakes' spawn at 12,9; level 0 with 130
+# experience, 3 short of level 1; the spell Small Fire at level 1): a fight to the death with the damage numbers, the
+# kill's experience driving a level up, a kill that leaves a drop and its pickup, and a spell on an npc (rows 25, 26
+# and 28 of docs/client/FEATURES.md). Snakes (npc 6: 10 hp, 11 experience, a drop half the time) walk, so attack:
+# follows one, as a player does (lib/hunt.mjs).
+
+# The game screen up, however long the downloads took.
+ingame
+wait:1000
+
+# The one-time safety comment that greets a new character, when it is shown: its OK button. A click on the map
+# otherwise, which only turns her or walks a step.
+click:418,197
+wait:500
+
+# Melee (25) and the level up (28): Ctrl swings until a snake dies. Each hit that does not kill comes back with its
+# damage over the npc (OP_NPC AC_RESULT); the kill's 11 experience takes her past 133, the need of level 1, so the
+# kill comes back as a level up (OP_NPC AC_CONFIRM) with her new experience, level and points.
+attack:6
+packet:out OP_ATTACK
+packet:in OP_NPC AC_RESULT
+packet:in OP_NPC AC_CONFIRM
+wait:1500
+shot:level-up
+
+# A kill that leaves a drop on the snake's tile (the kill reply names it), then a click on it picks it up
+# (OP_ITEM AC_PICKUP both ways).
+attack:6@drop
+wait:1000
+shot:drop
+pickup
+wait:500
+shot:pickup-click
+packet:out OP_ITEM AC_PICKUP
+packet:in OP_ITEM AC_PICKUP
+wait:500
+shot:picked-up
+
+# A spell on an npc (26): F1 takes Small Fire, which waits for a target; a click on the nearest snake chants it
+# (OP_MAGIC AC_REQUEST) and casts it at the chant's end (OP_MAGIC AC_TARGET), and the server answers with the spell's
+# hit on the npc (OP_M_NPC).
+key:F1
+wait:300
+npc:6
+packet:out OP_MAGIC AC_REQUEST
+packet:out OP_MAGIC AC_TARGET
+packet:in OP_M_NPC@20
+wait:1000
+shot:spell-on-npc

@@ -1,0 +1,50 @@
+{
+  "change_ok": {
+    "code": 6,
+    "tail": "OK"
+  },
+  "change_wrong_old": {
+    "code": 5,
+    "tail": "NO"
+  },
+  "create": {
+    "check": {
+      "tail": "OK"
+    },
+    "create": {
+      "code": 3,
+      "tail": "GO"
+    }
+  },
+  "create_again": {
+    "check": {
+      "code": 1,
+      "tail": "NO"
+    }
+  },
+  "exit": 0,
+  "login_new_after_change": {
+    "code": 3
+  },
+  "login_ok": {
+    "code": 3
+  },
+  "login_old_after_change": {
+    "code": 2
+  },
+  "login_unknown": {
+    "code": 1
+  },
+  "login_wrong": {
+    "code": 2
+  },
+  "mode": "legacy",
+  "stored_after_change": {
+    "exists": true,
+    "password_hex": "9eac1e71f95314d5"
+  },
+  "stored_after_create": {
+    "exists": true,
+    "password_hex": "39ddc075a7a05eb5"
+  }
+}

@@ -1,0 +1,538 @@
+// verity-release: the packages' allow-list, deny-list and manifest, the archives' reproducibility, and the one
+// version. Each package test packs a small stand-in package into a scratch folder, unpacks it again (Verify) and
+// checks what came out; the packages verity-release last made (out/release/) are verified the same way.
+#include "Release.h"
+
+#include "test_folder.h"
+
+#include "verity/tools/Json.h"
+#include "verity/tools/Sha256.h"
+#include "verity/tools/Text.h"
+#include "verity/tools/TextLines.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <functional>
+#include <set>
+#include <sstream>
+
+namespace verity::release {
+namespace {
+
+using tools::test::Folder;
+using Problems = std::vector<std::string>;
+
+const std::string kVer = "1.2.3";
+constexpr std::int64_t kWhen = 1'700'000'000;
+
+const fs::path& Repo()
+{
+    static const fs::path repo = fs::path(reinterpret_cast<const char8_t*>(VERITY_SOURCE_ROOT));
+    return repo;
+}
+
+Files Common()
+{
+    return {{"QUICKSTART.md", "# start\n"},
+            {"CHANGELOG.md", "## 1.2.3\n"},
+            {"VERSION", kVer + "\n"},
+            {"LICENSE", "licence text\n"},
+            {"THIRD_PARTY_NOTICES.md", "# notices\n"}};
+}
+
+Files Server(const std::vector<std::string>& binaries)
+{
+    Files files = Common();
+    files["config/verity.example.ini"] = "[server]\n";
+    files["sql/schema.sqlite.sql"] = "CREATE TABLE a(b);\n";
+    files["sql/schema.mysql.sql"] = "CREATE TABLE a(b INT);\n";
+    for (const std::string& name : binaries) {
+        files[name] = "\x7f"
+                      "ELF binary " +
+                      name;
+    }
+    return files;
+}
+
+Files Web()
+{
+    Files files = Common();
+    files["examples/setup.ini"] = "[CONNECTION]\nHost=eo.example.org\nPort=443\n";
+    std::vector<std::string> paths = WebSite();
+    paths.push_back("site/verity-present.js");
+    for (const std::string& icon : PageIcons()) {
+        paths.push_back("site/" + icon);
+    }
+    for (const std::string& path : paths) {
+        files[path] = "// " + path + "\n";
+    }
+    return files;
+}
+
+Files DrawnFonts()
+{
+    return {{"fonts/MS_Sans_Serif-8.eofont", "EOFN sans 8"}, {"fonts/Arial-7.eofont", "EOFN arial 7"}};
+}
+
+Files Tools(bool windows)
+{
+    Files files = Common();
+    for (const std::string& path : ToolsFiles()) {
+        files[path] = "# " + path + "\n";
+    }
+    for (const std::string& program : ToolProgramFiles(windows)) {
+        files[program] = (windows ? "MZ "
+                                  : "\x7f"
+                                    "ELF ") +
+                         program;
+    }
+    for (const auto& [path, data] : DrawnFonts()) {
+        files[path] = data;
+    }
+    return files;
+}
+
+Files StandIn(const std::string& key)
+{
+    if (key == "windows") {
+        return Server({"verity-server.exe", "verity-dbtool.exe"});
+    }
+    if (key == "linux") {
+        return Server({"verity-server", "verity-dbtool"});
+    }
+    if (key == "web") {
+        return Web();
+    }
+    return Tools(key == "tools-windows");
+}
+
+const std::vector<std::string> kKeys = {"windows", "linux", "web", "tools-windows", "tools-linux"};
+
+// CheckFiles on a package's files as packed (Pack adds the manifest).
+Problems Checked(const Package& package, Files files, const std::string& version)
+{
+    files[kManifest] = "";
+    return CheckFiles(package, files, version);
+}
+
+Files Without(const Files& files, const std::function<bool(const std::string&)>& drop)
+{
+    Files out;
+    for (const auto& [path, data] : files) {
+        if (!drop(path)) {
+            out[path] = data;
+        }
+    }
+    return out;
+}
+
+Files Merged(Files files, const Files& more)
+{
+    for (const auto& [path, data] : more) {
+        files[path] = data;
+    }
+    return files;
+}
+
+bool Contains(const Problems& problems, const std::string& problem)
+{
+    return std::find(problems.begin(), problems.end(), problem) != problems.end();
+}
+
+std::string ReleaseErrorOf(const std::function<void()>& run)
+{
+    try {
+        run();
+    } catch (const ReleaseError& e) {
+        return e.what();
+    }
+    ADD_FAILURE() << "no ReleaseError";
+    return {};
+}
+
+fs::path PackInto(const Folder& folder, const std::string& key, const Files& files, const std::string& version = kVer)
+{
+    return Pack(folder.path(), version, key, files, kWhen, DrawnFonts(), nullptr);
+}
+
+std::vector<std::string> Packed(const fs::path& out)
+{
+    std::vector<std::string> names;
+    for (const auto& entry : fs::directory_iterator(out)) {
+        const std::string name = tools::AsUtf8(entry.path().filename().string());
+        if (name.starts_with("eo-verity-")) {
+            names.push_back(name);
+        }
+    }
+    return names;
+}
+
+TEST(ReleasePack, EachPackageUnpacksToItsManifest)
+{
+    Folder folder;
+    for (const std::string& key : kKeys) {
+        SCOPED_TRACE(key);
+        const Files files = StandIn(key);
+        const Package& package = PackageOf(key);
+        const fs::path target = PackInto(folder, key, files);
+        EXPECT_EQ(tools::AsUtf8(target.filename().string()),
+                  "eo-verity-" + kVer + "-" + package.name + "." + package.archive);
+        EXPECT_EQ(Verify(target, package, kVer), Problems{});
+        const Files got = ReadArchive(target, PackageStem(kVer, package));
+        EXPECT_EQ(got.size(), files.size() + 1);
+        std::map<std::string, std::string> listed;
+        for (const std::string& line : tools::SplitLines(got.at(kManifest))) {
+            listed[line.substr(line.find("  ") + 2)] = line.substr(0, line.find("  "));
+        }
+        EXPECT_EQ(listed.size(), files.size());
+        for (const auto& [path, data] : files) {
+            EXPECT_EQ(got.at(path), data) << path;
+            EXPECT_EQ(listed[path], tools::Sha256Hex(data)) << path;
+        }
+    }
+}
+
+TEST(ReleasePack, TheSameFilesMakeTheSameBytes)
+{
+    Folder first;
+    Folder second;
+    for (const std::string& key : kKeys) {
+        SCOPED_TRACE(key);
+        const std::string a = tools::ReadFile(PackInto(first, key, StandIn(key)));
+        const std::string b = tools::ReadFile(PackInto(second, key, StandIn(key)));
+        EXPECT_EQ(tools::Sha256Hex(a), tools::Sha256Hex(b));
+    }
+}
+
+TEST(ReleasePack, TheLinuxBinariesAreExecutableAndOwnedByNobody)
+{
+    Folder folder;
+    const fs::path target = PackInto(folder, "linux", StandIn("linux"));
+    const std::string bytes = tools::ReadFile(target);
+    EXPECT_EQ(bytes.substr(4, 4), std::string(4, '\0')); // gzip without a time
+    const std::string tar = Gunzip(bytes);
+    std::map<std::string, std::string> modes;
+    for (std::size_t at = 0; at + 512 <= tar.size(); at += 512) {
+        const std::string block = tar.substr(at, 512);
+        if (block.find_first_not_of('\0') == std::string::npos) {
+            break;
+        }
+        const std::string name = block.substr(0, block.find('\0'));
+        EXPECT_EQ(block.substr(108, 16), std::string("0000000\0"
+                                                     "0000000\0",
+                                                     16))
+            << name;                                                     // uid, gid 0
+        EXPECT_EQ(block.substr(265, 64), std::string(64, '\0')) << name; // no owner names
+        EXPECT_EQ(std::stoll(block.substr(136, 11), nullptr, 8), kWhen) << name;
+        const auto size = static_cast<std::size_t>(std::stoull(block.substr(124, 11), nullptr, 8));
+        if (block[156] == '0') {
+            modes[name.substr(name.find('/') + 1)] = block.substr(100, 7);
+        }
+        at += (size + 511) / 512 * 512;
+    }
+    EXPECT_EQ(modes.at("verity-server"), "0000755");
+    EXPECT_EQ(modes.at("VERSION"), "0000644");
+}
+
+TEST(ReleasePack, DeniedFilesStopThePacking)
+{
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        {"gm.dls", "bank"},
+        {"site/gm.dls.sf2", "bank"},
+        {"site/assets/gfx/gfx001.egf", "data"},
+        {"site/verity-fonts.ttf", "font"},
+        {"maps/00001.emf", "map"},
+        {"pub/dat001.eif", "pub"},
+        {"sfx/sfx001.wav", "sound"},
+        {"jbox/jbox001.mid", "music"},
+        {"TDx/TDxCore.dll", "library"},
+        {"tdx-runtime.dll", "library"},
+        {"config/verity.ini", "[database]\npassword = x\n"},
+        {"data/endless_db.sqlite", "db"},
+        {"verity-server.pdb", "debug"},
+        {"notes.txt", "-----BEGIN RSA PRIVATE KEY-----\n"},
+    };
+    Folder folder;
+    for (const auto& [path, data] : cases) {
+        SCOPED_TRACE(path);
+        Files files = StandIn("web");
+        files[path] = data;
+        EXPECT_NE(ReleaseErrorOf([&] { PackInto(folder, "web", files); }).find(path + ": denied"), std::string::npos);
+        EXPECT_TRUE(Packed(folder.path()).empty());
+    }
+}
+
+TEST(ReleasePack, OnlyTheFontsThisRunDrewArePacked)
+{
+    Folder folder;
+    Files files = StandIn("tools-windows");
+    files["fonts/Arial-9.eofont"] = "EOFN drawn from some other font";
+    EXPECT_NE(ReleaseErrorOf([&] {
+                  PackInto(folder, "tools-windows", files);
+              }).find("fonts/Arial-9.eofont: a font this run did not draw from the free fonts"),
+              std::string::npos);
+    files = StandIn("tools-windows");
+    files["fonts/Arial-7.eofont"] = "EOFN changed";
+    EXPECT_FALSE(ReleaseErrorOf([&] { PackInto(folder, "tools-windows", files); }).empty());
+    files = StandIn("web");
+    files["site/fonts/MS_Sans_Serif-8.eofont"] = "EOFN sans 8";
+    EXPECT_NE(ReleaseErrorOf([&] {
+                  PackInto(folder, "web", files);
+              }).find("site/fonts/MS_Sans_Serif-8.eofont: not on the web allow-list"),
+              std::string::npos);
+}
+
+TEST(ReleasePack, FilesOffTheAllowListStopThePacking)
+{
+    Folder folder;
+    Files files = StandIn("windows");
+    files["probe.wasm"] = std::string("\0asm", 4);
+    EXPECT_NE(ReleaseErrorOf([&] {
+                  PackInto(folder, "windows", files);
+              }).find("probe.wasm: not on the server-windows-x64 allow-list"),
+              std::string::npos);
+}
+
+TEST(ReleasePack, MissingRequiredFilesStopThePacking)
+{
+    Folder folder;
+    Files files = StandIn("web");
+    files.erase("site/verity_client.wasm");
+    EXPECT_NE(
+        ReleaseErrorOf([&] { PackInto(folder, "web", files); }).find("site/verity_client.wasm: required and missing"),
+        std::string::npos);
+    for (const std::string notice : {"LICENSE", "THIRD_PARTY_NOTICES.md"}) {
+        for (const std::string& key : kKeys) {
+            SCOPED_TRACE(key + " " + notice);
+            files = StandIn(key);
+            files.erase(notice);
+            EXPECT_NE(ReleaseErrorOf([&] { PackInto(folder, key, files); }).find(notice + ": required and missing"),
+                      std::string::npos);
+        }
+    }
+}
+
+TEST(ReleasePack, VerifyFindsAChangedOrAddedFile)
+{
+    Folder folder;
+    const fs::path target = PackInto(folder, "web", StandIn("web"));
+    const std::string stem = PackageStem(kVer, PackageOf("web"));
+    Files copy;
+    for (const Entry& entry : ReadZip(tools::ReadFile(target))) {
+        copy[entry.name.substr(stem.size() + 1)] =
+            entry.name.ends_with("index.html") ? entry.data + "changed" : entry.data;
+    }
+    copy["site/extra.js"] = "// not listed\n";
+    fs::create_directories(folder.path() / "tampered");
+    const fs::path tampered = folder.path() / "tampered" / target.filename();
+    tools::WriteFile(tampered, WriteZip(stem, copy, kWhen));
+    const Problems problems = Verify(tampered, PackageOf("web"), kVer);
+    const std::string name = tools::AsUtf8(target.filename().string());
+    EXPECT_TRUE(Contains(problems, name + ": site/index.html: its SHA-256 differs from MANIFEST.txt"));
+    EXPECT_TRUE(Contains(problems, name + ": site/extra.js: not on the web allow-list"));
+    EXPECT_TRUE(Contains(problems, name + ": site/extra.js: in the package, not in MANIFEST.txt"));
+}
+
+TEST(ReleasePack, VerifyRefusesEntriesOutsideThePackageFolder)
+{
+    Folder folder;
+    const fs::path target = folder.path() / ("eo-verity-" + kVer + "-web.zip");
+    tools::WriteFile(target, WriteZip("..", {{"escape.txt", "x"}}, kWhen));
+    EXPECT_FALSE(ReleaseErrorOf([&] { Verify(target, PackageOf("web"), kVer); }).empty());
+    EXPECT_FALSE(ReleaseErrorOf([&] { CheckEntry("/eo-verity/x", "eo-verity"); }).empty());
+    EXPECT_FALSE(ReleaseErrorOf([&] { CheckEntry("eo-verity/../x", "eo-verity"); }).empty());
+    EXPECT_FALSE(ReleaseErrorOf([&] { CheckEntry("other/x", "eo-verity"); }).empty());
+    CheckEntry("./eo-verity//x", "eo-verity");
+}
+
+TEST(ReleasePack, NamesMatchAsFnmatchcase)
+{
+    EXPECT_TRUE(NameMatches("site/verity-a.js", "site/verity-*.js"));
+    EXPECT_TRUE(NameMatches("site/verity-a/b.js", "site/verity-*.js")); // '*' crosses '/'
+    EXPECT_FALSE(NameMatches("Site/verity-a.js", "site/verity-*.js"));
+    EXPECT_TRUE(NameMatches("ab", "a?"));
+    EXPECT_TRUE(NameMatches("a1", "a[0-9]"));
+    EXPECT_FALSE(NameMatches("a1", "a[!0-9]"));
+    EXPECT_TRUE(NameMatches("a]", "a[]]"));
+    EXPECT_TRUE(NameMatches("a[", "a["));
+    EXPECT_TRUE(NameMatches("x.sqlite-wal", "*.sqlite-*"));
+    EXPECT_TRUE(NameMatches("", "*"));
+    EXPECT_FALSE(NameMatches("", "?"));
+}
+
+TEST(ReleaseTools, EachToolsPackageHoldsItsOwnOSsPrograms)
+{
+    EXPECT_EQ(ToolProgramFiles(true), (std::vector<std::string>{"verity-assets.exe", "verity-soundfont.exe"}));
+    EXPECT_EQ(ToolProgramFiles(false), (std::vector<std::string>{"verity-assets", "verity-soundfont"}));
+    EXPECT_EQ(PackageFile(kVer, PackageOf("tools-windows")), "eo-verity-" + kVer + "-tools-windows-x64.zip");
+    EXPECT_EQ(PackageFile(kVer, PackageOf("tools-linux")), "eo-verity-" + kVer + "-tools-linux-x64.tar.gz");
+    for (const bool windows : {true, false}) {
+        const std::string key = windows ? "tools-windows" : "tools-linux";
+        SCOPED_TRACE(key);
+        const Package& package = PackageOf(key);
+        EXPECT_EQ(Checked(package, StandIn(key), kVer), Problems{});
+        for (const std::string& program : ToolProgramFiles(windows)) {
+            EXPECT_EQ(Checked(package, Without(StandIn(key), [&](const std::string& p) { return p == program; }), kVer),
+                      Problems{program + ": required and missing"});
+        }
+        // the other OS's programs have no place
+        for (const std::string& other : ToolProgramFiles(!windows)) {
+            EXPECT_TRUE(Contains(Checked(package, Merged(StandIn(key), {{other, "x"}}), kVer),
+                                 other + ": not on the " + package.name + " allow-list"));
+        }
+    }
+    const Files packed = ToolsPackageFiles(Layout(Repo()), kVer, {}, DrawnFonts(), "licence");
+    EXPECT_EQ(packed.at("startup-assets.json"), tools::ReadFile(Repo() / "client" / "tools" / "startup-assets.json"));
+    EXPECT_NE(tools::ParseJson(packed.at("startup-assets.json")).find("stages"), nullptr);
+    EXPECT_EQ(packed.at("LICENSE-GeneralUser-GS.txt"), "licence");
+}
+
+TEST(ReleaseTools, TheLinuxProgramsAreExecutable)
+{
+    Folder folder;
+    const fs::path target = PackInto(folder, "tools-linux", StandIn("tools-linux"));
+    const std::string tar = Gunzip(tools::ReadFile(target));
+    std::map<std::string, std::string> modes;
+    for (std::size_t at = 0; at + 512 <= tar.size(); at += 512) {
+        const std::string block = tar.substr(at, 512);
+        if (block.find_first_not_of('\0') == std::string::npos) {
+            break;
+        }
+        const std::string name = block.substr(0, block.find('\0'));
+        if (block[156] == '0') {
+            modes[name.substr(name.find('/') + 1)] = block.substr(100, 7);
+        }
+        at += static_cast<std::size_t>((std::stoull(block.substr(124, 11), nullptr, 8) + 511) / 512 * 512);
+    }
+    for (const std::string& program : ToolProgramFiles(false)) {
+        EXPECT_EQ(modes.at(program), "0000755") << program;
+    }
+    EXPECT_EQ(modes.at("startup-assets.json"), "0000644");
+}
+
+TEST(ReleaseTools, AProgramNotBuiltIsNamed)
+{
+    Folder root;
+    const Layout layout(root.path());
+    root.write("build/windows-clang-release/client/tools/assets/verity-soundfont.exe", "MZ");
+    root.write("build/windows-clang-release/CMakeFiles/verity-assets.exe", "not a build output");
+    root.write("out/release-linux-bin/verity-soundfont", "ELF");
+    const auto found = BuiltPrograms(layout, true, {"verity-soundfont.exe"});
+    EXPECT_EQ(found.at("verity-soundfont.exe"),
+              root.path() / "build/windows-clang-release/client/tools/assets/verity-soundfont.exe");
+    const std::string windows = ReleaseErrorOf([&] { BuiltPrograms(layout, true, ToolProgramFiles(true)); });
+    EXPECT_NE(windows.find("not built: verity-assets.exe ("), std::string::npos) << windows;
+    const std::string linux = ReleaseErrorOf([&] { BuiltPrograms(layout, false, ToolProgramFiles(false)); });
+    EXPECT_NE(linux.find("not built: verity-assets ("), std::string::npos) << linux;
+    root.write("build/windows-clang-release/tests/verity-soundfont.exe", "MZ again");
+    EXPECT_NE(
+        ReleaseErrorOf([&] { BuiltPrograms(layout, true, {"verity-soundfont.exe"}); }).find("built more than once"),
+        std::string::npos);
+}
+
+TEST(ReleaseWeb, ThePageShipsItsIconsAndManifest)
+{
+    const Package web = PackageOf("web");
+    for (const std::string& icon : PageIcons()) {
+        SCOPED_TRACE(icon);
+        const std::string path = "site/" + icon;
+        EXPECT_EQ(Checked(web, Without(Web(), [&](const std::string& p) { return p == path; }), kVer),
+                  Problems{path + ": required and missing"});
+        EXPECT_TRUE(fs::is_regular_file(Repo() / "client" / "web" / icon)) << "client/web holds no " << icon;
+    }
+}
+
+TEST(ReleaseWeb, ThePackedPageIsItsOperatorBuild)
+{
+    Folder build;
+    Files page = {{"index.html", "<html>"},
+                  {"verity_client.js", "// client"},
+                  {"verity_client.wasm", std::string("\0asm", 4)},
+                  {"verity-loader.js", "// loader"},
+                  {"verity-present.js", "// present"},
+                  {"verity-build.js", "self.verityTestHooks = false;\n"},
+                  {"verity-site.json", R"({"drawing": {}})"},
+                  {"verity-version.json", R"({"build": "0123456789abcdef", "version": "1.0.1"})"}};
+    for (const std::string& icon : PageIcons()) {
+        page[icon] = "icon " + icon;
+    }
+    for (const auto& [name, data] : page) {
+        build.write(name, data);
+    }
+    build.write("CMakeCache.txt", "not the page");
+    build.write("libverity_game.a", "not the page");
+    Files expected;
+    for (const auto& [name, data] : page) {
+        expected["site/" + name] = data;
+    }
+    EXPECT_EQ(SiteFiles("1.0.1", "site", build.path(), "verity_client"), expected);
+    build.write("verity-build.js", "self.verityTestHooks = true;\n");
+    EXPECT_NE(ReleaseErrorOf([&] {
+                  SiteFiles("1.0.1", "site", build.path(), "verity_client");
+              }).find("not the operator release"),
+              std::string::npos);
+    build.write("verity-build.js", page.at("verity-build.js"));
+    EXPECT_NE(ReleaseErrorOf([&] { SiteFiles("1.0.2", "site", build.path(), "verity_client"); }).find("not 1.0.2"),
+              std::string::npos);
+}
+
+TEST(ReleaseVersion, OneVersionEverywhere)
+{
+    const Layout layout(Repo());
+    const std::string version = Version(layout);
+    const tools::JsonValue manifest = tools::ParseJson(tools::ReadFile(Repo() / "vcpkg.json"));
+    const tools::JsonValue* string = manifest.find("version-string");
+    ASSERT_NE(string, nullptr);
+    EXPECT_EQ(string->text, version) << "vcpkg.json's version-string is not VERSION";
+    EXPECT_TRUE(ChangelogHas(layout, version)) << "CHANGELOG.md has no '## " << version << "' entry";
+    // An "## Unreleased" entry may stand above it: the next version's draft.
+    for (const std::string& line : tools::SplitLines(tools::ReadFile(Repo() / "CHANGELOG.md"))) {
+        if (line.starts_with("## ") && tools::StripBlanks(line) != "## Unreleased") {
+            EXPECT_EQ(line, "## " + version) << "the newest released CHANGELOG.md entry is not VERSION";
+            break;
+        }
+    }
+}
+
+TEST(ReleaseVersion, VersionsCompareAsNumbers)
+{
+    EXPECT_GT(VersionKey("1.10.0"), VersionKey("1.9.0"));
+    EXPECT_EQ(VersionKey("1.3.0"), (std::vector<int>{1, 3, 0}));
+    EXPECT_FALSE(ReleaseErrorOf([] { VersionKey("1.x.0"); }).empty());
+}
+
+TEST(ReleaseBuilt, BuiltPackages)
+{
+    const fs::path folder = Repo() / "out" / "release";
+    const std::string version = Version(Layout(Repo()));
+    std::vector<fs::path> built;
+    if (fs::is_directory(folder)) {
+        for (const auto& entry : fs::directory_iterator(folder)) {
+            if (tools::AsUtf8(entry.path().filename().string()).starts_with("eo-verity-" + version + "-")) {
+                built.push_back(entry.path());
+            }
+        }
+    }
+    if (built.empty()) {
+        GTEST_SKIP() << "no packages in out/release (verity-release)";
+    }
+    std::sort(built.begin(), built.end());
+    std::vector<std::string> names;
+    for (const fs::path& path : built) {
+        SCOPED_TRACE(path.filename().string());
+        EXPECT_EQ(Verify(path, PackageFor(path, version), version), Problems{});
+        names.push_back(tools::AsUtf8(path.filename().string()));
+    }
+    std::vector<std::string> summed;
+    for (const std::string& line : tools::SplitLines(tools::ReadFile(folder / "SHA256SUMS"))) {
+        const std::string name = line.substr(line.find("  ") + 2);
+        summed.push_back(name);
+        EXPECT_EQ(tools::Sha256Hex(tools::ReadFile(folder / name)), line.substr(0, line.find("  "))) << name;
+    }
+    std::sort(summed.begin(), summed.end());
+    EXPECT_EQ(summed, names);
+}
+
+} // namespace
+} // namespace verity::release

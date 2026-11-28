@@ -1,0 +1,16 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with groupkill.seed.json: accepts a's group invite (the box's
+# left button), then gets a's shared kill experience, a level up: OP_GAMEBAR AC_GROUP with the new stat and skill
+# points and maximums (row 29).
+
+ingame
+wait:1000
+click:418,197
+wait:500
+packet:in OP_GROUP AC_REQUEST@90
+wait:500
+click:324,196
+packet:out OP_GROUP AC_CONFIRM
+packet:in OP_GROUP AC_NEW
+packet:in OP_GAMEBAR AC_GROUP@180
+wait:1000
+shot:shared-level-up

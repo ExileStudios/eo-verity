@@ -1,0 +1,300 @@
+// docs/server/CONFIG.md: config/verity.ini, its environment overrides, and the start-up checks with their messages.
+#include "app/Settings.h"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+
+namespace {
+
+class SettingsFile : public ::testing::Test {
+protected:
+    void SetUp() override
+    {
+        path_ = std::filesystem::temp_directory_path() /
+                ("verity_settings_" +
+                 std::to_string(
+                     std::hash<std::string>{}(
+                         std::string(::testing::UnitTest::GetInstance()->current_test_info()->test_suite_name()) + "." +
+                         ::testing::UnitTest::GetInstance()->current_test_info()->name()) %
+                     1000000007U) +
+                 ".ini");
+    }
+    void TearDown() override { std::filesystem::remove(path_); }
+
+    verity::app::Settings load(const std::string& text, std::map<std::string, std::string> env = {})
+    {
+        std::ofstream(path_) << text;
+        return verity::app::LoadSettings(path_.string(),
+                                         [env = std::move(env)](const std::string& name) -> std::optional<std::string> {
+                                             const auto it = env.find(name);
+                                             if (it == env.end()) {
+                                                 return std::nullopt;
+                                             }
+                                             return it->second;
+                                         });
+    }
+
+    // The message LoadSettings throws for `text`.
+    std::string error(const std::string& text, std::map<std::string, std::string> env = {})
+    {
+        try {
+            load(text, std::move(env));
+        } catch (const std::runtime_error& e) {
+            return e.what();
+        }
+        return "(no error)";
+    }
+
+    std::filesystem::path path_;
+};
+
+std::string validationError(const verity::app::Settings& s)
+{
+    try {
+        verity::app::ValidateSettings(s);
+    } catch (const std::runtime_error& e) {
+        return e.what();
+    }
+    return "(no error)";
+}
+
+} // namespace
+
+TEST_F(SettingsFile, DefaultsWithoutAFile)
+{
+    const auto s = verity::app::LoadSettings("no-such-file.ini", {});
+    EXPECT_FALSE(s.licence);
+    EXPECT_DOUBLE_EQ(s.tickMs, 15.625); // 64 Hz, as the original ran (S-TIMER)
+    EXPECT_TRUE(s.refusedStepRefresh);  // A-STEPSYNC: on unless the operator asks for the original
+    EXPECT_TRUE(s.network.tcpEnabled);
+    EXPECT_FALSE(s.network.tcpPort.has_value()); // server.ini's port
+    EXPECT_TRUE(s.network.wsEnabled);
+    EXPECT_EQ(s.network.wsPort, 8079);
+    EXPECT_EQ(s.network.wsPath, "/");
+    EXPECT_FALSE(s.network.wssEnabled);
+    EXPECT_EQ(s.database.backend, "sqlite");
+}
+
+// The shipped example lists every key with its default: loading it gives exactly the built-in defaults.
+TEST_F(SettingsFile, TheExampleFileIsTheDefaults)
+{
+    const auto file = verity::app::LoadSettings(VERITY_EXAMPLE_INI, {});
+    const verity::app::Settings defaults;
+    EXPECT_EQ(file.licence, defaults.licence);
+    EXPECT_DOUBLE_EQ(file.tickMs, defaults.tickMs);
+    const auto& a = file.network;
+    const auto& b = defaults.network;
+    EXPECT_EQ(std::tie(a.tcpEnabled, a.tcpBind, a.tcpPort, a.wsEnabled, a.wsBind, a.wsPort, a.wsPath, a.wssEnabled,
+                       a.certFile, a.keyFile, a.forbiddenPorts),
+              std::tie(b.tcpEnabled, b.tcpBind, b.tcpPort, b.wsEnabled, b.wsBind, b.wsPort, b.wsPath, b.wssEnabled,
+                       b.certFile, b.keyFile, b.forbiddenPorts));
+    const auto& c = file.database;
+    const auto& d = defaults.database;
+    EXPECT_EQ(std::tie(c.backend, c.sqlitePath, c.host, c.port, c.database, c.user, c.password),
+              std::tie(d.backend, d.sqlitePath, d.host, d.port, d.database, d.user, d.password));
+    EXPECT_EQ(file.debugLog, defaults.debugLog);
+    EXPECT_EQ(file.refusedStepRefresh, defaults.refusedStepRefresh);
+    EXPECT_EQ(std::tie(a.tcpProxyProtocol, a.wsProxyProtocol), std::tie(b.tcpProxyProtocol, b.wsProxyProtocol));
+    EXPECT_EQ(a.trustedProxies.describe(), b.trustedProxies.describe());
+    const auto& e = file.passwords;
+    const auto& f = defaults.passwords;
+    EXPECT_EQ(std::tie(e.scheme, e.memoryKib, e.iterations, e.parallelism, e.upgradeOnLogin),
+              std::tie(f.scheme, f.memoryKib, f.iterations, f.parallelism, f.upgradeOnLogin));
+}
+
+TEST_F(SettingsFile, EverySectionAndKey)
+{
+    const auto s = load("; comment\n"
+                        "[server]\nlicence = on\ntick_ms = 10\nrefused_step_refresh = off\n"
+                        "[network]\ntcp_enabled = off\ntcp_bind = 127.0.0.1\ntcp_port = 8100\n"
+                        "ws_enabled = yes\nws_bind = ::\nws_port = 8101\nws_path = /eo\n"
+                        "wss_enabled = on\ncert_file = c.pem\nkey_file = k.pem\nforbid_ports = 8078, 3306\n"
+                        "[database]\nbackend = MariaDB\nsqlite_path = x.sqlite\nmysql_host = db\nmysql_port = 3307\n"
+                        "mysql_database = eo\nmysql_user = eo\nmysql_password = hunter2\n");
+    EXPECT_TRUE(s.licence);
+    EXPECT_DOUBLE_EQ(s.tickMs, 10.0);
+    EXPECT_FALSE(s.refusedStepRefresh);
+    EXPECT_FALSE(s.network.tcpEnabled);
+    EXPECT_EQ(s.network.tcpBind, "127.0.0.1");
+    EXPECT_EQ(s.network.tcpPort, 8100);
+    EXPECT_TRUE(s.network.wsEnabled);
+    EXPECT_EQ(s.network.wsBind, "::");
+    EXPECT_EQ(s.network.wsPort, 8101);
+    EXPECT_EQ(s.network.wsPath, "/eo");
+    EXPECT_TRUE(s.network.wssEnabled);
+    EXPECT_EQ(s.network.certFile, "c.pem");
+    EXPECT_EQ(s.network.keyFile, "k.pem");
+    EXPECT_EQ(s.network.forbiddenPorts, (std::set<int>{3306, 8078}));
+    EXPECT_EQ(s.database.backend, "mysql");
+    EXPECT_EQ(s.database.sqlitePath, "x.sqlite");
+    EXPECT_EQ(s.database.host, "db");
+    EXPECT_EQ(s.database.port, 3307);
+    EXPECT_EQ(s.database.database, "eo");
+    EXPECT_EQ(s.database.user, "eo");
+    EXPECT_EQ(s.database.password, "hunter2");
+}
+
+TEST_F(SettingsFile, EnvironmentOverridesTheFile)
+{
+    const auto s = load("[network]\nws_port = 8101\n[database]\nmysql_password = fromfile\n",
+                        {{"VERITY_NETWORK_WS_PORT", "9000"},
+                         {"VERITY_NETWORK_TCP_ENABLED", "off"},
+                         {"VERITY_DATABASE_BACKEND", "mysql"},
+                         {"VERITY_DB_PASSWORD", "fromenv"}});
+    EXPECT_EQ(s.network.wsPort, 9000);
+    EXPECT_FALSE(s.network.tcpEnabled);
+    EXPECT_EQ(s.database.backend, "mysql");
+    EXPECT_EQ(s.database.password, "fromenv");
+}
+
+TEST_F(SettingsFile, PasswordFromASecretFile)
+{
+    const auto secret = std::filesystem::path(path_.string() + ".secret");
+    std::ofstream(secret, std::ios::binary) << "s3cret\n";
+    const auto s = load("", {{"VERITY_DB_PASSWORD_FILE", secret.string()}});
+    EXPECT_EQ(s.database.password, "s3cret");
+    std::filesystem::remove(secret);
+    EXPECT_EQ(error("", {{"VERITY_DB_PASSWORD_FILE", secret.string()}}),
+              "VERITY_DB_PASSWORD_FILE: cannot read '" + secret.string() + "'");
+}
+
+TEST_F(SettingsFile, MalformedFilesNameTheLine)
+{
+    EXPECT_EQ(error("[network]\nws_port = 70000\n"), path_.string() + ":2: not a port number (0-65535): '70000'");
+    EXPECT_EQ(error("[network]\nws_prot = 1\n"),
+              path_.string() + ":2: unknown key 'ws_prot' in [network] (docs/server/CONFIG.md)");
+    EXPECT_EQ(error("[netwrok]\n"),
+              path_.string() + ":1: unknown section [netwrok] (server, network, database, security)");
+    EXPECT_EQ(error("ws_port = 1\n"), path_.string() + ":1: key before the first [section]");
+    EXPECT_EQ(error("[server]\nlicence = maybe\n"), path_.string() + ":2: expected on or off, got 'maybe'");
+    EXPECT_EQ(error("[network]\nws_path = eo\n"),
+              path_.string() + ":2: ws_path must start with / and have no query or spaces, got 'eo'");
+    EXPECT_EQ(error("[network]\ntcp_bind = localhost\n"),
+              path_.string() + ":2: not an IP address: 'localhost' (0.0.0.0 = every interface)");
+    EXPECT_EQ(error("[database]\nbackend = oracle\n"),
+              path_.string() + ":2: backend must be sqlite or mysql (MariaDB/MySQL), got 'oracle'");
+    EXPECT_EQ(error("", {{"VERITY_NETWORK_WS_PORT", "x"}}), "VERITY_NETWORK_WS_PORT: not a port number (0-65535): 'x'");
+}
+
+TEST(SettingsValidation, BadCombinationsFailWithTheirReason)
+{
+    verity::app::Settings s;
+    s.database.sqlitePath = "no-such.sqlite";
+    EXPECT_EQ(validationError(s), "[database] sqlite_path 'no-such.sqlite' does not exist (create it with: "
+                                  "verity-dbtool init no-such.sqlite)");
+
+    s.network.tcpEnabled = false;
+    s.network.wsEnabled = false;
+    EXPECT_EQ(validationError(s), "[network] tcp_enabled and ws_enabled are both off: nothing to listen on");
+
+    s.network.tcpEnabled = true;
+    s.network.wsEnabled = true;
+    s.network.tcpPort = 8079;
+    EXPECT_EQ(validationError(s), "[network] tcp_port and ws_port are both 8079 on overlapping addresses");
+    s.network.tcpBind = "127.0.0.1";
+    s.network.wsBind = "127.0.0.2";
+    EXPECT_NE(validationError(s), "[network] tcp_port and ws_port are both 8079 on overlapping addresses");
+
+    s.network.tcpPort = 8078;
+    s.network.forbiddenPorts = {8078};
+    EXPECT_EQ(validationError(s), "[network] tcp_port 8078 is in forbid_ports");
+    s.network.tcpPort.reset();
+    s.network.wsPort = 8078;
+    EXPECT_EQ(validationError(s), "[network] ws_port 8078 is in forbid_ports");
+    s.network.wsPort = 8079;
+
+    s.network.wssEnabled = true;
+    s.network.wsEnabled = false;
+    EXPECT_EQ(validationError(s), "[network] wss_enabled = on needs ws_enabled = on");
+    s.network.wsEnabled = true;
+    if (verity::net::TlsAvailable()) {
+        EXPECT_EQ(validationError(s), "[network] wss_enabled = on needs cert_file");
+        s.network.certFile = "no-such-cert.pem";
+        EXPECT_EQ(validationError(s), "[network] cert_file 'no-such-cert.pem' does not exist");
+    } else {
+        EXPECT_EQ(validationError(s), "[network] wss_enabled = on, but this build has no TLS (VERITY_WITH_TLS)");
+    }
+}
+
+TEST(SettingsValidation, TheDatabaseLineNeverShowsThePassword)
+{
+    verity::db::Config c;
+    c.backend = "mysql";
+    c.host = "db";
+    c.port = 3307;
+    c.user = "eo";
+    c.password = "hunter2";
+    c.database = "endless_db";
+    EXPECT_EQ(verity::app::DescribeDatabase(c), "mysql eo@db:3307/endless_db");
+    c.backend = "sqlite";
+    c.sqlitePath = "data/endless_db.sqlite";
+    EXPECT_EQ(verity::app::DescribeDatabase(c), "sqlite data/endless_db.sqlite");
+}
+
+// S-PWHASH: [security]. Legacy unless asked; the Argon2id parameters are read, and checked before the server starts.
+TEST_F(SettingsFile, SecuritySection)
+{
+    EXPECT_EQ(load("").passwords.scheme, verity::security::Scheme::Legacy);
+    const auto s = load("[security]\npassword_hash = Argon2id\nmemory_kib = 65536\niterations = 3\nparallelism = 1\n"
+                        "upgrade_on_login = off\n");
+    EXPECT_EQ(s.passwords.scheme, verity::security::Scheme::Argon2id);
+    EXPECT_EQ(s.passwords.memoryKib, 65536U);
+    EXPECT_EQ(s.passwords.iterations, 3U);
+    EXPECT_EQ(s.passwords.parallelism, 1U);
+    EXPECT_FALSE(s.passwords.upgradeOnLogin);
+    EXPECT_NO_THROW(verity::security::ValidatePolicy(s.passwords));
+    EXPECT_EQ(load("", {{"VERITY_SECURITY_PASSWORD_HASH", "argon2id"}}).passwords.scheme,
+              verity::security::Scheme::Argon2id);
+}
+
+TEST_F(SettingsFile, BadSecurityValuesFailAtStartUp)
+{
+    EXPECT_EQ(error("[security]\npassword_hash = bcrypt\n"),
+              path_.string() + ":2: password_hash must be legacy or argon2id, got 'bcrypt'");
+    EXPECT_EQ(error("[security]\nmemory_kib = lots\n"),
+              path_.string() + ":2: memory_kib must be a whole number, got 'lots'");
+    EXPECT_EQ(error("[security]\niterations = -1\n"),
+              path_.string() + ":2: iterations must be a whole number, got '-1'");
+    EXPECT_EQ(validationError(load("[security]\nmemory_kib = 1024\n")),
+              "[security] memory_kib must be from 8192 to 1048576, got 1024");
+    EXPECT_EQ(validationError(load("[security]\niterations = 0\n")),
+              "[security] iterations must be from 1 to 32, got 0");
+    EXPECT_EQ(validationError(load("[security]\nparallelism = 2\n")),
+              "[security] parallelism must be 1 (libsodium's Argon2id uses one lane), got 2");
+}
+
+// [network] trusted_proxies and the PROXY protocol; [server] log_level.
+TEST_F(SettingsFile, ProxySettings)
+{
+    const auto s = load("[server]\nlog_level = Debug\n[network]\ntrusted_proxies = 10.0.0.0/8, 127.0.0.1\n"
+                        "tcp_proxy_protocol = v2\nws_proxy_protocol = V1\n");
+    EXPECT_TRUE(s.debugLog);
+    EXPECT_EQ(s.network.trustedProxies.describe(), "10.0.0.0/8, 127.0.0.1/32");
+    EXPECT_EQ(s.network.tcpProxyProtocol, verity::net::ProxyProtocol::V2);
+    EXPECT_EQ(s.network.wsProxyProtocol, verity::net::ProxyProtocol::V1);
+    EXPECT_FALSE(load("").debugLog);
+    EXPECT_TRUE(load("").network.trustedProxies.empty());
+    EXPECT_EQ(load("", {{"VERITY_NETWORK_TRUSTED_PROXIES", "172.16.0.0/12"}}).network.trustedProxies.describe(),
+              "172.16.0.0/12");
+}
+
+TEST_F(SettingsFile, BadProxySettingsFailAtStartUp)
+{
+    EXPECT_EQ(error("[network]\ntrusted_proxies = proxy.local\n"),
+              path_.string() + ":2: trusted_proxies: 'proxy.local' is not an IP address or CIDR range (e.g. "
+                               "10.0.0.0/8, 192.168.1.10, fd00::/8)");
+    EXPECT_EQ(error("[network]\ntcp_proxy_protocol = v3\n"), path_.string() + ":2: expected off, v1 or v2, got 'v3'");
+    EXPECT_EQ(error("[server]\nlog_level = trace\n"),
+              path_.string() + ":2: log_level must be info or debug, got 'trace'");
+    auto s = load("[network]\nws_proxy_protocol = v1\n");
+    EXPECT_EQ(validationError(s), "[network] ws_proxy_protocol needs trusted_proxies: only a listed proxy's PROXY "
+                                  "header is read");
+}

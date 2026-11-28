@@ -1,0 +1,215 @@
+# Source diff ledger: every hunk between the archive's GameServer/src and server/src/game.
+# Checked by verity-source-ledger; ids are defined in ADAPTATIONS.md.
+
+@@ GameServer.cpp A-APP removed
+
+@@ MySQLthread.cpp A-CLOSURE
+-                        Synchronize(OnResult);
++                        Synchronize([this] { OnResult(); });
+
+@@ MySQLthread.cpp A-CLOSURE
+-                    Synchronize(OnResult);
++                    Synchronize([this] { OnResult(); });
+
+@@ Packets.cpp A-STRITER
+-    data = EO_Decode_Deinterleave(player->client_encryption_multiple, range.begin(), range.end());
++    data = EO_Decode_Deinterleave(player->client_encryption_multiple, range.data(), range.data() + range.size());
+
+@@ Mapcontrol.cpp A-ITERERASE
+-                        chest_iter->slots.erase(it);
++                        { chest_iter->slots.erase(it); break; }
+
+@@ Packets.cpp A-ITERPTR
+-                    this->Player_ApplyQuestActions(player, dialog_active_quest, true);
++                    this->Player_ApplyQuestActions(player, &*dialog_active_quest, true);
+
+@@ Packets.cpp A-ITERPTR
+-            Player_EvaluateQuestRules(player, iter, state, event, value);
++            Player_EvaluateQuestRules(player, &*iter, state, event, value);
+
+@@ Packets.cpp A-STRITER
+-        packet = EO_Encode_Interleave(player->server_encryption_multiple, range.begin(), range.end());
++        packet = EO_Encode_Interleave(player->server_encryption_multiple, range.data(), range.data() + range.size());
+
+@@ Constants.h A-LDBL
+-#define EO_NUMBER_BASE_INVERSE 0.00395256916996047430813L
++#define EO_NUMBER_BASE_INVERSE compat::kEoNumberBaseInverse
+
+@@ MainForm.cpp A-LICENCE
+-    if (serial->IsValid())
++    if (serial->IsValid() || !verity::port::LicenceRequired())
+
+@@ MainForm.cpp A-LICENCE
+-        if (players->GetActiveCount() > 1)
++        if (players->GetActiveCount() > 1 && verity::port::LicenceRequired())
+
+@@ Packets.cpp A-PWHASH
+-            "SELECT ident, account, DECODE(password,'eoeokeyendl') as password, type, signup, serial_c, serial_h, "
++            String("SELECT ident, account, DECODE(password,'eoeokeyendl') as password, ") +
++            verity::port::PasswordHashColumn() + "type, signup, serial_c, serial_h, "
+
+@@ Packets.cpp A-PWHASH
+-                "SELECT ident, account, DECODE(password,'eoeokeyendl') as password, type, signup, serial_c, serial_h, "
++                String("SELECT ident, account, DECODE(password,'eoeokeyendl') as password, ") +
++                verity::port::PasswordHashColumn() + "type, signup, serial_c, serial_h, "
+
+@@ Packets.cpp A-PWHASH
+-        if (login_password != Account_DecodePassword(mysql_controls->Db_GetString("password")))
++        String upgraded_hash;
++        if (!verity::port::PasswordMatches(login_password, Account_DecodePassword(mysql_controls->Db_GetString("password")),
++                verity::port::PasswordHashing() ? mysql_controls->Db_GetString("password_hash") : String(), upgraded_hash))
+
+@@ Packets.cpp A-PWHASH
++        if (upgraded_hash.Length() > 0)
++            mysql_controls->Mysql_SubmitExec_FromCallback(player->account_ident,
++                "UPDATE endl_accounts SET password = '', password_hash = '" + upgraded_hash + "' WHERE ident = " +
++                IntToStr(ident));
+
+@@ Packets.cpp A-PWHASH
+-        String account_create_sql = "INSERT INTO endl_accounts (account, password, realname, location, email,  signup, "
++        String account_create_sql = String("INSERT INTO endl_accounts (account, password, ") +
++            verity::port::PasswordHashColumn() + "realname, location, email,  signup, "
+
+@@ Packets.cpp A-PWHASH
+-        account_create_sql = account_create_sql + "ENCODE('" + Account_EncodePassword(account_create_password) +
+-            "','eoeokeyendl'),";
++        account_create_sql = account_create_sql + "ENCODE('" +
++            verity::port::LegacyPasswordText(Account_EncodePassword(account_create_password)) + "','eoeokeyendl'),";
++        account_create_sql = account_create_sql + verity::port::PasswordHashValue(account_create_password);
+
+@@ Packets.cpp A-PWHASH
+-        if (Account_DecodePassword(mysql_controls->Db_GetString("password")) != old_password ||
++        String unused_upgrade;
++        if (!verity::port::PasswordMatches(old_password, Account_DecodePassword(mysql_controls->Db_GetString("password")),
++                verity::port::PasswordHashing() ? mysql_controls->Db_GetString("password_hash") : String(),
++                unused_upgrade) ||
+
+@@ Packets.cpp A-PWHASH
+-            "UPDATE endl_accounts SET password = ENCODE('" + Account_EncodePassword(new_password) +
+-            "','eoeokeyendl') WHERE ident = " + IntToStr((DWORD)player->account_ident));
++            "UPDATE endl_accounts SET password = ENCODE('" +
++            verity::port::LegacyPasswordText(Account_EncodePassword(new_password)) + "','eoeokeyendl')" +
++            verity::port::PasswordHashAssignment(new_password) + " WHERE ident = " +
++            IntToStr((DWORD)player->account_ident));
+
+@@ Packets.cpp A-RESUME
++            verity::port::ResumeEnteredGame(player->socket, player->account_ident, player->character_id);
+
+@@ Packets.cpp A-RESUME
++            // a granted resume on this socket stands for the account's password
++            if (!verity::port::ResumeGranted(player->socket, mysql_controls->Db_GetInt("ident")))
++            {
+
+@@ Packets.cpp A-RESUME
++            }
+
+@@ Packets.cpp A-RESUME
++        verity::port::ResumePasswordChanged(player->account_ident);
+
+@@ Packets.cpp A-LOGTEXT
+-    line.Insert(message, line.Length() + 1);
++    line.Insert(verity::port::LogText(message), line.Length() + 1); // A-LOGTEXT: a control character as \xNN
+
+@@ MainForm.cpp A-LOGTEXT
+-    line.Insert(E->Message, line.Length() + 1);
++    line.Insert(verity::port::LogText(E->Message), line.Length() + 1); // A-LOGTEXT: a control character as \xNN
+
+@@ Packets.cpp A-WARN-1
++#if defined(__clang__)
++#pragma clang diagnostic push
++#pragma clang diagnostic ignored "-Wtautological-constant-out-of-range-compare"
++#endif
+
+@@ Packets.cpp A-WARN-1
++#if defined(__clang__)
++#pragma clang diagnostic pop
++#endif
+
+@@ Packets.cpp A-EVAL-1
+-        int target_x = target_x = attacker->x;
+-        int target_y = target_y = attacker->y;
++        int target_x = attacker->x;
++        int target_y = attacker->y;
+
+@@ Mysqlcontrols.cpp A-UNINIT-1
++    return false;
+
+@@ Players.cpp A-UNINIT-2
+-    int count;
++    // 0.0.28 never set the count before counting. Its one caller, the guild request, calls this right after reading a
++    // letter of the guild tag, and that read leaves 4208286 where the count is kept, so the count started there: it
++    // is never below 10, and the reply that too few players are without a guild never comes. The port starts there
++    // too (docs/server/ADAPTATIONS.md A-UNINIT-2).
++    constexpr int GUILDLESS_COUNT_START = 4208286;
++    int count = GUILDLESS_COUNT_START;
+
+@@ Players.cpp A-UNINIT-3
+-    int count;
++    int count = 10;
+
+@@ Classvalues.cpp A-NUL
++                if (file_size >= 0) buffer[file_size] = 0;
+
+@@ Innvalues.cpp A-NUL
++            if (size >= 0) file_buffer[size] = 0;
+
+@@ Itemvalues.cpp A-NUL
++                if (size >= 0) buffer[size] = 0;
+
+@@ Learnvalues.cpp A-NUL
++            if (size >= 0) file_buffer[size] = 0;
+
+@@ Mapcontrol.cpp A-NUL
++            buf[size] = 0;
+
+@@ Mapcontrol.cpp A-NUL
++        buf[size] = 0;
+
+@@ Mapcontrol.cpp A-NUL
++        buf[size] = 0;
+
+@@ Msgboardcontrol.cpp A-NUL
++        file_buffer[size] = 0;
+
+@@ Npcvalues.cpp A-NUL
++                if (file_size >= 0) buffer[file_size] = 0;
+
+@@ Npcvalues.cpp A-NUL
++            if (size >= 0) file_buffer[size] = 0;
+
+@@ Npcvalues.cpp A-NUL
++            if (size >= 0) file_buffer[size] = 0;
+
+@@ Questengine.cpp A-NUL
++        file_buf[file_size] = 0;
+
+@@ Shopvalues.cpp A-NUL
++            if (size >= 0) file_buffer[size] = 0;
+
+@@ Skillvalues.cpp A-NUL
++                if (file_size >= 0) buffer[file_size] = 0;
+
+@@ Players.h A-IDTABLE
++#include <IdTable.h>
+
+@@ Players.h A-IDTABLE
+-    Player *by_id[MAX_PLAYER_ID];
++    verity::port::IdTable<Player, MAX_PLAYER_ID> by_id;
+
+@@ Mapcontrol.cpp A-TILEBITS
+-        if (maps[map_id - 1].tile_bits[tile_offset])
++        if (tile_offset >= 0 && tile_offset < (int)maps[map_id - 1].tile_bits.size() &&
++            maps[map_id - 1].tile_bits[tile_offset])
+
+@@ Packets.cpp A-STEPSYNC
++    {
++        // A-STEPSYNC: the client stepped onto a tile it saw free; it is put back where the server has it
++        if (verity::port::RefusedStepRefresh())
++        {
++            player->flush_queue = true;
++            if (!player->cheater_flag)
++                Client_SendEncoded(player, AC_RESULT, OP_REFRESH, Refresh_BuildReply(player));
++        }
+
+@@ Packets.cpp A-STEPSYNC
++    }

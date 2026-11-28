@@ -1,0 +1,57 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with law.seed.json (both on map 157; a below Law Bob, npc 115,
+# married to b, with gold). His window (at 49,15) has Marriage and Divorce on its menu page (rows at y 83 and 120); each
+# text page ends with its link (Marriage at y 230, Divorce at y 214), which opens the input box for the partner's name
+# (OK at 260,211); Back at 143,281. Each request is OP_LAW AC_REQUEST, each answer OP_LAW AC_RESULT in a message box (OK
+# at 418,197). An approval while married is refused; the divorce from b, who is on the map, is done and b is told
+# (law-b.steps); the approval after it is given. Row 48.
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+npc:115
+packet:out OP_LAW AC_OPEN
+packet:in OP_LAW AC_OPEN@15
+wait:1000
+click:150,83
+wait:800
+click:150,83
+wait:800
+click:120,230
+wait:800
+type:hero
+click:260,211
+packet:out OP_LAW AC_REQUEST
+packet:in OP_LAW AC_RESULT@15
+wait:800
+shot:approval-married
+click:418,197
+wait:800
+click:143,281
+wait:800
+click:150,120
+wait:800
+click:120,214
+wait:800
+type:hero
+click:260,211
+packet:out OP_LAW AC_REQUEST
+packet:in OP_LAW AC_RESULT@15
+wait:800
+shot:divorced
+click:418,197
+wait:800
+click:143,281
+wait:800
+click:150,83
+wait:800
+click:120,230
+wait:800
+type:hero
+click:260,211
+packet:out OP_LAW AC_REQUEST
+packet:in OP_LAW AC_RESULT@15
+wait:800
+shot:approved
+click:418,197
+wait:1000

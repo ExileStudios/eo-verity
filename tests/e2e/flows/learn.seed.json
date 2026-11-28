@@ -1,0 +1,28 @@
+{
+  "heroine": {
+    "nav_map": 156,
+    "nav_x": 6,
+    "nav_y": 9,
+    "nav_direction": 2,
+    "level": 30,
+    "stat_intelligence": 5,
+    "stat_wisdom": 5,
+    "invblob": "1:100000:EOF",
+    "skillblob": "EOF",
+    "eq_boots": 0,
+    "eq_gloves": 0,
+    "eq_pants": 0,
+    "eq_armor": 0,
+    "eq_belt": 0,
+    "eq_necklage": 0,
+    "eq_hat": 0,
+    "eq_shield": 0,
+    "eq_weapon": 0,
+    "eq_ring_l": 0,
+    "eq_ring_r": 0,
+    "eq_armlet_l": 0,
+    "eq_armlet_r": 0,
+    "eq_bracer_l": 0,
+    "eq_bracer_r": 0
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "heroine": {
+    "privilege": 4,
+    "stat_points": 2,
+    "skill_points": 2,
+    "skillblob": "1:1:EOF",
+    "hp_now": 5,
+    "mp_now": 10
+  }
+}

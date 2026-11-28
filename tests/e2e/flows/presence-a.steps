@@ -1,0 +1,40 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with presence.seed.json (b beside a on the start map, b holding
+# the Harp with the Bard spell): what a sees of another player (rows 32, 52 and 61 of docs/client/FEATURES.md). Each
+# packet: step waits for that packet after the action before it; an @seconds wait is for what b does.
+
+ingame
+wait:1000
+# The one-time safety comment: its OK button.
+click:418,197
+wait:500
+
+# The tile cursor over b's tile: its figure frame (61; Mouser: frame 1 over a figure, a player or a spec tile).
+hover:player
+shot:cursor-on-player
+
+# b rests on the floor (OP_REST AC_SET: another player sits) and stands up (OP_REST AC_DELETE) (32).
+packet:in OP_REST AC_SET@90
+wait:1000
+shot:b-resting
+packet:in OP_REST AC_DELETE@60
+wait:500
+
+# b plays two notes on the harp: each reaches a as OP_MUSIC AC_PLAY, which plays the note and swings b's arm (52).
+packet:in OP_MUSIC AC_PLAY@60
+packet:in OP_MUSIC AC_PLAY@30
+wait:300
+shot:b-playing
+
+# The tile cursor over free floor (frame 0), for comparison. Then a click on a free floor tile (9,8: two along each
+# axis from a) walks there by the path finder, which marks the target tile (61: the walk marker, frames 3 and 4
+# while it fades); the pointer moves off it so the cursor does not cover the marker, and the first step goes out
+# (OP_MOVE).
+wait:2000
+hover:312,222
+shot:cursor-on-floor
+click:312,222
+hover:200,250
+shot:walk-marker
+packet:out OP_MOVE@10
+wait:2000
+shot:walked

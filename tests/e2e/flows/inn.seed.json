@@ -1,0 +1,10 @@
+{
+  "heroine": {
+    "nav_map": 68,
+    "nav_x": 3,
+    "nav_y": 6,
+    "nav_direction": 2,
+    "invblob": "1:5000:EOF",
+    "citizenship": 0
+  }
+}

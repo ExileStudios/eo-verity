@@ -1,0 +1,26 @@
+{
+  "name": "account_login",
+  "what": "Account check and create, then the login replies: unknown name, wrong password, the right password in other letter case (Db_SanitizeString lower-cases), and an empty character list (Packets.cpp: OP_ACCOUNT, OP_LOGIN, DbQueryType_AccountCheck/AccountCreate/Login/LoginCharacters)",
+  "provenance": "derived",
+  "oracle_session": "1. connect, account, login, character, enter",
+  "steps": [
+    {"connect": "a"},
+    {"send": "a", "packet": [2, 1, "'pktaaa'"]},
+    {"expect": "a", "packet": [2, 3, "<session:2> ?? 'OK'"]},
+    {"sleep": 4},
+    {"send": "a", "packet": [2, 6, "${session:2} ff 'pktaaa' ff 'secret1' ff 'Real Name' ff 'Location' ff 'mail@example.com' ff 'serialc' ff 'serialh' ff"]},
+    {"expect": "a", "packet": [2, 3, "04 fe 'GO'"]},
+    {"sleep": 4},
+    {"send": "a", "packet": [2, 1, "'pktaaa'"]},
+    {"expect": "a", "packet": [2, 3, "02 fe 'NO'"]},
+    {"connect": "b"},
+    {"send": "b", "packet": [4, 1, "'nosuchname' ff 'secret1' ff"]},
+    {"expect": "b", "packet": [4, 3, "02 fe 'NO'"]},
+    {"sleep": 0.3},
+    {"send": "b", "packet": [4, 1, "'pktaaa' ff 'wrong99' ff"]},
+    {"expect": "b", "packet": [4, 3, "03 fe 'NO'"]},
+    {"sleep": 0.3},
+    {"send": "b", "packet": [4, 1, "'PKTAAA' ff 'SECRET1' ff"]},
+    {"expect": "b", "packet": [4, 3, "04 fe 01 01 ff"]}
+  ]
+}

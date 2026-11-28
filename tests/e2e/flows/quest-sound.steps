@@ -1,0 +1,25 @@
+# After enter-game.steps, for heroine seeded by quest-sound.seed.json: on map 190 two tiles below Danny (npc 264, the
+# quest npc of quest 33, "Treasure Hunt", who stands at 35,19). Talking to him (a click: OP_QUEST) moves the quest
+# to its second state, whose rule waits for map 196, tile 31,11. The second part is a second session (the server
+# keeps the quest's state with the character): quest-sound-2.seed.json puts her at 31,12 and quest-sound-2.steps
+# steps up onto 31,11, where the quest's third state plays sound 17 (OP_SOUND AC_SET, row 22).
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+npc:264
+packet:out OP_QUEST AC_DO
+packet:in OP_QUEST AC_TALK@15
+wait:1500
+shot:danny
+# His three pages: the dialog's button (the window at 49,115; the button 183..273 x 153..179 inside it) turns the
+# page twice, then its OK answers (OP_QUEST AC_CONFIRM), which takes the quest to its second state.
+click:277,281
+wait:800
+click:277,281
+wait:800
+click:277,281
+packet:out OP_QUEST AC_CONFIRM
+wait:1500
+shot:danny-answered

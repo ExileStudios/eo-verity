@@ -1,0 +1,26 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with arena.seed.json: both enter map 137 at 17,7 (a login on the
+# arena's map puts the player there) and walk down to the two spawn tiles of its two-player arena: b to 17,11 first
+# (arena-b.steps), then a to 17,9 (two taps of the down arrow, each one step). Once a minute the server sends the
+# players on the spawn tiles in (OP_ARENA AC_DO to the map: a to 14,10, b to 6,10). a walks left up to b and hits b
+# (Control: OP_ATTACK AC_DO), which ends a fight of two: the win (OP_ARENA AC_CONFIRM) to the map, and b goes back out.
+# Row 24.
+
+ingame
+wait:1000
+click:418,197
+wait:6000
+key:ArrowDown@100
+wait:700
+key:ArrowDown@100
+wait:700
+packet:in OP_ARENA AC_DO@90
+wait:2000
+shot:in-arena
+key:ArrowLeft@6000
+wait:1000
+key:Control
+packet:out OP_ATTACK AC_DO
+packet:in OP_ARENA AC_CONFIRM@15
+wait:1500
+shot:won
+wait:3000

@@ -1,0 +1,13 @@
+{
+  "name": "s01_init_handshake",
+  "what": "The init: a 0.0.28 client is accepted (code 2, the sequence start, both multiples, the player id and the challenge's answer); 0.0.27 is refused with code 1 and the connection closes; 0.0.29 is accepted (Packets.cpp, the init before Player_HandlePacket's families)",
+  "provenance": {"trace": "runs/runA/s01_init_handshake.jsonl", "session": "init_handshake"},
+  "steps": [
+    {"connect": "a", "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"sleep": 0.5},
+    {"connect": "b", "version": [0, 0, 27], "init_reply": "ff ff 01 01 01 1d"},
+    {"closed": "b"},
+    {"connect": "c", "version": [0, 0, 29], "init_reply": "ff ff 02 ?? ?? ?? ?? ?? ?? f8 29 05"},
+    {"silence": "c", "seconds": 1}
+  ]
+}

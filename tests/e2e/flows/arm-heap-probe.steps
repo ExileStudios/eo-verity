@@ -1,0 +1,2 @@
+# Arms the heap probe (?heapfill=late, platform/src/legacy/Heap.cpp): blocks made from here on get its fill.
+eval:(globalThis.verityArmHeapProbe(), 'armed')

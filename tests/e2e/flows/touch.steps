@@ -1,0 +1,49 @@
+# The phone's mouse (client/web/verity-touch.js), for tester/heroine (new-player.steps, then items.seed.json; run
+# mobile.mjs <build> --server --server-reuse). Every touch is checked against the exact mouse events SDL got
+# (touchlog:), in game coordinates (640 x 480).
+
+# The menu, Play Game, the login form typed on the keyboard that comes up for the account box.
+wait:8000
+tap:115,340
+wait:3000
+touchlog:move@115,340 down0@115,340 up0@115,340
+keyboard:up
+wait:500
+type:tester
+key:Tab
+wait:600
+type:secret12
+wait:800
+tap:405,402
+wait:5000
+tap:555,106
+wait:15000
+shot:in-game
+touchlog
+
+# Inventory panel: a tap is a left click (down, then up 50 ms later).
+tap:80,330
+wait:1500
+touchlog:move@80,330 down0@80,330 up0@80,330
+shot:inventory
+
+# A double tap on the first cell: the second tap, 4 CSS pixels off, lands exactly where the first did, so the game
+# sees the desktop double click (two clicks on one cell within 3 of its ticks use the item).
+doubletap:127,352
+wait:1500
+touchlog:move@127,352 down0@127,352 up0@127,352 move@127,352 down0@127,352 up0@127,352
+shot:double-tapped
+
+# A long press: the right button, held until the finger lifts.
+longpress:320,200@800
+wait:1000
+touchlog:move@320,200 down2@320,200 up2@320,200
+shot:long-pressed
+key:Escape
+wait:500
+
+# A drag: the left button held while the finger moves.
+drag:127,352>250,200
+wait:1000
+touchlog
+shot:dragged

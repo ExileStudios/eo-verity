@@ -1,0 +1,12 @@
+# The second part of quest-sound.steps: heroine at 31,12 on map 196 steps up onto 31,11, the quest's tile; its next
+# state plays sound 17 to her (OP_SOUND AC_SET, row 22).
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+key:ArrowUp@600
+packet:out OP_MOVE
+packet:in OP_SOUND AC_SET@15
+wait:1000
+shot:quest-sound

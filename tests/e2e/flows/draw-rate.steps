@@ -1,0 +1,9 @@
+# The drawing rate (lib/drawrate.mjs, call:draw-rate; ADAPTATIONS.md A014): in game, the settings gear switches
+# Classic and Modern; walking shows about 8 pictures a second in Classic and several times more in Modern.
+#   node client.mjs BUILD --server --server-reuse --steps-file flows/enter-game.steps --steps-file flows/draw-rate.steps
+
+# "Safety comment (once)": OK.
+click:418,197
+wait:1000
+call:draw-rate
+shot:draw-rate-classic

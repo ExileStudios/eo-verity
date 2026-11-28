@@ -1,0 +1,104 @@
+// The site's own settings: verity-site.json beside index.html, which the host who serves the page edits (README.md,
+// "Site configuration"). The game's setup.ini keeps the original's format and lines; this file holds only what a site
+// decides about the page around the game.
+//
+// window.veritySite is a promise of the settings, each option checked against SITE_OPTIONS: a value of the wrong type
+// or out of its list keeps that option's shipped value, an unknown section or option is ignored, and a missing file,
+// one that is not JSON or not an object keeps every shipped value; each case is a console warning, never an error the
+// page stops on. The file is fetched fresh on every visit (no-store), so a host's change applies at the next load.
+'use strict';
+
+(function () {
+  // An option that takes one of a list of values.
+  const oneOf = (...values) => ({
+    valid: (value) => values.includes(value),
+    expected: `one of ${JSON.stringify(values)}`,
+  });
+
+  // The path a WebSocket may be routed on: "/" or "/" and segments of letters, digits, "-", ".", "_", "~" and %XX
+  // escapes, single slashes between them and an optional one at the end, no "." or ".." segment, at most 256
+  // characters. The client's own check is the same (platform/src/net/WebSocketUrl.cpp, IsValidWebSocketPath).
+  const SEGMENT = /^(?:[A-Za-z0-9\-._~]|%[0-9A-Fa-f]{2})+$/;
+  const MAX_PATH = 256;
+  function isWebSocketPath(value) {
+    if (typeof value !== 'string' || !value.startsWith('/') || value.length > MAX_PATH) return false;
+    if (value === '/') return true;
+    const segments = value.slice(1).split('/');
+    if (segments.length > 1 && segments[segments.length - 1] === '') segments.pop();
+    return segments.every((segment) => SEGMENT.test(segment) && segment !== '.' && segment !== '..');
+  }
+
+  // Every site option: its section, its name, the values it takes and the value the shipped file has. A new option
+  // (the mobile controls on or off, for one) is one more entry here and in verity-site.json.
+  const SITE_OPTIONS = {
+    drawing: {
+      // The drawing rate a player starts with: "modern" (smooth, the author's default) or "classic" (the original's
+      // rate; verity-settings.js).
+      default: { ...oneOf('classic', 'modern'), shipped: 'modern' },
+      // Whether the player may change it from the gear menu; false keeps every player on the site's default.
+      playerChoice: { ...oneOf(true, false), shipped: true },
+    },
+    server: {
+      // The path of the game server's WebSocket, after setup.ini's Host= and Port=: "/" for a server reached
+      // directly, or the path a reverse proxy forwards (the server's ws_path). The scheme follows the page: wss://
+      // on an https page, ws:// on an http one (platform/src/net/WebSocketTransport.cpp).
+      path: { valid: isWebSocketPath, expected: 'a path such as "/" or "/game"', shipped: '/' },
+    },
+  };
+  const SITE_FILE = 'verity-site.json';
+
+  function shippedSettings() {
+    const settings = {};
+    for (const [section, options] of Object.entries(SITE_OPTIONS)) {
+      settings[section] = {};
+      for (const [name, option] of Object.entries(options)) settings[section][name] = option.shipped;
+    }
+    return settings;
+  }
+
+  const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+  // The file's values over the shipped ones, option by option; what it gets wrong is reported and left shipped.
+  function checked(raw) {
+    const settings = shippedSettings();
+    if (!isObject(raw)) {
+      console.warn(`${SITE_FILE}: not a JSON object; the shipped settings apply`);
+      return settings;
+    }
+    for (const [section, values] of Object.entries(raw)) {
+      const options = SITE_OPTIONS[section];
+      if (!options) {
+        console.warn(`${SITE_FILE}: unknown section "${section}" ignored`);
+        continue;
+      }
+      if (!isObject(values)) {
+        console.warn(`${SITE_FILE}: "${section}" is not an object; its shipped settings apply`);
+        continue;
+      }
+      for (const [name, value] of Object.entries(values)) {
+        const option = options[name];
+        if (!option) {
+          console.warn(`${SITE_FILE}: unknown option "${section}.${name}" ignored`);
+        } else if (!option.valid(value)) {
+          console.warn(`${SITE_FILE}: "${section}.${name}" must be ${option.expected}, not ${JSON.stringify(value)}; `
+            + `${JSON.stringify(option.shipped)} applies`);
+        } else {
+          settings[section][name] = value;
+        }
+      }
+    }
+    return settings;
+  }
+
+  // The shipped values, at once: what the page uses until the file is read.
+  window.veritySiteShipped = shippedSettings();
+  window.veritySite = fetch(SITE_FILE, { cache: 'no-store' })
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
+    .then(checked, (error) => {
+      console.warn(`${SITE_FILE}: not read (${error.message}); the shipped settings apply`);
+      return shippedSettings();
+    });
+})();

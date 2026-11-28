@@ -1,0 +1,25 @@
+# duo.mjs, player a (heroine), after enter-game.steps, with spell.seed.json (a beside b on the start map, the spell
+# Small Heal, b hurt): heals b with a spell (row 26 of docs/client/FEATURES.md). Each packet: step waits for that
+# packet after the action before it; an @seconds wait is for what the other player does.
+
+ingame
+wait:1000
+# The one-time safety comment: its OK button (the box's right button).
+click:418,197
+# b's greeting, which also proves b stands in view.
+packet:in OP_CHAT@90
+wait:500
+
+# A spell on the other player (26): F1 takes Small Heal, which waits for a target; a click on b's figure (one tile
+# left of her, the player box player_x - 1..+19, player_y..+58) chants it (OP_MAGIC AC_REQUEST) and casts it at the
+# chant's end (OP_MAGIC AC_TARGET); everyone on the map sees the heal (OP_MAGIC AC_TARGET) and she gets her mana back
+# in the result (OP_MAGIC AC_RESULT).
+key:F1
+wait:300
+click:280,117
+packet:out OP_MAGIC AC_REQUEST
+packet:out OP_MAGIC AC_TARGET@20
+packet:in OP_MAGIC AC_TARGET
+packet:in OP_MAGIC AC_RESULT
+wait:1000
+shot:healed-b

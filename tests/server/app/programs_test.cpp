@@ -1,0 +1,299 @@
+// The two programs' own start-up work, run as processes on temporary folders: no server folder, game data, network or
+// port.
+//
+// 1. verity-dbtool: init and export in a folder the system's code page cannot spell; a dump, database or backup that is
+//    not there is named, and nothing is made.
+// 2. verity-server: a server folder without cache/ gets one before the settings are read. The run turns both
+//    listeners off, which the settings refuse (exit code 2, "nothing to listen on"), so the server stops before it
+//    opens a port; a file named cache stops it with its own message.
+#include "Flow.h"
+#include "Sqlite.h"
+
+#include "verity/tools/Process.h"
+#include "verity/tools/Text.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <map>
+#include <regex>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace {
+
+namespace fs = std::filesystem;
+using verity::flows::Database;
+using verity::flows::PathOf;
+using verity::flows::ToolRun;
+using verity::flows::Utf8;
+
+const fs::path kDbtool = PathOf(VERITY_DBTOOL_PROGRAM);
+const fs::path kServer = PathOf(VERITY_SERVER_PROGRAM);
+
+constexpr const char* kArgon2Hash =
+    "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g";
+
+// A value of a dump's INSERT: NULL, a number, or text.
+using Literal = std::variant<std::monostate, long long, std::string>;
+
+std::string Text(const Literal& value)
+{
+    if (std::holds_alternative<std::monostate>(value)) {
+        return "NULL";
+    }
+    if (const auto* number = std::get_if<long long>(&value)) {
+        return std::to_string(*number);
+    }
+    return "'" + std::get<std::string>(value) + "'";
+}
+
+std::string Insert(const std::string& table, const std::vector<std::string>& names, const std::vector<Literal>& values,
+                   bool withColumns)
+{
+    std::string text = "INSERT INTO `" + table + "`";
+    if (withColumns) {
+        text += " (";
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            text += (i > 0 ? ",`" : "`") + names[i] + "`";
+        }
+        text += ")";
+    }
+    text += " VALUES (";
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        text += (i > 0 ? "," : "") + Text(values[i]);
+    }
+    return text + ");\n";
+}
+
+bool Contains(const std::string& text, const std::string& part)
+{
+    return text.find(part) != std::string::npos;
+}
+
+std::vector<std::string> Columns(const fs::path& db, const std::string& table)
+{
+    Database database(db, Database::Mode::ReadOnly);
+    return database.Columns(table);
+}
+
+// A run at Idle priority, in `folder` (empty: this process's), with `env` (null: this process's).
+ToolRun RunProgram(const std::vector<std::string>& args, const verity::tools::Environment* env = nullptr,
+                   const fs::path& folder = {})
+{
+    verity::flows::ToolOptions options;
+    options.environment = env;
+    options.folder = folder;
+    options.timeout = verity::flows::Seconds(120);
+    return verity::flows::RunTool(args, options);
+}
+
+class Dbtool : public ::testing::Test {
+protected:
+    void SetUp() override { folder_ = verity::flows::TemporaryFolder("verity_dbtool_"); }
+    void TearDown() override { verity::flows::Remove(folder_); }
+
+    ToolRun Tool(const std::vector<std::string>& args, const verity::tools::Environment* env = nullptr) const
+    {
+        std::vector<std::string> command{Utf8(kDbtool)};
+        command.insert(command.end(), args.begin(), args.end());
+        return RunProgram(command, env);
+    }
+
+    // A success: the run, or a failed assertion naming the command and what it wrote.
+    ToolRun Ok(const std::vector<std::string>& args) const
+    {
+        ToolRun done = Tool(args);
+        std::string shown;
+        for (const std::string& arg : args) {
+            shown += " " + arg;
+        }
+        EXPECT_EQ(done.code, 0) << "verity-dbtool" << shown << ": " << (done.err.empty() ? done.out : done.err);
+        return done;
+    }
+
+    // A dump with a legacy account (no hash) and an argon2id one, its columns those of init's endl_accounts.
+    fs::path AccountsDump(bool withColumns = true) const
+    {
+        const fs::path made = folder_ / "columns.sqlite";
+        if (!fs::exists(made)) {
+            Ok({"init", Utf8(made)});
+        }
+        const std::vector<std::string> names = Columns(made, "endl_accounts");
+        std::string text = "-- a dump\n";
+        for (const auto& [ident, account, hashed] :
+             {std::tuple<long long, std::string, Literal>{1, "legacy", std::monostate{}},
+              std::tuple<long long, std::string, Literal>{2, "hashed", std::string(kArgon2Hash)}}) {
+            const std::map<std::string, Literal> values{
+                {"ident", ident},
+                {"account", account},
+                {"password", std::string()},
+                {"realname", std::string("Real Name")},
+                {"location", std::string("Here")},
+                {"email", account + "@example.org"},
+                {"type", std::string()},
+                {"signup", std::monostate{}},
+                {"lastvisit", std::monostate{}},
+                {"serial_c", std::monostate{}},
+                {"serial_h", std::monostate{}},
+                {"ipaddress", std::string("127.0.0.1")},
+                {"banned", 0LL},
+                {"password_hash", hashed},
+            };
+            std::vector<Literal> row;
+            for (const std::string& name : names) {
+                row.push_back(values.at(name));
+            }
+            text += Insert("endl_accounts", names, row, withColumns);
+        }
+        const fs::path dump = folder_ / (withColumns ? "accounts.sql" : "accounts-plain.sql");
+        verity::tools::WriteFile(dump, text);
+        return dump;
+    }
+
+    fs::path folder_;
+};
+
+// A path the system's code page cannot spell (Cyrillic and CJK under Windows-1252) reaches the program as typed: its
+// arguments, its files and SQLite's all take UTF-8 (the program runs with UTF-8 as its code page on Windows).
+TEST_F(Dbtool, AFolderOutsideTheCodePage)
+{
+    const fs::path far = folder_ / fs::path(u8"Сервер 中");
+    const fs::path db = far / "endless_db.sqlite";
+    fs::create_directories(far); // 1.0.0's init makes no folder for its database
+    Ok({"init", Utf8(db)});
+    ASSERT_TRUE(fs::is_regular_file(db));
+    const fs::path dump = far / "dump.sql";
+    Ok({"export", Utf8(db), Utf8(dump)});
+    EXPECT_TRUE(fs::is_regular_file(dump));
+}
+
+// --help (or -h) is a request, not a usage error: the usage on stdout, exit 0, as verity-server answers it. None of
+// the commands reads or makes a file of that name.
+TEST_F(Dbtool, HelpIsARequestAndExitsZero)
+{
+    const std::vector<std::vector<std::string>> asks{{"--help"},
+                                                     {"-h"},
+                                                     {"init", "--help"},
+                                                     {"import", "--help", "x.sqlite"},
+                                                     {"export", "-h", "x.sql"},
+                                                     {"verify", "--help", "x.sqlite"},
+                                                     {"upgrade-schema", "--help"},
+                                                     {"migrate-passwords", "--help"},
+                                                     {"restore-accounts", "--help", "x.sql"}};
+    for (const auto& args : asks) {
+        SCOPED_TRACE(args.front() + (args.size() > 1 ? " " + args[1] : std::string()));
+        std::vector<std::string> command{Utf8(kDbtool)};
+        command.insert(command.end(), args.begin(), args.end());
+        const ToolRun done = RunProgram(command, nullptr, folder_); // in the folder: a file named --help would show
+        EXPECT_EQ(done.code, 0) << done.out << done.err;
+        EXPECT_TRUE(Contains(done.out, "usage: verity-dbtool")) << done.out;
+        EXPECT_EQ(done.err, "");
+    }
+    EXPECT_FALSE(fs::exists(folder_ / "--help"));
+    EXPECT_FALSE(fs::exists(folder_ / "x.sqlite"));
+    // a usage error is still one
+    const ToolRun wrong = Tool({"init"});
+    EXPECT_EQ(wrong.code, 2);
+    EXPECT_TRUE(Contains(wrong.err, "usage: verity-dbtool"));
+}
+
+// A dump, database or backup that is not there: exit 5 for what the command reads, 4 for the database it changes, a
+// message naming the path, and no file made at that path or the output's.
+TEST_F(Dbtool, AMissingInputIsNamedAndNothingIsMade)
+{
+    const fs::path db = folder_ / "endless_db.sqlite";
+    const fs::path dump = AccountsDump();
+    Ok({"init", Utf8(db)});
+    const fs::path gone = folder_ / "gone" / "none.sqlite";
+    const fs::path out = folder_ / "out";
+    const std::vector<std::pair<std::vector<std::string>, int>> cases{
+        {{"import", Utf8(gone), Utf8(out)}, 5},
+        {{"export", Utf8(gone), Utf8(out)}, 5},
+        {{"verify", Utf8(gone), Utf8(db)}, 5},
+        {{"verify", Utf8(dump), Utf8(gone)}, 5},
+        {{"upgrade-schema", Utf8(gone)}, 4},
+        {{"migrate-passwords", Utf8(gone), "--backup", Utf8(out)}, 4},
+        {{"restore-accounts", Utf8(gone), Utf8(dump)}, 4},
+        {{"restore-accounts", Utf8(db), Utf8(gone)}, 5},
+    };
+    for (const auto& [args, code] : cases) {
+        SCOPED_TRACE(args.front());
+        const ToolRun done = Tool(args);
+        EXPECT_EQ(done.code, code) << done.err;
+        EXPECT_TRUE(Contains(done.err, Utf8(gone) + " does not exist")) << done.err;
+        EXPECT_FALSE(fs::exists(gone) || fs::exists(gone.parent_path()) || fs::exists(out));
+    }
+}
+
+class ServerFolder : public ::testing::Test {
+protected:
+    void SetUp() override { root_ = verity::flows::TemporaryFolder("verity_folder_"); }
+    void TearDown() override { verity::flows::Remove(root_); }
+
+    // Only these settings: none of the caller's VERITY_ variables (a port, a database) reaches the run.
+    ToolRun Start() const { return Start(root_, {}); }
+    ToolRun Start(const fs::path& root, const std::vector<std::string>& more) const
+    {
+        verity::tools::Environment env;
+        for (const auto& [name, value] : verity::tools::CurrentEnvironment()) {
+            if (verity::tools::Upper(name).rfind("VERITY_", 0) != 0) {
+                env[name] = value;
+            }
+        }
+        env["VERITY_NETWORK_TCP_ENABLED"] = "off";
+        env["VERITY_NETWORK_WS_ENABLED"] = "off";
+        std::vector<std::string> command{Utf8(kServer), "--root", Utf8(root)};
+        command.insert(command.end(), more.begin(), more.end());
+        return RunProgram(command, &env, root_);
+    }
+
+    std::vector<std::string> Names() const
+    {
+        std::vector<std::string> names;
+        for (const auto& entry : fs::directory_iterator(root_)) {
+            names.push_back(Utf8(entry.path().filename()));
+        }
+        std::sort(names.begin(), names.end());
+        return names;
+    }
+
+    fs::path root_;
+};
+
+TEST_F(ServerFolder, AFolderWithoutCacheGetsOneBeforeTheSettings)
+{
+    const ToolRun done = Start();
+    EXPECT_EQ(done.code, 2) << done.err;
+    EXPECT_TRUE(Contains(done.err, "nothing to listen on")) << done.err;
+    EXPECT_TRUE(fs::is_directory(root_ / "cache")) << "cache/ was made";
+    EXPECT_EQ(Names(), (std::vector<std::string>{"cache"})) << "and nothing else";
+}
+
+// A server folder and a settings file the system's code page cannot spell (Cyrillic and CJK under Windows-1252) reach
+// the server as typed: it runs with UTF-8 as its code page on Windows, as on Linux.
+TEST_F(ServerFolder, AFolderAndSettingsOutsideTheCodePage)
+{
+    const fs::path far = root_ / fs::path(u8"Сервер 中");
+    fs::create_directories(far);
+    const fs::path settings = far / fs::path(u8"настройки.ini");
+    verity::tools::WriteFile(settings, "; nothing set\n");
+    const ToolRun done = Start(far, {"--config", Utf8(settings)});
+    EXPECT_EQ(done.code, 2) << done.err;
+    EXPECT_TRUE(Contains(done.err, "nothing to listen on")) << done.err;
+    EXPECT_TRUE(fs::is_directory(far / "cache")) << done.err;
+}
+
+TEST_F(ServerFolder, AFileNamedCacheStopsItWithAMessage)
+{
+    verity::tools::WriteFile(root_ / "cache", "not a folder\n");
+    const ToolRun done = Start();
+    EXPECT_EQ(done.code, 2) << done.err;
+    EXPECT_TRUE(std::regex_search(done.err, std::regex("cannot make the cache folder .*cache"))) << done.err;
+}
+
+} // namespace

@@ -1,0 +1,12 @@
+# After enter-game.steps, run with --setup Fullscreen=on (setup.ini as the page serves it; the shipped file says off):
+# the game takes its full-screen path, a 640 x 480 primary surface with a back buffer it flips, instead of the window's
+# blit to the client area, and the page shows the frame the same way. Row 63.
+
+ingame
+eval:if (!Module.FS.readFile('config/setup.ini', { encoding: 'utf8' }).includes('Fullscreen=on')) throw new Error('off')
+wait:1000
+click:418,197
+wait:1000
+key:ArrowDown@600
+wait:1500
+shot:fullscreen

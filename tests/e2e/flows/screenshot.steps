@@ -1,0 +1,18 @@
+# After enter-game.steps, for heroine seeded by screenshot.seed.json (map 5): Scroll Lock, then Print Screen, each
+# saves the game's frame as the next free screen/ENDL###.BMP (the shipped folder holds ENDL001.BMP, so 002, then 003),
+# a 640 x 480 32-bit BMP of 1228854 bytes. On the web the file is in the page's own file system, which the player
+# cannot open (row 62).
+
+ingame
+wait:1000
+click:418,197
+wait:1000
+eval:if (Module.FS.readdir('/game/screen').includes('ENDL002.BMP')) throw new Error('ENDL002.BMP before any key')
+key:ScrollLock@200
+wait:2500
+eval:if (Module.FS.stat('/game/screen/ENDL002.BMP').size !== 1228854) throw new Error('ENDL002.BMP size')
+wait:4000
+key:PrintScreen@200
+wait:2500
+eval:if (Module.FS.stat('/game/screen/ENDL003.BMP').size !== 1228854) throw new Error('ENDL003.BMP size')
+shot:after

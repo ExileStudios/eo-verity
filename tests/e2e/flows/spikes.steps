@@ -1,0 +1,27 @@
+# After enter-game.steps, for heroine seeded by spikes.seed.json: on map 235 at 12,28, below a spike tile (its file's
+# spec 35 at 12,27; the server stores specs one lower and hurts on 34 and 35, so file codes 35 and 36), with 5 hit
+# points. Off the spikes, the server's effect timer shows the map's traps to her (OP_EFFECT AC_PUBLIC). A step onto
+# the spikes costs a fifth of her maximum (the server's step handler), and so does each tick she stays on them:
+# OP_EFFECT AC_HIT to her until the last hit kills her and she wakes on the start map (row 21). Then she waits for the
+# server's minute of recovery, which sends her new hit and mana points (OP_GAMEBAR AC_SET) and the top bars show them
+# (row 29).
+
+ingame
+wait:1000
+click:418,197
+packet:in OP_EFFECT AC_PUBLIC@30
+wait:1000
+shot:before-spikes
+key:ArrowUp@600
+packet:out OP_MOVE
+packet:in OP_EFFECT AC_HIT@10
+wait:500
+shot:on-spikes
+packet:in OP_MAP AC_REQUEST@30
+wait:2000
+shot:respawned
+packet:in OP_GAMEBAR AC_SET@150
+wait:500
+click:156,5
+wait:300
+shot:recovered

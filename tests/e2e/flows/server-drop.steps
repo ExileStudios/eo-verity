@@ -1,0 +1,12 @@
+# The game server goes away while the player is in the game (after enter-game.steps): the original shows its
+# connection-lost message box (Client::HandleDisconnect, DialogText_LostConnectionExit), and the client keeps running.
+wait:3000
+shot:before-drop
+call:server-stop
+wait:4000
+shot:after-drop
+eval:[document.visibilityState, typeof Module.callMain]
+# Its OK button (ConfirmAction_ConnectionLost).
+click:418,197
+wait:2000
+shot:after-ok

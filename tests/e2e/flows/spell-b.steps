@@ -1,0 +1,19 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with spell.seed.json (b hurt): greets a and is healed by her
+# spell (row 26 of docs/client/FEATURES.md). Each packet: step waits for that packet after the action before it; an
+# @seconds wait is for what a does.
+
+ingame
+wait:1000
+click:418,197
+wait:500
+# A greeting in the chat (the chat panel first), which a waits for.
+click:80,419
+wait:500
+type:hello
+key:Enter
+packet:out OP_CHAT
+
+# a's heal on b, seen by everyone on the map (OP_MAGIC AC_TARGET).
+packet:in OP_MAGIC AC_TARGET@90
+wait:1000
+shot:healed

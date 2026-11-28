@@ -1,0 +1,51 @@
+# duo.mjs, player b (hero), after enter-game-2.steps, with social.seed.json (one item to trade): accepts a's group
+# invite, sees a's group spell, is taken out of the group, sees a's attack, then asks a to trade, offers the item
+# and agrees. Each packet: step waits for that packet after the action before it; an @seconds wait is for what a does.
+
+ingame
+wait:1000
+click:418,197
+wait:500
+# The inventory panel, for the trade's drag later.
+click:80,339
+
+# Group (row 36): a's invite (OP_GROUP AC_REQUEST) asks "join?"; the box's left button accepts (OP_GROUP AC_CONFIRM)
+# and the group's list comes (OP_GROUP AC_NEW).
+packet:in OP_GROUP AC_REQUEST@90
+wait:500
+shot:invited
+click:324,196
+packet:out OP_GROUP AC_CONFIRM
+packet:in OP_GROUP AC_NEW
+# a's Aura heals the group (OP_MAGIC AC_GROUP); a takes b out (OP_GROUP AC_DELETE, to the whole group).
+packet:in OP_MAGIC AC_GROUP@60
+packet:in OP_GROUP AC_DELETE@60
+wait:500
+shot:group-left
+# a's swing in front of b (OP_ATTACK AC_SET: the attack another player made).
+packet:in OP_ATTACK@60
+
+# Trade (row 37): option 4 of the player menu on a asks a to trade (OP_TRADE AC_REQUEST); a accepts and both
+# windows open (OP_TRADE AC_OPEN).
+playermenu:4
+packet:out OP_TRADE AC_REQUEST
+packet:in OP_TRADE AC_OPEN@60
+# a's dagger shows in the window (OP_TRADE AC_RESULT); b offers its item the same way and agrees (OP_TRADE AC_UPDATE
+# out; the server answers OP_TRADE AC_HIT); a agrees and the trade is done (OP_TRADE AC_DO).
+packet:in OP_TRADE AC_RESULT@60
+wait:500
+drag:127,352,440,150
+packet:out OP_TRADE AC_ADD
+packet:in OP_TRADE AC_RESULT
+wait:500
+shot:trade-offered
+# The window's OK is refused for 20 ticks of the 120 ms timer after the offer changes (TRADE_ACCEPT_DELAY_TICKS).
+wait:2500
+click:450,279
+wait:500
+click:324,196
+packet:out OP_TRADE AC_UPDATE
+packet:in OP_TRADE AC_HIT
+packet:in OP_TRADE AC_DO@60
+wait:1000
+shot:traded

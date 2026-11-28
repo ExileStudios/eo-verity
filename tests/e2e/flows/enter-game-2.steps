@@ -1,0 +1,23 @@
+# An existing second player (tester2, character hero, made by new-player-2.steps; duo.mjs --server-reuse): log in
+# and enter the game, as enter-game.steps does for the first.
+
+# Play Game: the server's reply opens the login form (Skipsoftpad=on in the shipped setup.ini).
+click:115,340
+packet:in raw 2@30
+wait:1000
+type:tester2
+key:Tab
+type:secret12
+wait:300
+click:405,402
+packet:in OP_LOGIN AC_RESULT@30
+wait:1000
+shot:character-select
+
+# Login with the first slot: the welcome, the map and the data files from the server, then the entry's reply.
+click:555,106
+packet:in OP_PLAY AC_RESULT@30
+packet:out OP_PLAY AC_PLAY@120
+packet:in OP_PLAY AC_RESULT@30
+wait:2000
+shot:in-game

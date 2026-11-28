@@ -1,0 +1,16 @@
+{
+  "heroine": {
+    "nav_map": 157,
+    "nav_x": 3,
+    "nav_y": 3,
+    "nav_direction": 0,
+    "privilege": 4
+  },
+  "hero": {
+    "nav_map": 157,
+    "nav_x": 3,
+    "nav_y": 4,
+    "nav_direction": 0,
+    "privilege": 0
+  }
+}

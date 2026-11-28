@@ -1,0 +1,22 @@
+# duo.mjs, player a (heroine, admin level 4), after enter-game.steps, with walks.seed.json: on map 157 at 3,3, with b
+# standing just below at 3,4 and a wall below that. a walks down into b and keeps the key held: after the game's
+# "keep moving into the player" wait it walks through b (OP_MOVE AC_HIT, the ghost walk). Then the admin command
+# #nowall in the chat turns walking through walls on, and the next step down, into the wall, is sent as an admin walk
+# (OP_MOVE AC_CAST). Row 12.
+
+ingame
+wait:1000
+click:418,197
+wait:3000
+key:ArrowDown@9000
+packet:out OP_MOVE AC_HIT
+wait:1500
+shot:through
+type:#nowall
+key:Enter
+wait:800
+key:ArrowDown@700
+packet:out OP_MOVE AC_CAST
+wait:1500
+shot:no-wall
+wait:2000

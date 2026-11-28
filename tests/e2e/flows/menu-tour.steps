@@ -1,0 +1,252 @@
+# The title screens, for the account and character new-player.steps made (run with --server-reuse), with the intro
+# and the soft pad on (--setup Skipintro=off --setup Skipsoftpad=off; the shipped setup.ini skips both) and a short
+# --wait-ms, so the intro is still playing when the steps begin.
+# Coordinates are the original's hit boxes (client/game/Sys_mouse.cpp, Ctrl_menu.cpp) on the 640 x 480 canvas.
+
+# The intro (Animationprotector.cpp: the logo and its sound from the 17th slow frame, the title from the 40th; it is
+# skipped by Skipintro=on, not by a key), then the title screen and its music.
+wait:5500
+shot:intro-logo
+wait:7000
+shot:title
+
+# Credits (30-210, 360-400): the names scroll up.
+click:115,380
+wait:3000
+shot:credits
+wait:5000
+shot:credits-scrolled
+
+# Play Game with the soft pad: the account name in a box, Enter, then the password picked letter by letter on the
+# 6 x 6 grid (a-f, g-l, m-r, s-x, y z 0-3, 4-9 and space) with the arrows and Enter. The cursor starts on a random
+# cell, and jumps to one after every second letter (MenuController::AddSelectedLetter); it stops at the edges, so
+# five Ups and five Lefts put it back on a. A held arrow moves again every 8 ticks (96 ms), so each is a 40 ms tap.
+click:115,340
+packet:in raw 2@30
+wait:1000
+type:tester
+key:Enter
+wait:1000
+shot:soft-pad
+# back to a
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+# s
+key:ArrowDown@40
+wait:200
+key:ArrowDown@40
+wait:200
+key:ArrowDown@40
+wait:200
+key:Enter
+wait:250
+# e
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:Enter
+wait:250
+# back to a
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+# c
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:Enter
+wait:250
+# r
+key:ArrowDown@40
+wait:200
+key:ArrowDown@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:Enter
+wait:250
+# back to a
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+# e
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:Enter
+wait:250
+# t
+key:ArrowDown@40
+wait:200
+key:ArrowDown@40
+wait:200
+key:ArrowDown@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:Enter
+wait:250
+# back to a
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowUp@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+key:ArrowLeft@40
+wait:200
+# 1
+key:ArrowDown@40
+wait:200
+key:ArrowDown@40
+wait:200
+key:ArrowDown@40
+wait:200
+key:ArrowDown@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:ArrowRight@40
+wait:200
+key:Enter
+wait:250
+# 2
+key:ArrowRight@40
+wait:200
+key:Enter
+wait:250
+wait:250
+shot:soft-pad-filled
+# Login (360-450, 388-417).
+click:405,402
+packet:out OP_LOGIN AC_REQUEST
+packet:in OP_LOGIN AC_RESULT@30
+wait:1000
+shot:character-select
+
+# Change password (452-570, 416-456 on the character screen): account, old, new and new again, then OK; the
+# server's reply shows in a message box. Changed to secret34 and back, so the account is as it was.
+click:511,436
+wait:1000
+shot:password-form
+type:tester
+key:Tab
+type:secret12
+key:Tab
+type:secret34
+key:Tab
+type:secret34
+click:340,328
+packet:out OP_ACCOUNT AC_UPDATE
+packet:in OP_ACCOUNT AC_RESULT@30
+wait:1000
+shot:password-changed
+click:400,293
+wait:1000
+click:511,436
+wait:1000
+type:tester
+key:Tab
+type:secret34
+key:Tab
+type:secret12
+key:Tab
+type:secret12
+click:340,328
+packet:out OP_ACCOUNT AC_UPDATE
+packet:in OP_ACCOUNT AC_RESULT@30
+wait:1000
+shot:password-changed-back
+click:400,293
+wait:1000

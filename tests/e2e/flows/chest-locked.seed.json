@@ -1,0 +1,9 @@
+{
+  "heroine": {
+    "nav_map": 76,
+    "nav_x": 30,
+    "nav_y": 3,
+    "nav_direction": 1,
+    "invblob": "1:10:EOF"
+  }
+}

@@ -1,0 +1,40 @@
+# A shop on a phone: one tap on Buy shows the buy list, and nothing is bought until an item is tapped. A finger has no
+# hover, so nothing moves the pointer between two taps; the original's shop changes its page on the click without
+# asking for a frame (ShopController::MouseDown), and before client/web_hooks/ClickRedraw.cpp the list showed only
+# with the next tap, which also landed on the first item. For tester/heroine seeded by shop.seed.json (map 193 below
+# Cyndi, npc 100), after new-player.steps made them; the shop window's rows as in shop.steps:
+#   mobile.mjs <build> --server --server-reuse --seed flows/shop.seed.json --steps-file THIS
+
+# The login typed on the phone, as mobile-controls.steps.
+wait:8000
+keyboard:down
+tap:115,340
+keyboard:up
+type:tester
+key:Tab
+wait:600
+type:secret12
+wait:800
+tap:405,402
+keyboard:down
+packet:in OP_LOGIN@30
+wait:3000
+tap:555,106
+at:60
+wait:1500
+
+# Cyndi's shop: a tap on her.
+npc:100
+packet:out OP_SHOP AC_OPEN
+packet:in OP_SHOP AC_OPEN@15
+wait:1500
+shot:shop-menu
+# One tap on Buy: the buy list is on the screen, with no question.
+tap:150,81
+wait:1500
+shot:shop-buy-list
+pageshot:shop-buy-list
+# A tap on the first item (the dagger) asks for the amount; nothing is bought before it.
+tap:150,81
+wait:1500
+shot:shop-buy-amount
