@@ -8,6 +8,7 @@
 
 #include "KeyPacing.h"
 #include "Runtime.h"
+#include "TypingHold.h"
 
 #include <verity/host/Host.h>
 #include <verity/legacy/Loop.h>
@@ -382,7 +383,9 @@ void __fastcall TApplication::Run()
     // keys and cursor as they were, so a long pass (a slow frame) does not show its later input to earlier ticks.
     // Ticks run no later than the time the input is known up to (Host::InputKnownMs): in a browser, a key let go
     // during a long pass is not yet delivered, and a tick past that moment would see it still held (XP's
-    // DirectInput read the device as it stood at each tick); those ticks run on the next pass, after it.
+    // DirectInput read the device as it stood at each tick); those ticks run on the next pass, after it. While the game
+    // has a text box focused, a held text key also holds the ticks back until its release or the system's key repeat
+    // has arrived (TypingHold.h): its release may still be on its way to the page.
     verity::host::Host& host = verity::host::Current();
     verity::legacy::Scheduler& scheduler = verity::legacy::Scheduler::Instance();
     // TApplication.Run shows the main form first (ShowMainForm): its OnShow.
@@ -400,6 +403,12 @@ void __fastcall TApplication::Run()
     // own times: a tick already lies between changes 12 ms or more apart.
     using verity::host::EventType;
     verity::legacy::KeyPacing pacing;
+    verity::legacy::TypingHold typing_hold;
+    // How far the ticks may run: as far as the input is known, and not past a text key whose release may be late.
+    const auto known_up_to = [&] {
+        const std::uint64_t now = host.NowMs();
+        return typing_hold.Limit(std::min(host.InputKnownMs(), now), now, verity::legacy::TextEntry());
+    };
     std::vector<verity::host::Event> held; // input waiting for a tick, oldest first
     // While the client reconnects (Resume.h) the game underneath is logging in again, behind the page's
     // "Reconnecting..." box: the player's input is not delivered, except key releases, so no key stays down.
@@ -438,7 +447,7 @@ void __fastcall TApplication::Run()
             if (terminated_)
                 break;
             if (unseen_change(event)) {
-                const double known = static_cast<double>(std::min(host.InputKnownMs(), host.NowMs()));
+                const double known = static_cast<double>(known_up_to());
                 const double next = scheduler.NextDueMs(verity::legacy::Scheduler::Kind::kMultimedia, known, known + 1);
                 if (next <= known)
                     RunGuarded(*this, [&] { scheduler.RunDue(static_cast<std::uint64_t>(std::ceil(next))); });
@@ -453,6 +462,7 @@ void __fastcall TApplication::Run()
                 continue;
             const bool change = changes_keys(event);
             verity::legacy::Keyboard::Instance().Apply(event);
+            typing_hold.Applied(event);
             if (change)
                 pacing.Applied(event, scheduler.multimedia_ticks(), typing_keys_down());
             if (main_form_) {
@@ -468,7 +478,8 @@ void __fastcall TApplication::Run()
             RunGuarded(*this, [&] { socket->DispatchPending(); });
         RunGuarded(*this, [&] { verity::legacy::RunMessageHooks(); });
         RunGuarded(*this, [&] { verity::net::resume::Session::Instance().RunPass(); });
-        std::uint64_t catch_up = std::min(host.InputKnownMs(), host.NowMs());
+        std::uint64_t catch_up = known_up_to();
+        const bool typing_held = catch_up < std::min(host.InputKnownMs(), host.NowMs());
         if (!held.empty()) {
             const double tick = scheduler.NextDueMs(verity::legacy::Scheduler::Kind::kMultimedia,
                                                     static_cast<double>(catch_up), static_cast<double>(catch_up));
@@ -484,7 +495,13 @@ void __fastcall TApplication::Run()
         PresentDisplay(main_form_, passes);
         if (done && host.WakesForMessages()) {
             const double now = static_cast<double>(host.NowMs());
-            const double wait = scheduler.NextDueMs(now, now + kLongestWaitMs) - now;
+            double wait = scheduler.NextDueMs(now, now + kLongestWaitMs) - now;
+            // Ticks held back for a text key wait for its release or a repeat (input ends the wait), or until the hold
+            // gives up.
+            if (typing_held) {
+                const std::uint64_t gives_up = typing_hold.GivesUpAtMs();
+                wait = gives_up > host.NowMs() ? static_cast<double>(gives_up) - now : kLongestWaitMs;
+            }
             host.WaitForMessage(static_cast<std::uint32_t>(std::clamp(std::ceil(wait), 1.0, kLongestWaitMs)));
         } else if (done) {
             host.Sleep(kWaitMs);

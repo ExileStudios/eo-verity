@@ -187,6 +187,12 @@ EM_ASYNC_JS(void, WaitForWake, (double ms, int for_message, double idle_ms), {
     });
 });
 
+// One more turn of the page's event loop: the timers already due run first (setTimeout keeps their order), and with
+// them the input they deliver.
+EM_ASYNC_JS(void, YieldToPage, (), {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+});
+
 // Input wakes the loop after the browser has handed the event to SDL (a message posted from the listener runs as
 // its own task, after every listener of the event).
 EM_JS(void, InstallWakeListeners, (), {
@@ -385,6 +391,8 @@ void SdlHost::WaitForMessage(std::uint32_t ms)
 // ended; the ticks after that run on the next pass, after one more turn of the browser's event loop has delivered
 // what was pending (each key event carries its own time, StampKeyEvents). Without this, the ticks of the stall all
 // ran with a key still down whose release had already happened, and the game's key repeat typed it again and again.
+// A wait that ended late at all gives the page one more turn first (YieldToPage): what was due before the wait's end
+// (a script's key timers, say) reaches the program in this poll, not the next.
 void SdlHost::Wait(double ms, int for_message, double idle_ms)
 {
     constexpr double kFrameWaitMs = 50; // WaitForWake's longest wait for an animation frame
@@ -393,6 +401,8 @@ void SdlHost::Wait(double ms, int for_message, double idle_ms)
     WaitForWake(ms, for_message, idle_ms);
     const std::uint64_t now = NowMs();
     const auto longest = static_cast<std::uint64_t>(std::ceil(ms + std::max(kFrameWaitMs, idle_ms)));
+    if (now - started > longest)
+        YieldToPage();
     awake_ms_ = static_cast<double>(now - started) > static_cast<double>(longest) + kStallMs ? started + longest : now;
 }
 #endif
@@ -420,6 +430,7 @@ std::vector<Event> SdlHost::PollEvents()
             event.virtual_key = VirtualKeyFromScancode(sdl.key.scancode);
             event.scan_code = DikFromScancode(sdl.key.scancode);
             event.shift = ShiftFromModifiers(sdl.key.mod, buttons);
+            event.repeat = sdl.key.repeat;
             if (event.virtual_key || event.scan_code)
                 events.push_back(event);
             break;

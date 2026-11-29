@@ -113,6 +113,7 @@ add_library(verity_platform_legacy STATIC
     src/legacy/ScktComp.cpp
     src/legacy/TDxDraw.cpp
     src/legacy/TDxSoundInput.cpp
+    src/legacy/TypingHold.cpp
     src/legacy/Win32.cpp)
 target_link_libraries(verity_platform_legacy PUBLIC verity_platform_legacy_headers verity_platform_res
     verity_platform_gfx

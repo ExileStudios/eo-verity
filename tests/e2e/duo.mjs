@@ -2,7 +2,7 @@
 // same time, so the features that need another player (seeing them, private messages, the player menu, trade,
 // groups) can be walked. Coverage: node coverage.mjs ../../out/e2e-duo/*-packets.json
 //
-// Usage: node duo.mjs <build dir> --a FILE[,FILE...] --b FILE[,FILE...] [--out DIR] [--typing human|burst]
+// Usage: node duo.mjs <build dir> --a FILE[,FILE...] --b FILE[,FILE...] [--out DIR] [--typing NAME]
 //                     [--server-reuse] [--seed FILE]
 // --server-reuse keeps the last run's server folder and database under --out (the characters an earlier duo made);
 // without it the server starts fresh. --seed FILE (with --server-reuse) sets columns of those characters first, as
@@ -29,6 +29,7 @@ async function main() {
   const outDir = resolve(option('--out', join(REPO, 'out', 'e2e-duo')));
   mkdirSync(outDir, { recursive: true });
   const typing = TYPING[option('--typing', 'human')];
+  if (!typing) throw new Error(`--typing is one of ${Object.keys(TYPING).join(', ')}`);
   const stepsOf = (name) => readSteps(option(name, '').split(',').filter(Boolean).map((file) => resolve(file)));
   const reuse = process.argv.includes('--server-reuse');
   const seed = option('--seed', '');

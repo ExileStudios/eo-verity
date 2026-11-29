@@ -1016,19 +1016,46 @@ void CreateLimits(const Options& o, Checks& check)
     });
 }
 
-// The map index of a barber (the retyped snake) in the player's view, walking toward the snakes until one is: the
-// map's npcs spawn over the first seconds.
+// The map index of a barber (the retyped snake) close enough for BARBER OPEN, walking toward the snakes until one
+// is: the map's npcs spawn over the first seconds. The refresh lists an npc up to 15 steps to the player's lower
+// right, but BARBER OPEN measures from the barber to the player (Packets.cpp Server_InViewRange(barber, player)),
+// where that npc is past the 12 steps of every other way and the original answers nothing: 12 steps is close enough
+// from either side.
 std::optional<long long> FindBarber(Client& c)
 {
     const auto deadline = SteadyClock::now() + std::chrono::duration_cast<SteadyClock::duration>(walk::kDeadline);
     while (SteadyClock::now() < deadline) {
         const View view = c.Look();
         for (const auto& [index, npc] : view.npcs) {
-            if (npc.id == walk::kSnake) {
+            if (npc.id == walk::kSnake && std::llabs(npc.x - view.x) + std::llabs(npc.y - view.y) <= 12) {
                 return index;
             }
         }
         walk::Towards(c, view, std::set<long long>{walk::kSnake});
+    }
+    return std::nullopt;
+}
+
+// BARBER OPEN's data from a barber in reach, or none when none comes into reach. The snake walks between the
+// refresh and the request, and a barber that has walked out of reach gets no answer from the original: a timeout
+// looks again and asks once more, and says so.
+std::optional<std::string> OpenBarber(Client& c, const std::string& label)
+{
+    for (int attempt = 1; attempt <= 2; ++attempt) {
+        const auto shop = FindBarber(c);
+        if (!shop) {
+            return std::nullopt;
+        }
+        c.s.Send(OP_BARBER, AC_OPEN, Enc(*shop, 2));
+        try {
+            return c.s.Expect(OP_BARBER, AC_OPEN);
+        } catch (const TimeoutError&) {
+            if (attempt == 2) {
+                throw;
+            }
+            Checks::Line("NOTE " + label + ": no BARBER OPEN from barber " + std::to_string(*shop) +
+                         " (it may have walked out of reach): looking again and asking once more");
+        }
     }
     return std::nullopt;
 }
@@ -1049,25 +1076,23 @@ void Barber(const Options& o, Checks& check)
                 Game game = Play(o, root, label, kMixed, columns, cut.version);
                 Client& c = *game.client;
                 Section(check, game, label + ": the barber answers", [&] {
-                    const auto shop = FindBarber(c);
-                    if (!shop) {
-                        check(false, label + ": a barber (snake) in view");
+                    const auto opened = OpenBarber(c, label);
+                    if (!opened) {
+                        check(false, label + ": a barber (snake) in reach");
                         return;
                     }
-                    c.s.Send(OP_BARBER, AC_OPEN, Enc(*shop, 2));
-                    const std::string opened = c.s.Expect(OP_BARBER, AC_OPEN);
                     if (cut.version == kV03) {
                         const std::vector<long long> fields =
-                            opened.size() == 10
-                                ? std::vector<long long>{Num(opened, 4, 6), Num(opened, 6, 8), Num(opened, 8, 10)}
+                            opened->size() == 10
+                                ? std::vector<long long>{Num(*opened, 4, 6), Num(*opened, 6, 8), Num(*opened, 8, 10)}
                                 : std::vector<long long>{};
                         check(fields == std::vector<long long>{20, 0, 20},
-                              "0.3: BARBER OPEN carries 20 styles, base 0 and 20 a level (" + SpacedHex(opened) + ")");
+                              "0.3: BARBER OPEN carries 20 styles, base 0 and 20 a level (" + SpacedHex(*opened) + ")");
                     } else {
-                        check(opened.size() == 4,
-                              "0.0.28: BARBER OPEN is the session alone (" + SpacedHex(opened) + ")");
+                        check(opened->size() == 4,
+                              "0.0.28: BARBER OPEN is the session alone (" + SpacedHex(*opened) + ")");
                     }
-                    c.s.Send(OP_BARBER, AC_BUY, Enc(7, 1) + Enc(2, 1) + std::string(Slice(opened, 0, 4)));
+                    c.s.Send(OP_BARBER, AC_BUY, Enc(7, 1) + Enc(2, 1) + std::string(Slice(*opened, 0, 4)));
                     const long long left = Num(c.s.Expect(OP_BARBER, AC_UPDATE), 0, 4);
                     check(left == 5000 - 3 * cut.perLevel, label + ": a level-3 haircut costs 3 x " +
                                                                std::to_string(cut.perLevel) + " (" +
@@ -1217,13 +1242,11 @@ void LooksSection(const Options& o, Checks& check)
             check(refreshed == std::pair{5LL, 0LL},
                   "0.0.28: its refresh shows them with style 5 and skin 0 (" + Shown(refreshed) + ")");
             Watcher watcher(oldie); // it reads from here on, while the 0.3 player finds a barber
-            const auto shop = FindBarber(kay);
-            if (!shop) {
-                throw FlowError("no barber (snake) came into view");
+            const auto opened = OpenBarber(kay, "looks");
+            if (!opened) {
+                throw FlowError("no barber (snake) came into reach");
             }
-            kay.s.Send(OP_BARBER, AC_OPEN, Enc(*shop, 2));
-            const std::string opened = kay.s.Expect(OP_BARBER, AC_OPEN);
-            kay.s.Send(OP_BARBER, AC_BUY, Enc(23, 1) + Enc(0, 1) + std::string(Slice(opened, 0, 4)));
+            kay.s.Send(OP_BARBER, AC_BUY, Enc(23, 1) + Enc(0, 1) + std::string(Slice(*opened, 0, 4)));
             kay.s.Expect(OP_BARBER, AC_UPDATE);
             kay.Packets(kQuiet);
             const auto cut = Styles(watcher.Stop());
