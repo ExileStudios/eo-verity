@@ -75,9 +75,21 @@ inline constexpr std::array<V03Request, 9> kV03Requests = {{
     {OP_ADMIN, AC_GET, "the #item and #npc lookups"},
 }};
 
-// Request's pacing: how long a request waits for its reply before it is sent again, and for how long in all.
+// Request's pacing: how long after a "not yet" reply it asks again, how long it waits for any reply before it sends
+// the request again, and for how long in all. A copy of a request the server took but has not answered yet (its
+// database is slow on a busy host) can drop the connection in the original: a second LOGIN REQUEST once the account
+// is logged in, a second CHARACTER NEW while the first one's name is pending (Packets.cpp; pending_char_name). So a
+// request is sent again only after a silence no slow database explains; the one silent drop a flow meets, the create
+// cooldown, is waited out first (kCreateCooldown).
 inline constexpr Seconds kResend{3.0};
+inline constexpr Seconds kSilence{20.0};
 inline constexpr Seconds kRequestTotal{60.0};
+// account_create_cooldown: 6 after an account check or create, and a create while it is over 4 is dropped without a
+// word (Packets.cpp OP_ACCOUNT, OP_CHARACTER AC_NEW). It counts down once a game second: every 10 Game_Tick calls,
+// each 10 timer ticks of 15.625 ms (S-TIMER), so 1.5625 s. Two of them take at most 3.125 s, so 4 s pass before the
+// next create on the same connection; on a starved server, where they run longer still, the create may still be
+// dropped, and is then sent again after kSilence.
+inline constexpr Seconds kCreateCooldown{4.0};
 
 inline constexpr int LOGIN_WRONG_USER = 1;
 inline constexpr int LOGIN_WRONG_PASSWORD = 2;
@@ -111,6 +123,7 @@ struct RequestOptions {
     std::optional<std::pair<int, int>> reply; // family and action; none: the request's family, AC_RESULT
     std::vector<std::string> againOn;         // a reply starting with one of these is a "not yet"
     Seconds every = kResend;
+    Seconds silence = kSilence;
     Seconds timeout = kRequestTotal;
 };
 
@@ -141,10 +154,10 @@ public:
     // Sends a request and returns its reply's data. The original answers some requests only when it is ready for them
     // and drops the others without a word: a create inside the create cooldown, and a query the database queue drops
     // (the same kind from the same player as the one it last ran, until its thread has slept 25 ms after it). A
-    // request with no reply within `every` is sent again, as a player presses the button again; a reply that starts
+    // request with no reply within `silence` is sent again, as a player presses the button again; a reply that starts
     // with one of `againOn` (a "not yet", such as LoggedIn while the server still removes the account's last
-    // connection) is also asked again after `every`. Each is a request the original ignores or refuses with no change,
-    // so asking again is what a player does. TimeoutError after `timeout`.
+    // connection) is asked again after `every`. Each is a request the original ignores or refuses with no change, so
+    // asking again is what a player does. TimeoutError after `timeout`.
     std::string Request(int family, int action, std::string_view data, const RequestOptions& options = {});
 
     // The extension channel (WebSocket text frames, docs/server/PROTOCOL-EXT.md).

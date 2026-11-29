@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <fstream>
 
 namespace verity::test {
@@ -194,6 +195,43 @@ void WritePubFiles(const std::filesystem::path& root, const WorldData& data)
         }
         std::ofstream(root / "pub" / k.file, std::ios::binary) << file;
     }
+    std::filesystem::create_directories(root / "maps");
+    for (const auto& [id, map] : data.maps) {
+        std::string name = std::to_string(id);
+        name.insert(0, 5 - std::min<std::size_t>(5, name.size()), '0');
+        std::ofstream(root / "maps" / (name + ".emf"), std::ios::binary) << EncodeMap(map);
+    }
+}
+
+std::string EncodeMap(const MapSpec& map)
+{
+    auto n = [](int value, int width) { return eo::EncodeNumber(static_cast<unsigned long>(value), width); };
+    // The header, 1-based as LoadMap's SubString reads it: "EMF", the checksum (4, 2) and (6, 2), the type (32), the
+    // timed effect (33), width - 1 (38), height - 1 (39), scrolling (43), the relog tile (44, 45); 0 elsewhere.
+    std::string header(46, static_cast<char>(eo::kEmpty));
+    header.replace(0, 3, "EMF");
+    header.replace(3, 2, n(1, 2));
+    header.replace(5, 2, n(1, 2));
+    header.replace(37, 1, n(map.width - 1, 1));
+    header.replace(38, 1, n(map.height - 1, 1));
+    header.replace(42, 1, n(1, 1));
+    std::string out = header + n(static_cast<int>(map.npcs.size()), 1);
+    for (const NpcSpawn& s : map.npcs) {
+        out += n(s.x, 1) + n(s.y, 1) + n(s.npc, 2) + n(s.spawnType, 1) + n(s.time, 2) + n(s.amount, 1);
+    }
+    out += n(0, 1) + n(0, 1); // no door keys, no chest spawns
+    std::map<int, std::vector<TileSpec>> rows;
+    for (const TileSpec& t : map.tiles) {
+        rows[t.y].push_back(t);
+    }
+    out += n(static_cast<int>(rows.size()), 1);
+    for (const auto& [y, tiles] : rows) {
+        out += n(y, 1) + n(static_cast<int>(tiles.size()), 1);
+        for (const TileSpec& t : tiles) {
+            out += n(t.x, 1) + n(t.code, 1);
+        }
+    }
+    return out + n(0, 1); // no warps
 }
 
 } // namespace verity::test

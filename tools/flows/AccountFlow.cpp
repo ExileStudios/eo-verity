@@ -175,9 +175,10 @@ Json Create(Session& s, std::string_view name, std::string_view password)
         tools::EncodeEoNumber(static_cast<std::uint64_t>(Number(check)), 2) + static_cast<char>(kBreak) +
         Fields({name, password, "Real Name", "Location", "mail@example.com", "serialc", "serialh"});
     // account_create_cooldown is 6 after the request and must be down to 4 when the create's query returns, or the
-    // original drops the create without a word (Packets.cpp, DbQueryType_AccountCreate); it counts down once a game
-    // second, which runs long on a starved server. The request is sent again until it is answered, as a player presses
-    // Create again (Session::Request); its own result sets the cooldown back to 6, so a copy is dropped.
+    // original drops the create without a word (Packets.cpp, DbQueryType_AccountCreate): the create waits it out
+    // (kCreateCooldown), and is sent again only after a long silence (Session::Request). A copy that comes after the
+    // account is made would drop the connection: its query finds the account (RecordCount > 0).
+    Sleep(kCreateCooldown);
     RequestOptions options;
     options.reply = std::pair{OP_ACCOUNT, AC_RESULT};
     return Object({{"check", Object({{"tail", Json::String("OK")}})},

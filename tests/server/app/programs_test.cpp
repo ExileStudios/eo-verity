@@ -1,14 +1,16 @@
 // The two programs' own start-up work, run as processes on temporary folders: no server folder, game data, network or
 // port.
 //
-// 1. verity-dbtool: init and export in a folder the system's code page cannot spell; a dump, database or backup that is
-//    not there is named, and nothing is made.
+// 1. verity-dbtool (CHANGELOG 1.1.0 and 1.0.1): init makes the database's folder and the password_hash column; a dump
+//    with a legacy account (no hash) and an argon2id one imports, verifies and exports to a dump that imports to the
+//    same rows, in our form and in mysqldump's (no column lists); a dump with resume-token rows imports them, and an
+//    export leaves endl_resume_tokens out; a dump, database or backup that is not there is named, and nothing is made.
 // 2. verity-server (CHANGELOG 1.0.1): a server folder without logs/ and cache/ gets them before the settings are read.
 //    The run turns both listeners off, which the settings refuse (exit code 2, "nothing to listen on"), so the server
 //    stops before it opens a port; a file named logs or cache stops it with its own message.
 //
-// The live flows (verity-flow dbtool and folder) have a running server: the dbtool's round trip of the accounts it
-// made, and a server folder without those folders that starts and listens.
+// The live flows (verity-flow dbtool and folder, in verity-check --root) do the same with accounts and a token a
+// running server made, and a server that starts and listens.
 #include "Flow.h"
 #include "Sqlite.h"
 
@@ -30,8 +32,10 @@
 namespace {
 
 namespace fs = std::filesystem;
+using verity::flows::Cell;
 using verity::flows::Database;
 using verity::flows::PathOf;
+using verity::flows::Row;
 using verity::flows::ToolRun;
 using verity::flows::Utf8;
 
@@ -43,6 +47,12 @@ constexpr const char* kArgon2Hash =
 
 // A value of a dump's INSERT: NULL, a number, or text.
 using Literal = std::variant<std::monostate, long long, std::string>;
+
+const std::vector<std::string> kTokenColumns = {"token_hash", "ident_account", "ident_character", "issued", "expires"};
+const std::vector<std::vector<Literal>> kTokens = {
+    {std::string(64, 'a'), 2LL, 5LL, 1700000000LL, 1700000300LL},
+    {std::string(64, 'b'), 1LL, 3LL, 1700000010LL, std::monostate{}},
+};
 
 std::string Text(const Literal& value)
 {
@@ -73,15 +83,56 @@ std::string Insert(const std::string& table, const std::vector<std::string>& nam
     return text + ");\n";
 }
 
+// The dump without its first line, which names the database it came from.
+std::string Body(const fs::path& dump)
+{
+    const std::string bytes = verity::tools::ReadFile(dump);
+    const std::size_t end = bytes.find('\n');
+    return end == std::string::npos ? std::string() : bytes.substr(end + 1);
+}
+
 bool Contains(const std::string& text, const std::string& part)
 {
     return text.find(part) != std::string::npos;
+}
+
+std::vector<Row> Rows(const fs::path& db, const std::string& table)
+{
+    Database database(db, Database::Mode::ReadOnly);
+    return database.Rows("SELECT * FROM " + table + " ORDER BY rowid");
 }
 
 std::vector<std::string> Columns(const fs::path& db, const std::string& table)
 {
     Database database(db, Database::Mode::ReadOnly);
     return database.Columns(table);
+}
+
+bool HasTable(const fs::path& db, const std::string& table)
+{
+    Database database(db, Database::Mode::ReadOnly);
+    return !database.Rows("SELECT 1 FROM sqlite_master WHERE name = ?", {table}).empty();
+}
+
+// A cell as the dump wrote it: NULL, the integer, or the text with a CHAR column's padding left in.
+Literal Stored(const Cell& cell)
+{
+    switch (cell.type) {
+    case Cell::Type::Null:
+        return std::monostate{};
+    case Cell::Type::Integer:
+        return cell.integer;
+    default:
+        return cell.bytes;
+    }
+}
+
+std::string WithoutTrailingSpaces(std::string text)
+{
+    while (!text.empty() && text.back() == ' ') {
+        text.pop_back();
+    }
+    return text;
 }
 
 // A run at Idle priority, in `folder` (empty: this process's), with `env` (null: this process's).
@@ -161,6 +212,11 @@ protected:
     fs::path folder_;
 };
 
+fs::path WithSuffix(fs::path path, const std::string& suffix)
+{
+    return path.replace_extension(suffix);
+}
+
 // A path the system's code page cannot spell (Cyrillic and CJK under Windows-1252) reaches the program as typed: its
 // arguments, its files and SQLite's all take UTF-8 (the program runs with UTF-8 as its code page on Windows).
 TEST_F(Dbtool, AFolderOutsideTheCodePage)
@@ -172,6 +228,74 @@ TEST_F(Dbtool, AFolderOutsideTheCodePage)
     const fs::path dump = far / "dump.sql";
     Ok({"export", Utf8(db), Utf8(dump)});
     EXPECT_TRUE(fs::is_regular_file(dump));
+}
+
+TEST_F(Dbtool, InitMakesTheDatabasesFolderAndTheHashColumn)
+{
+    const fs::path db = folder_ / "data" / "endless_db.sqlite";
+    Ok({"init", Utf8(db)});
+    ASSERT_TRUE(fs::is_regular_file(db));
+    EXPECT_EQ(Columns(db, "endl_accounts").back(), "password_hash");
+}
+
+TEST_F(Dbtool, TheAccountsRoundTripWithAndWithoutAHash)
+{
+    for (const bool withColumns : {true, false}) {
+        SCOPED_TRACE(withColumns ? "ours" : "mysqldump's");
+        const fs::path dump = AccountsDump(withColumns);
+        const fs::path db = WithSuffix(dump, ".sqlite");
+        Ok({"import", Utf8(dump), Utf8(db)});
+        EXPECT_TRUE(Contains(Ok({"verify", Utf8(dump), Utf8(db)}).out, "verify: OK"));
+        const std::vector<Row> got = Rows(db, "endl_accounts");
+        std::vector<std::tuple<Literal, std::string, Literal>> seen;
+        for (const Row& row : got) {
+            seen.emplace_back(Stored(row.cells.front()), WithoutTrailingSpaces(row.cells.at(1).bytes),
+                              Stored(row.cells.back()));
+        }
+        EXPECT_EQ(seen, (std::vector<std::tuple<Literal, std::string, Literal>>{
+                            {1LL, "legacy", std::monostate{}}, {2LL, "hashed", std::string(kArgon2Hash)}}));
+        const fs::path exported = WithSuffix(dump, ".export.sql");
+        Ok({"export", Utf8(db), Utf8(exported)});
+        EXPECT_TRUE(Contains(verity::tools::ReadFile(exported), "`password_hash`"));
+        const fs::path again = WithSuffix(dump, ".again.sqlite");
+        Ok({"import", Utf8(exported), Utf8(again)});
+        EXPECT_TRUE(Contains(Ok({"verify", Utf8(exported), Utf8(again)}).out, "verify: OK"));
+        EXPECT_EQ(Rows(again, "endl_accounts"), got);
+        const fs::path twice = WithSuffix(dump, ".twice.sql");
+        Ok({"export", Utf8(again), Utf8(twice)});
+        EXPECT_EQ(Body(twice), Body(exported));
+    }
+}
+
+TEST_F(Dbtool, TheResumeTokensImportAndTheExportLeavesThemOut)
+{
+    const fs::path accounts = AccountsDump();
+    for (const bool withColumns : {true, false}) {
+        SCOPED_TRACE(withColumns ? "1.0.0's export" : "mysqldump's");
+        const fs::path dump = folder_ / ("tokens-" + std::to_string(withColumns ? 1 : 0) + ".sql");
+        std::string text = verity::tools::ReadFile(accounts);
+        for (const auto& token : kTokens) {
+            text += Insert("endl_resume_tokens", kTokenColumns, token, withColumns);
+        }
+        verity::tools::WriteFile(dump, text);
+        const fs::path db = WithSuffix(dump, ".sqlite");
+        Ok({"import", Utf8(dump), Utf8(db)});
+        EXPECT_TRUE(Contains(Ok({"verify", Utf8(dump), Utf8(db)}).out, "verify: OK"));
+        EXPECT_EQ(Columns(db, "endl_resume_tokens"), kTokenColumns);
+        std::vector<std::vector<Literal>> rows;
+        for (const Row& row : Rows(db, "endl_resume_tokens")) {
+            std::vector<Literal> values;
+            for (const Cell& cell : row.cells) {
+                values.push_back(Stored(cell));
+            }
+            rows.push_back(std::move(values));
+        }
+        EXPECT_EQ(rows, kTokens);
+        const fs::path exported = WithSuffix(dump, ".export.sql");
+        Ok({"export", Utf8(db), Utf8(exported)});
+        EXPECT_FALSE(Contains(verity::tools::ReadFile(exported), "endl_resume_tokens"));
+        EXPECT_TRUE(Contains(verity::tools::ReadFile(exported), "`endl_accounts`"));
+    }
 }
 
 // --help (or -h) is a request, not a usage error: the usage on stdout, exit 0, as verity-server answers it. None of
@@ -230,6 +354,16 @@ TEST_F(Dbtool, AMissingInputIsNamedAndNothingIsMade)
         EXPECT_TRUE(Contains(done.err, Utf8(gone) + " does not exist")) << done.err;
         EXPECT_FALSE(fs::exists(gone) || fs::exists(gone.parent_path()) || fs::exists(out));
     }
+}
+
+TEST_F(Dbtool, ADatabaseWithoutTheTokensTableExports)
+{
+    const fs::path db = folder_ / "plain.sqlite";
+    Ok({"init", Utf8(db)});
+    EXPECT_FALSE(HasTable(db, "endl_resume_tokens"));
+    const fs::path out = folder_ / "plain.sql";
+    Ok({"export", Utf8(db), Utf8(out)});
+    EXPECT_EQ(verity::tools::ReadFile(out).rfind("-- verity-dbtool export of ", 0), 0U);
 }
 
 class ServerFolder : public ::testing::Test {

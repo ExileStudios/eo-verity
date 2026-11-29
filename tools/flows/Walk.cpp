@@ -66,7 +66,7 @@ void UpdateWithoutTrigger(const fs::path& db, const std::string& table, const st
 
 Columns Fighter()
 {
-    return {{"stat_constitution", Value(40LL)}, {"hp_now", Value(60LL)}};
+    return {{"stat_constitution", Value(400LL)}, {"hp_now", Value(500LL)}};
 }
 
 const Npc* View::Find(long long index) const
@@ -113,7 +113,7 @@ View ParseRefresh(std::string_view data, std::string_view name)
         pos += 6;
     }
     if (!own) {
-        throw FlowError("the refresh does not list " + std::string(name));
+        throw FlowError("the refresh does not list " + std::string(name) + ": it has left the map (died, or warped)");
     }
     view.x = own->first;
     view.y = own->second;
@@ -311,6 +311,7 @@ Client Join(int ws, const fs::path& db, const std::string& label, const Columns&
     const std::string name = "walker" + label;
     Session s = Session::WebSocket("127.0.0.1", ws);
     s.Init(kHdid, version);
+    s.answerPings = true; // the join may outlast two pings (kSilence), which the server would remove it for
     account::Create(s, account, "secret1");
     if (play::LoginCode(s, account, "secret1") != LOGIN_OK) {
         throw FlowError("login " + account + " failed");
@@ -321,6 +322,7 @@ Client Join(int ws, const fs::path& db, const std::string& label, const Columns&
     Place(db, character, columns);
     Session again = Session::WebSocket("127.0.0.1", ws);
     again.Init(kHdid, version);
+    again.answerPings = true;
     if (play::LoginCode(again, account, "secret1", false, true) != LOGIN_OK) {
         throw FlowError("second login " + account + " failed");
     }

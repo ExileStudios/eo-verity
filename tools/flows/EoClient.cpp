@@ -373,7 +373,7 @@ std::string Session::Request(int family, int action, std::string_view data, cons
     bool sentAgain = false;
     for (;;) {
         Send(family, action, data);
-        const auto waitEnd = std::min(end, After(options.every));
+        const auto waitEnd = std::min(end, After(options.silence));
         std::string answer;
         try {
             answer = Expect(replyFamily, replyAction, AtLeastATenth(Left(waitEnd)));

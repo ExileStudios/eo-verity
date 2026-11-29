@@ -16,16 +16,47 @@ struct PubRecord {
     std::string chant;                  // spells only
 };
 
+// One npc spawn of a map: `amount` npcs of ENF id `npc` at (x, y), spawn type and respawn time as the EMF has them.
+struct NpcSpawn {
+    int x = 0;
+    int y = 0;
+    int npc = 1;
+    int spawnType = 7; // 7 stands still; 0 to 6 walk
+    int time = 1;      // seconds before the first spawn and between respawns
+    int amount = 1;
+};
+
+// A tile with a special code (MapTileSpec_*, Mapcontrol.h): a wall (1), a chair, a chest ...
+struct TileSpec {
+    int x = 0;
+    int y = 0;
+    int code = 1;
+};
+
+// A map as Mapcontrol.cpp LoadMap reads maps/<id>.emf: the 46-byte header (size, type, relog), then the npc
+// spawns, no door keys, no chest spawns, the special tiles by row, no warps.
+struct MapSpec {
+    int width = 10;
+    int height = 10;
+    std::vector<NpcSpawn> npcs;
+    std::vector<TileSpec> tiles;
+};
+
 struct WorldData {
     std::vector<PubRecord> items;
     std::vector<PubRecord> npcs;
     std::vector<PubRecord> spells;
     std::vector<PubRecord> classes{PubRecord{"Peasant", {}, {}}}; // class 1: every new character's
+    // Map 1, where a new character starts (server.ini's startmap, startx and starty default to 1, 1 and 1).
+    std::map<int, MapSpec> maps{{1, MapSpec{}}};
 };
 
 // Writes pub/dat001.eif, dtn001.enf, dsl001.esf and dat001.ecf for `data` (each list in one file; an empty one has
-// a header with count 0, which ends its loader). Fails the test on a field name its kind does not have.
+// a header with count 0, which ends its loader), and maps/<id>.emf for each map. Fails the test on a field name its
+// kind does not have.
 void WritePubFiles(const std::filesystem::path& root, const WorldData& data);
+// One map's bytes as LoadMap reads them.
+std::string EncodeMap(const MapSpec& map);
 // One record's bytes as its loader reads them (for tests of the writer itself).
 std::string EncodeRecord(const char* kind, const PubRecord& record);
 

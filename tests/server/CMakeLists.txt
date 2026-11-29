@@ -37,7 +37,6 @@ if(TARGET verity_vcl)
         db/dialect_test.cpp
         db/database_test.cpp
         app/settings_test.cpp
-        app/timer_test.cpp
         net/endpoint_test.cpp
         net/client_address_test.cpp
         security/password_test.cpp
@@ -56,6 +55,14 @@ if(TARGET verity_vcl)
         target_compile_options(server_tests PRIVATE /EHa) # S-AV: the translator test faults on purpose
     endif()
     gtest_discover_tests(server_tests DISCOVERY_TIMEOUT 60)
+
+    # The game timer's tick schedule, two of whose tests measure real time (TimerService.*): each runs alone, as a
+    # busy host's other tests (ctest -j, world_tests above all) would move the ticks they measure.
+    add_executable(timer_tests app/timer_test.cpp $<TARGET_OBJECTS:verity_test_no_dialogs>)
+    target_link_libraries(timer_tests PRIVATE verity_vcl GTest::gtest GTest::gtest_main)
+    verity_strict_warnings(timer_tests)
+    verity_semantics(timer_tests)
+    gtest_discover_tests(timer_tests DISCOVERY_TIMEOUT 60 PROPERTIES RUN_SERIAL TRUE)
 
     # The original units themselves: the behaviour SEMANTICS.md fixes where standard C++ leaves it open.
     # Linking the object library adds its objects, its include folders and the legacy prelude, so these tests are
@@ -80,8 +87,9 @@ if(TARGET verity_vcl)
 
     # The whole server in the test process (world/World.h): the game's rules driven through its packets, with no
     # listener, port, game data or other process. The developer suite's core (docs/server/BUILD.md).
-    add_executable(world_tests world/World.cpp world/WorldData.cpp world/Protocol.cpp world/Flows.cpp
-        world/account_test.cpp world/db_error_test.cpp
+    add_executable(world_tests world/World.cpp world/WorldData.cpp world/Protocol.cpp world/Flows.cpp world/Game.cpp
+        world/account_test.cpp world/db_error_test.cpp world/game_test.cpp world/v03_game_test.cpp world/v03_create_test.cpp world/v03_player_test.cpp world/v03_items_test.cpp world/v03_screen_test.cpp world/v03_shop_test.cpp world/v03_lookup_test.cpp world/quirks_test.cpp
+        world/logtext_test.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/MainFormLoader.cpp ${PROJECT_SOURCE_DIR}/server/src/app/TestHooks.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/ZeroedHeap.cpp
         $<TARGET_OBJECTS:verity_test_no_dialogs>)

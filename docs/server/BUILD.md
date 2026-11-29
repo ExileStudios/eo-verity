@@ -130,9 +130,10 @@ The quick check a developer runs while working, from a fresh clone: the server h
 (tools/test/ServerHalf.h). It configures and builds the primary preset once (windows-clang, linux-clang elsewhere),
 and runs ctest on it, the developer tools' own tests (`devtools_tests`) among them. About 50 s on a built tree; a
 first build adds the compile. It needs `VCPKG_ROOT` and the toolchain of "Requirements", and nothing else: no game
-data, no archive, no network, no port. The only processes it starts are the build's own programs, on temporary
-folders (`programs_tests`, tests/server/app/programs_test.cpp). The half's last line is `server: OK (<seconds> s)` or
-`server: FAILED: <step>`.
+data, no archive, no network, no port. The only processes it starts are the build's own two programs, on temporary
+folders (`programs_tests`, tests/server/app/programs_test.cpp): verity-dbtool's init, import, export and verify, and
+verity-server making logs/ and stopping at its settings before it opens a port. The half's last line is
+`server: OK (<seconds> s)` or `server: FAILED: <step>`.
 
 - `world_tests` is its core: the whole server in the test process (tests/server/world). TGUI is built as the server
   builds it (LoadMainForm, FormCreate) in a fresh folder under the test's working folder, connections are in-process
@@ -147,6 +148,9 @@ folders (`programs_tests`, tests/server/app/programs_test.cpp). The half's last 
 - A test that needs an input it does not have prints `SKIPPED: <what>: needs <input>`, one line per input (for
   example the MariaDB backend's tests: `needs VERITY_TEST_MYSQL=host:port`); a skip that only another build can run
   says `needs another build (...)`.
+
+docs/server/COVERAGE.md maps each ADAPTATIONS.md row and each server CHANGELOG item to its tests, in this suite and
+in the gate; a row is never covered by a live flow alone.
 
 The long gates stay the release gates: verity-check below (every compiler, the sanitizers, the live flows with
 `--root`, the fuzzer, the lockstep replays).

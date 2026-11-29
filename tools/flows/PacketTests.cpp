@@ -488,6 +488,7 @@ std::string RunTest(const Options& o, const fs::path& path)
                     const std::string form =
                         Enc(Num(checked, 0, 2), 2) + static_cast<char>(kBreak) +
                         Fields({name, password, "Real Name", "Location", "mail@example.com", "serialc", "serialh"});
+                    Sleep(kCreateCooldown); // the check's cooldown (account::Create)
                     RequestOptions options;
                     options.reply = std::pair{OP_ACCOUNT, AC_RESULT};
                     const std::string created = s.Request(OP_ACCOUNT, AC_NEW, form, options);
