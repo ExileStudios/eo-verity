@@ -245,6 +245,20 @@ void RunAfterIdleHook()
         hook();
 }
 
+namespace {
+bool text_entry = false;
+} // namespace
+
+void SetTextEntry(bool active)
+{
+    text_entry = active;
+}
+
+bool TextEntry()
+{
+    return text_entry;
+}
+
 std::uint64_t MultimediaTicks()
 {
     return Scheduler::Instance().multimedia_ticks();

@@ -3,12 +3,12 @@
 //
 // Usage: node client.mjs <build dir> [--server] [--server-reuse] [--server-port N]
 //                        [--server-setting section.key=value]...
-//                        [--password-hash legacy|argon2id] [--wait-ms N] [--name NAME] [--typing human|burst]
+//                        [--password-hash legacy|argon2id] [--wait-ms N] [--name NAME]
 //                        [--steps-file FILE]... [--steps "step;step;..."] [--out DIR] [--ws-port N]
 //                        [--seed FILE] [--query Q] [--throttle slow3g|fast3g|dsl|home] [--profile DIR]
 //                        [--service-workers] [--web-port N] [--viewport WxH] [--soak MINUTES] [--soak-assert]
 //                        [--perf-seconds S] [--perf-rates 1,4,6] [--cpu-seconds S] [--cpu-walk]
-//                        [--cpu-throttle N] [--typing human|burst|stalled|fast|rollover|late] [--setup Key=value]...
+//                        [--cpu-throttle N] [--typing NAME] [--setup Key=value]...
 //                        [--site FILE|missing] [--tls DIR] [--host-map NAME] [--server-wss] [--ws-proxy PATH]
 //
 // --server  starts the repository's verity-server (lib/gameserver.mjs) and serves a setup.ini whose Host=/Port=
@@ -38,8 +38,9 @@
 //           --profile's second visit has the same origin, and its caches; the browser may then keep what it is sent.
 // --out     the folder for screenshots, logs and the server folder (default out/e2e), so two runs can go at once.
 // --viewport WxH  the browser window (default 800x600).
-// --cpu-throttle N  Chrome's CPU throttling (4, 6: a slow phone) for the whole session. --typing: how type: steps
-//           press keys (lib/session.mjs TYPING; fast = pressed and released within one frame).
+// --cpu-throttle N  Chrome's CPU throttling (4, 6: a slow phone) for the whole session. --typing NAME: how type: steps
+//           press keys, one of lib/session.mjs TYPING (default human; fast = pressed and released within one frame,
+//           late and lag500 = the keys reach the page late, in bursts).
 // --soak MINUTES  the step call:soak plays that long in game (lib/soak.mjs), a sample a minute, written to
 //           NAME-soak.json; --soak-assert fails the run when anything keeps growing (assertSteady).
 // --perf-seconds S, --perf-rates R,R  the step call:perf walks S seconds (default 20) at each CPU throttle rate
@@ -92,7 +93,7 @@ async function main() {
   if (!root || root.startsWith('--')) throw new Error('usage: node client.mjs <build dir> [options]');
   const name = option('--name', 'client');
   const typing = TYPING[option('--typing', 'human')];
-  if (!typing) throw new Error('--typing is human, burst, stalled, fast, rollover or late');
+  if (!typing) throw new Error(`--typing is one of ${Object.keys(TYPING).join(', ')}`);
   const steps = readSteps(options('--steps-file'), option('--steps', ''));
   const outDir = resolve(option('--out', join(REPO, 'out', 'e2e')));
   mkdirSync(outDir, { recursive: true });

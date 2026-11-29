@@ -25,6 +25,12 @@ void RunMessageHooks();
 void AddMouseButtonHook(std::function<void()> hook);
 void RunMouseButtonHooks();
 
+// Whether the game has a text box focused for typing, as the client's glue last saw it (client/web_hooks): while it
+// has, the application loop holds its ticks back behind a held text key whose release may still be on its way
+// (TypingHold.h). False until set; native builds never set it.
+void SetTextEntry(bool active);
+bool TextEntry();
+
 // The multimedia timer ticks run since start, and the program clock time (ms) the latest one was due at.
 std::uint64_t MultimediaTicks();
 double LastMultimediaTickMs();

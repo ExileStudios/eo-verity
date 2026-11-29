@@ -146,6 +146,10 @@ export const TYPING = {
   // The same typist on a machine under heavy load: the key events reach the page in bursts every 200 ms, each stamped
   // with its own time, while the program runs its ticks on (keys.mjs typeSchedule, batchMs).
   late: { holdMs: 90, stepMs: 60, gapMs: 120, batchMs: 200 },
+  // Human speed on a machine whose input lags further: the key events reach the page in bursts every 500 ms, so a
+  // key's release arrives up to 500 ms after it happened, past the game's key repeat (480 ms in 0.0.28, 444 ms in
+  // 0.3.29K), while the page runs on. In a text box the loop holds its ticks back for it (TypingHold.h).
+  lag500: { holdMs: 90, gapMs: 120, batchMs: 500 },
 };
 
 /** Reads step files (one step per line; a line whose first non-blank character is '#' is a comment, so a step may type

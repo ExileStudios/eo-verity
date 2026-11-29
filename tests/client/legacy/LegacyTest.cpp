@@ -9,13 +9,16 @@
 #include <TDx_Draw_Library_Install.H>
 
 #include "../../../platform/src/legacy/Runtime.h"
+#include "../../../platform/src/legacy/TypingHold.h"
 
 #include <verity/host/Host.h>
+#include <verity/legacy/Loop.h>
 #include <verity/net/Resume.h>
 #include <verity/net/Transport.h>
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -35,8 +38,16 @@ public:
     std::vector<verity::host::Event> PollEvents() override
     {
         known = later.empty() ? now : known_with_later;
-        return std::exchange(pending, std::exchange(later, {}));
+        std::vector<verity::host::Event> events = std::exchange(pending, std::exchange(later, {}));
+        while (!arriving.empty() && arriving.front().first <= now) {
+            events.push_back(arriving.front().second);
+            arriving.erase(arriving.begin());
+        }
+        return events;
     }
+    // Input held up on its way to the page while the page runs on (a machine under load): each event is handed out by
+    // the first poll at or after its arrival time, oldest first, and nothing tells the program it is late.
+    std::vector<std::pair<std::uint64_t, verity::host::Event>> arriving;
     // A browser's input arrives only while the program sleeps: `later` is handed out one poll after `pending`, and
     // until then the input is known only up to `known_with_later`.
     std::vector<verity::host::Event> later;
@@ -508,6 +519,160 @@ TEST_CASE("A late arrow release stops the walk on the next tick, even when the l
 {
     // The same for a walk: an arrow tapped while the loop is behind is one step's press, not a held arrow.
     CHECK(TicksSeeingLateTap(0xCD) == 1); // DIK_RIGHT
+}
+
+namespace {
+
+verity::host::Event RepeatEvent(int scan_code, std::uint64_t time_ms)
+{
+    verity::host::Event event = KeyEvent(verity::host::EventType::kKeyDown, scan_code, time_ms);
+    event.repeat = true;
+    return event;
+}
+
+// A loop with a 12 ms multimedia timer, fed `arriving` (keys that reach the page at their arrival time), with the
+// game taking typing in a text box or not. For each tick from 12 ms on: whether `scan_code` was down, and the host
+// clock when the tick ran.
+struct TickLog {
+    std::vector<bool> down;
+    std::vector<std::uint64_t> ran_at;
+    int DownCount() const { return static_cast<int>(std::count(down.begin(), down.end(), true)); }
+};
+
+TickLog RunHeldKey(int scan_code, bool text_entry, std::vector<std::pair<std::uint64_t, verity::host::Event>> arriving,
+                   std::size_t ticks)
+{
+    HostScope scope;
+    auto& scheduler = verity::legacy::Scheduler::Instance();
+    TickLog log;
+    Forms::TApplication application;
+    const unsigned mm = scheduler.Add(verity::legacy::Scheduler::Kind::kMultimedia, 12, [&] {
+        log.down.push_back(verity::legacy::Keyboard::Instance().Down(scan_code));
+        log.ran_at.push_back(scope.host.now);
+        if (log.down.size() == ticks)
+            application.Terminate();
+    });
+    scheduler.RunDue(0);
+    verity::legacy::SetTextEntry(text_entry);
+    scope.host.arriving = std::move(arriving);
+    application.Run();
+    verity::legacy::SetTextEntry(false);
+    scheduler.Remove(mm);
+    verity::legacy::Keyboard::Instance().Apply(KeyEvent(verity::host::EventType::kKeyUp, scan_code, scope.host.now));
+    return log;
+}
+
+// "A" pressed at 100 ms and let go at 190 ms; the press reaches the page in time, the release only at 600 ms.
+std::vector<std::pair<std::uint64_t, verity::host::Event>> LateRelease(int scan_code)
+{
+    using verity::host::EventType;
+    return {{100, KeyEvent(EventType::kKeyDown, scan_code, 100)}, {600, KeyEvent(EventType::kKeyUp, scan_code, 190)}};
+}
+
+} // namespace
+
+TEST_CASE("TypingHold: a held text key holds the ticks kHoldMs past its press, in text entry only")
+{
+    using verity::host::EventType;
+    using verity::legacy::TypingHold;
+    TypingHold hold;
+    hold.Applied(KeyEvent(EventType::kKeyDown, 0x1E, 100)); // A
+    CHECK(hold.Limit(500, 500, true) == 100 + TypingHold::kHoldMs);
+    CHECK(hold.Limit(500, 500, false) == 500);
+    CHECK(hold.Limit(200, 200, true) == 200); // never past what is known
+    CHECK(hold.GivesUpAtMs() == 100 + TypingHold::kGiveUpMs);
+    // The system's key repeat shows it still held: the ticks may run kRepeatSlackMs past the latest repeat.
+    hold.Applied(RepeatEvent(0x1E, 600));
+    hold.Applied(RepeatEvent(0x1E, 633));
+    CHECK(hold.Limit(700, 700, true) == 633 + TypingHold::kRepeatSlackMs);
+    CHECK(hold.GivesUpAtMs() == 0); // a key that repeats never gives up: its repeats or its release come
+    hold.Applied(KeyEvent(EventType::kKeyUp, 0x1E, 650));
+    CHECK(hold.Limit(700, 700, true) == 700);
+}
+
+TEST_CASE("TypingHold: only text keys hold; a key that never repeats gives up after kGiveUpMs")
+{
+    using verity::host::EventType;
+    using verity::legacy::TypingHold;
+    CHECK(TypingHold::IsTextKey(0x1E));       // A
+    CHECK(TypingHold::IsTextKey(0x02));       // 1
+    CHECK(TypingHold::IsTextKey(0x0E));       // Backspace
+    CHECK(TypingHold::IsTextKey(0x39));       // Space
+    CHECK(TypingHold::IsTextKey(0x35));       // /
+    CHECK_FALSE(TypingHold::IsTextKey(0x2A)); // Shift
+    CHECK_FALSE(TypingHold::IsTextKey(0x1C)); // Enter
+    CHECK_FALSE(TypingHold::IsTextKey(0xCD)); // Right
+    CHECK_FALSE(TypingHold::IsTextKey(0x3B)); // F1
+    TypingHold hold;
+    hold.Applied(KeyEvent(EventType::kKeyDown, 0xCD, 100));
+    hold.Applied(KeyEvent(EventType::kKeyDown, 0x3B, 100));
+    CHECK(hold.Limit(500, 500, true) == 500);
+    hold.Applied(KeyEvent(EventType::kKeyDown, 0x1E, 100));
+    CHECK(hold.Limit(1099, 1099, true) == 100 + TypingHold::kHoldMs);
+    CHECK(hold.Limit(1100, 1100, true) == 1100);
+}
+
+TEST_CASE("A text key let go late, in a text box: no tick sees it held longer than kHoldMs, so it types once")
+{
+    // 0.0.28 types a held key again after 40 ticks (480 ms). The release reaches the page 410 ms late: before the fix
+    // the ticks ran on and saw "A" held 500 ms ("Secret12" typed as "SSeccret122" under lag).
+    const TickLog log = RunHeldKey(0x1E, true, LateRelease(0x1E), 100);
+    REQUIRE(log.down.size() == 100);
+    CHECK(log.DownCount() <= static_cast<int>(verity::legacy::TypingHold::kHoldMs / 12) + 1);
+    CHECK(log.DownCount() < 40);
+    // The ticks held back ran once the release arrived, each after it.
+    for (std::size_t i = 0; i < log.ran_at.size(); ++i) {
+        const std::uint64_t due = 12 * (i + 1);
+        if (due > 100 + verity::legacy::TypingHold::kHoldMs && due < 600)
+            CHECK_MESSAGE(log.ran_at[i] >= 600, "tick due at " << due << " ms ran at " << log.ran_at[i] << " ms");
+    }
+}
+
+TEST_CASE("Outside a text box a held key keeps its timing: the ticks are not held back")
+{
+    // The same late release with no text box focused (walking, the F-keys): the ticks run on as before.
+    const TickLog log = RunHeldKey(0x1E, false, LateRelease(0x1E), 100);
+    REQUIRE(log.down.size() == 100);
+    CHECK(log.DownCount() >= 40);
+    // And an arrow in a text box is no text key: a walk is never held back.
+    const TickLog arrow = RunHeldKey(0xCD, true, LateRelease(0xCD), 100);
+    CHECK(arrow.DownCount() >= 40);
+    for (std::size_t i = 0; i < arrow.ran_at.size(); ++i)
+        CHECK(arrow.ran_at[i] <= 12 * (i + 1) + 1);
+}
+
+TEST_CASE("A text key held in a text box repeats on: the system's repeats let the ticks run")
+{
+    using verity::host::EventType;
+    // Held from 100 to 1,000 ms, with the system's repeats from 600 ms every 33 ms, all in time.
+    std::vector<std::pair<std::uint64_t, verity::host::Event>> arriving = {
+        {100, KeyEvent(EventType::kKeyDown, 0x1E, 100)}};
+    for (std::uint64_t at = 600; at < 1000; at += 33)
+        arriving.push_back({at, RepeatEvent(0x1E, at)});
+    arriving.push_back({1000, KeyEvent(EventType::kKeyUp, 0x1E, 1000)});
+    const TickLog log = RunHeldKey(0x1E, true, std::move(arriving), 100);
+    REQUIRE(log.down.size() == 100);
+    // Every tick from 108 to 996 ms saw it held (the game's own repeat types it on), ...
+    CHECK(log.DownCount() == 75);
+    // ... and once the repeats came, the ticks kept up with them.
+    for (std::size_t i = 0; i < log.ran_at.size(); ++i) {
+        const std::uint64_t due = 12 * (i + 1);
+        if (due >= 700)
+            CHECK_MESSAGE(log.ran_at[i] <= due + verity::legacy::TypingHold::kRepeatSlackMs,
+                          "tick due at " << due << " ms ran at " << log.ran_at[i] << " ms");
+    }
+}
+
+TEST_CASE("A text key held with no system repeat holds the ticks back only until kGiveUpMs")
+{
+    using verity::host::EventType;
+    const TickLog log = RunHeldKey(
+        0x1E, true, {{100, KeyEvent(EventType::kKeyDown, 0x1E, 100)}, {1500, KeyEvent(EventType::kKeyUp, 0x1E, 1500)}},
+        150);
+    REQUIRE(log.down.size() == 150);
+    CHECK(log.DownCount() == 117); // 108 to 1,500 ms: the hold delays the ticks, it never changes what they see
+    const std::size_t at_1200 = 1200 / 12 - 1;
+    CHECK(log.ran_at[at_1200] <= 1201);
 }
 
 TEST_CASE("Key changes that arrive in time keep their own times")

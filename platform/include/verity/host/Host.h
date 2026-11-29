@@ -46,6 +46,7 @@ struct Event {
     unsigned shift = 0;
     std::string text;
     std::uint64_t time_ms = 0; // when the input arrived, on NowMs's clock
+    bool repeat = false;       // kKeyDown: the system's own key repeat for a key held down (no change of state)
 };
 
 // The application loop's pace, for measurement (tests/e2e/lib/profile.mjs, VERITY_TIMING natively): totals since

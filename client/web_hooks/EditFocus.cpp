@@ -3,6 +3,9 @@
 //   verity-edit event, detail { caret: bool, boxes: [{ id, x, y, width, height, focused }] }
 // (game coordinates, 640 x 480; only the boxes on screen). It reads the game's state and changes nothing
 // (ADAPTATIONS: Touch devices, the keyboard follows the game's text boxes).
+// It also tells the application loop whether the game takes typing in a text box (verity::legacy::SetTextEntry):
+// while it does, a held text key holds the ticks back until its release arrives (platform TypingHold.h). On 0.3.29K's
+// game screen an empty chat line is not text entry: Space attacks there, and W A S D walk when the setting is on.
 #include <vcl.h>
 #pragma hdrstop
 
@@ -36,16 +39,35 @@ namespace {
 std::vector<int> last_boxes;
 int last_caret = -1;
 
+// Whether the game types the keys into a box now: the caret is on and a box on screen has the focus.
+bool TakesTyping(bool caret, bool any_focused)
+{
+    if (!caret || !any_focused)
+        return false;
+#if defined(VERITY_GAME_0329K)
+    if (MainForm->animation && MainForm->animation->GetScreenMode() == ScreenMode_Game &&
+        MainForm->edits->GetTextLength(EditId_Chat) < 1)
+        return false;
+#endif
+    return true;
+}
+
 void PublishEdits()
 {
-    if (!MainForm || !MainForm->edits)
+    if (!MainForm || !MainForm->edits) {
+        verity::legacy::SetTextEntry(false);
         return;
+    }
     std::vector<int> boxes;
+    bool any_focused = false;
     for (const Edit& edit : MainForm->edits->edits) {
-        if (edit.visible)
+        if (edit.visible) {
             boxes.insert(boxes.end(), {edit.id, edit.x, edit.y, edit.width, edit.height, edit.focused ? 1 : 0});
+            any_focused = any_focused || edit.focused;
+        }
     }
     const int caret = MainForm->edits->caret_enabled ? 1 : 0;
+    verity::legacy::SetTextEntry(TakesTyping(caret != 0, any_focused));
     if (boxes == last_boxes && caret == last_caret)
         return;
     last_boxes = boxes;

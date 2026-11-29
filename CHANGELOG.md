@@ -5,6 +5,20 @@ EO Verity's version is the `VERSION` file at the top of the repository. The serv
 packages carry it in their names. Versions follow [Semantic Versioning](https://semver.org/): a new major version
 when an operator has to change something to upgrade (a configuration key, the database, the site's files).
 
+## 1.2.1
+
+A small fix release. Upgrading needs no changes to your files.
+
+### Client
+
+- Fixed: on a lagging machine, a letter typed in a text box could appear twice ("Secret12" became "SSeccret122",
+  and the login was refused). While a text box has the focus, each key is now typed exactly once. Walking and every
+  key outside a text box keep their timing (docs/client/SEMANTICS.md #13).
+
+### Tests
+
+- The 0.3.29K live test opens only a barber in reach and retries once, so a busy machine can't fail it.
+
 ## 1.2.0
 
 An extended v29 preset with our own client fixes, other players' TP shown in 0.3.29K, and an operator activity
