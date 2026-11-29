@@ -113,10 +113,12 @@ struct SpellController
     char AddSpell(int spell_id, int level);
     bool HasSavedSlot(int spell_id);
     void RestoreLayout();
+    void UseSlot(int col, int row); // verity: A033
     int UseSpell(int spell_id, int unused);
     bool IsCasting();
     void BeginCast(int spell_id, int target_kind, int target_id, char is_instant);
     void CancelCast();
+    bool IsTargetIconShown(); // verity: A034
     void ClearSelection();
     int GetBlinkPhase();
     void Reset();

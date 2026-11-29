@@ -14,6 +14,9 @@
 @@ MySQLthread.cpp A-DBERROR
 +                verity::port::DatabaseStatementFailed(task->query_type); // A-DBERROR: logged, nothing else changes
 
+@@ Packets.cpp A-ACTIVITY
++        verity::activity::Sent(this, player, action, family, data); // A-ACTIVITY
+
 @@ Packets.cpp A-STRITER
 -    data = EO_Decode_Deinterleave(player->client_encryption_multiple, range.begin(), range.end());
 +    data = EO_Decode_Deinterleave(player->client_encryption_multiple, range.data(), range.data() + range.size());
@@ -316,6 +319,15 @@
 @@ Packets.cpp A-V03-BARBER
 -                EO_EncodeNumber(player->session_token, 4));
 +                EO_EncodeNumber(player->session_token, 4) + verity::v03::BarberOpenFields(this, player)); // A-V03-BARBER
+
+@@ Effectcontrol.cpp A-V03-TPOTHERS
++                verity::v03::TpDrained(server, *player_iter, tp_drain); // A-V03-TPOTHERS
+
+@@ Effectcontrol.cpp A-V03-TPOTHERS
++        verity::v03::SendTpDrains(server); // A-V03-TPOTHERS
+
+@@ Packets.cpp A-V03-TPOTHERS
++                verity::v03::TpRecovered(this, player, tp); // A-V03-TPOTHERS
 
 @@ Packets.cpp A-V03-NAMES
 -        character_create_sql = character_create_sql + character_create_name + "',";

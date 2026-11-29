@@ -3,6 +3,7 @@
 
 #include "Ctrl_hotkeys.h"
 #include "Tmainform.h"
+#include "Fixes.h"
 #include "Ctrl_interface.h"
 #include "Ctrl_inventory.h"
 #include "Ctrl_spells.h"
@@ -302,7 +303,12 @@ void HotkeysController::UseHotkey(int column, int row)
     if (slot > 15)
         slot = 15;
     if (slots[slot].id < 0)
+    {
+        // verity: on, the spell in that column of the spell panel (fixes.fkeySpellFallback, A033)
+        if (VerityFixOn(VerityFix::FkeySpellFallback))
+            MainForm->animation->interface_controller->spells->UseSlot(column + 1, row + 1);
         return;
+    }
     if (slots[slot].kind == 1)
     {
         if (slots[slot].id <= 0)

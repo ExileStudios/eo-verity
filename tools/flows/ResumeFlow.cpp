@@ -22,6 +22,7 @@ using play::Player;
 
 namespace {
 
+constexpr Seconds kWindow{30.0}; // [network] resume_window_s, the default
 constexpr int kRestarting = 4001;
 
 std::string CodeText(const std::optional<int>& code)
@@ -42,6 +43,15 @@ bool EndsWith(std::string_view text, std::string_view end)
 bool Has(std::string_view text, std::string_view part)
 {
     return text.find(part) != std::string_view::npos;
+}
+
+std::string Joined(const std::vector<std::string>& lines)
+{
+    std::string out;
+    for (const std::string& line : lines) {
+        out += (out.empty() ? "" : " | ") + line;
+    }
+    return out;
 }
 
 // A resume while the server shuts down, on a new connection or on `opened` (connected before the shutdown): what the
@@ -216,6 +226,58 @@ void Flow::RunIn()
                 check_(StartsWith(r.result, "resume-result ok") && r.code == LOGIN_OK,
                        "the resume refused during the save succeeds on the new process (" + r.result + ", " +
                            CodeText(r.code) + ")");
+
+                // 6. a deliberate exit and a drop, on the new process, in the activity log: `logout` then the close
+                // releases the token, and the log has a plain logout; a close without it is held for resume, and the
+                // window's end, unresumed, is the logout
+                Player quitter = play::MakePlayer(ws, "rquit");
+                quitter.session.SendText("logout");
+                quitter.session.Close();
+                Player dropper = play::MakePlayer(ws, "rdrop");
+                play::Drop(dropper);
+                Sleep(Seconds(1.0));
+                started.server->Drain();
+                const std::vector<std::string> log = started.server->log();
+                std::vector<std::string> quitLines;
+                std::vector<std::string> dropLines;
+                for (const std::string& x : log) {
+                    if (Has(x, "account=rquit ") || EndsWith(x, "account=rquit")) {
+                        quitLines.push_back(x);
+                    }
+                    if (Has(x, "account=rdrop ")) {
+                        dropLines.push_back(x);
+                    }
+                }
+                bool loggedOut = false;
+                bool closed = false;
+                for (const std::string& x : quitLines) {
+                    loggedOut = loggedOut || (Has(x, " logout #") && Has(x, "character=rquitc"));
+                    closed = closed ||
+                             (Has(x, " disconnect #") && Has(x, "closed by the client") && !Has(x, "held for resume"));
+                }
+                check_(loggedOut && closed, "activity log: a WebSocket logout is a logout: " + Joined(quitLines));
+                {
+                    auto [s, result] = play::Resume(ws, quitter.token, quitter.content);
+                    check_(result == "resume-result refused reason=invalid", "the logged-out token is gone: " + result);
+                    s.Close();
+                }
+                bool dropLogout = false;
+                bool held = false;
+                for (const std::string& x : dropLines) {
+                    dropLogout = dropLogout || Has(x, " logout #");
+                    held = held || (Has(x, " disconnect #") && EndsWith(x, ", held for resume"));
+                }
+                check_(!dropLogout && held, "activity log: a drop is held for resume, no logout: " + Joined(dropLines));
+                Sleep(kWindow + Seconds(2.0));
+                started.server->Drain();
+                std::vector<std::string> expired;
+                for (const std::string& x : started.server->log()) {
+                    if (Has(x, " logout #") && Has(x, "account=rdrop ")) {
+                        expired.push_back(x);
+                    }
+                }
+                check_(expired.size() == 1 && EndsWith(expired[0], ", resume window expired"),
+                       "activity log: the window's end is the drop's logout: " + Joined(expired));
             } catch (...) {
                 started.server->Drain();
                 const auto& log = started.server->log();

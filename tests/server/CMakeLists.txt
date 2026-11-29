@@ -43,9 +43,10 @@ if(TARGET verity_vcl)
         resume/resume_test.cpp
         versions/versions_test.cpp
         app/no_dialogs_test.cpp
+        app/presets_test.cpp
         app/log_text_test.cpp
         $<TARGET_OBJECTS:verity_test_no_dialogs>)
-    target_link_libraries(server_tests PRIVATE verity_vcl verity_schema GTest::gtest GTest::gtest_main)
+    target_link_libraries(server_tests PRIVATE verity_vcl verity_schema verity_toollib GTest::gtest GTest::gtest_main)
     target_compile_definitions(server_tests PRIVATE
         VERITY_EXAMPLE_INI="${PROJECT_SOURCE_DIR}/server/config/verity.example.ini"
         VERITY_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")
@@ -88,7 +89,7 @@ if(TARGET verity_vcl)
     # The whole server in the test process (world/World.h): the game's rules driven through its packets, with no
     # listener, port, game data or other process. The developer suite's core (docs/server/BUILD.md).
     add_executable(world_tests world/World.cpp world/WorldData.cpp world/Protocol.cpp world/Flows.cpp world/Game.cpp
-        world/account_test.cpp world/db_error_test.cpp world/game_test.cpp world/v03_game_test.cpp world/v03_create_test.cpp world/v03_player_test.cpp world/v03_items_test.cpp world/v03_screen_test.cpp world/v03_shop_test.cpp world/v03_lookup_test.cpp world/quirks_test.cpp
+        world/account_test.cpp world/db_error_test.cpp world/game_test.cpp world/v03_game_test.cpp world/v03_create_test.cpp world/v03_player_test.cpp world/v03_items_test.cpp world/v03_screen_test.cpp world/v03_shop_test.cpp world/v03_lookup_test.cpp world/quirks_test.cpp world/v03_tp_test.cpp world/activity_test.cpp
         world/logtext_test.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/MainFormLoader.cpp ${PROJECT_SOURCE_DIR}/server/src/app/TestHooks.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/ZeroedHeap.cpp

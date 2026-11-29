@@ -53,6 +53,7 @@ The value in brackets is the default.
 
 | key | default | meaning |
 |---|---|---|
+| `activity_log` | `off` | `on` prints a console line for each connection and session event, `[verity-server] HH:MM:SS <event> #<id> ...` (the host's local time, 24-hour; only these lines carry it): connect and disconnect (tcp or ws, the address, and `closed by the client`, `closed by the client (connection reset)`, `connection lost (socket error N)` or `closed by the server`), login ok and refused (with the reply code), account created, character created (its name as stored) and deleted, enter game, logout, resume ok and refused. A drop whose resume token is held ends `held for resume` and is no logout: the resume brings the player back (one `resume ok` line; its login and entry print none), or the window's end is the logout (`, resume window expired`). Each line names the connection (`#12`) and, once the session has them, the account and the character. Never a password, a hash, a token, chat or a packet's contents (ADAPTATIONS.md A-ACTIVITY). `off`, the default, prints none of them. |
 | `licence` | `off` | `on` turns on the original licence check: the listener opens only with a valid serial for the machine (SEMANTICS.md S-LICENCE). |
 | `log_level` | `info` | `debug` also logs, for each connection through a trusted proxy, the client address it was given. |
 | `refused_step_refresh` | `on` | A step the server refuses because an npc stands on the tile gets a refresh (`OP_REFRESH AC_RESULT`, the reply F12 gets), so the client is put back where the server has the player. The client walks onto tiles it saw free, and an npc that moved there first is the usual way a client ends up a tile off; the original refused such a step without a word, and the player stayed off until F12 or until more than 3 tiles apart. `off` keeps the original's silence, byte for byte (ADAPTATIONS.md A-STEPSYNC). |
@@ -275,6 +276,7 @@ These keys apply to 0.3.29K connections only (ADAPTATIONS.md A-V03-PAIRS); a 0.0
 | `boss_bars` | `on` | The boss bar: each hit on a boss npc, and its death, sends BOSS SYN1 to the 0.3.29K players on the map, which K draws as a health bar. `off` sends none, as 1.0.0; K then draws no bar. |
 | `item_lookup` | `on` | The `#item` and `#npc` lookups: a 0.3.29K player's ADMIN GET is answered with ADMIN CONFIRM, the drops, shops, crafts, quests and spawns K lists. `off` takes the request with no reply and keeps the connection; K then shows nothing for it, since it waits for no answer [code: K `Packetoperations.cpp` RequestItemInfo]. |
 | `hotswap` | `on` | Equipping a weapon or shield over a worn one puts the old one back in the inventory and sends PAPERDOLL SWAP. `off` refuses the equip with no reply, as the original does. K sends the first such equip; with no SWAP in answer, every later equip over a worn weapon or shield shows "This server not (yet) support item-hotswap, please unequip the equiped weapon first." (or shield) and is not sent, until the client is closed [code: K `Ctrl_inventory.cpp` UseItem, whose `equip_pending` is set by that first equip and never cleared, and `hotswap_supported`, set only by a SWAP (`Packetproces.cpp` OP_PAPERDOLL)]. The player takes the worn one off first, as on 1.0.0. With `on` the same holds after a first swap the server refuses for another reason (a cursed worn item, or a requirement the new one has): K's rule, not the server's. |
+| `show_others_tp` | `off` | Other players' TP drain and TP recovery. `on` sends OTHERS TP (docs/server/PROTOCOL-EXT.md, "The others' TP (0.3.29K, family 200)") to the 0.3.29K players wherever the original tells others of the same player's HP: a TP-drain map's drain, to the players on the map, and a heal item's TP, to the players in view. An EO Verity client draws it as the other player's TP number and mana bar; the stock K ignores it. `off`, the default, sends the original's packets, byte for byte. A 0.0.28 connection is never sent it. ADAPTATIONS.md A-V03-TPOTHERS lists what is not shown because HP isn't (regeneration, an inn, a spell's cost). |
 
 A 0.0.28 connection keeps the original's create limits, barber and experience whatever these say.
 
@@ -343,4 +345,13 @@ The start-up log names the database, the clients served and the listeners in use
 [verity-server] listening: tcp 0.0.0.0:8078, ws 0.0.0.0:8079/
 ```
 
-The console `status` command shows the window's panels, then the same two lines.
+The console `status` command shows the window's panels, then the same two lines. The panels, as the original's window
+showed them (src/game/MainForm.cpp, the status timer):
+
+- `<n> con / <m> players (peak <p>)`: the open connections, the players in the game, and the most at once since the
+  start.
+- `<n> sql`: the original's database buffer, the statements queued for the database thread and not yet run
+  (`Db_GetQueuedQueryCount`). The thread runs each as it comes, so it reads 0 whenever the database has caught up,
+  as it nearly always has; a number that stays up means the database is slower than the game.
+- `sent` and `received`: the bytes since the start, as `1.23 Mb` or `4.56 Kb`; `n/a` below one kilobyte, as
+  the original's panels showed (`Server_FormatSentTraffic`, `Server_FormatReceivedTraffic`).

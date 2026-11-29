@@ -21,7 +21,7 @@ inline constexpr int LOGIN_BUSY = 6;
 inline constexpr int CHARACTER_REPLY_OK = 5; // CharacterReply_Ok, Packets.h
 inline constexpr std::string_view kCompat = "verity-0.0.28-r1";
 
-// The play flows' server: account::Start, with the hash setting as it is.
+// account::Start with the activity log on (its lines show how each connection ended).
 account::Started Start(const std::filesystem::path& exe, const std::filesystem::path& root, const std::string& dbName);
 
 // A WebSocket session on 127.0.0.1:`ws`; with `hello`, the extension's hello, which must offer resume. Throws

@@ -5,6 +5,60 @@ EO Verity's version is the `VERSION` file at the top of the repository. The serv
 packages carry it in their names. Versions follow [Semantic Versioning](https://semver.org/): a new major version
 when an operator has to change something to upgrade (a configuration key, the database, the site's files).
 
+## 1.2.0
+
+An extended v29 preset with our own client fixes, other players' TP shown in 0.3.29K, and an operator activity
+log. Everything new is off by default: a 1.1.0 install upgraded with its own settings plays exactly as before.
+
+### Presets
+
+- New `presets/0.3.29k-extended`: v29 with every client fix below on, `show_others_tp` and `activity_log` on.
+  `presets/0.0.28` and `presets/0.3.29k` are unchanged.
+
+### Client (0.3.29K)
+
+Each fix is its own switch under `fixes` in `verity-site.json` (docs/OPERATING.md, "Site configuration"). Off runs
+the original's code path. Details are in docs/client/ADAPTATIONS.md, A030-A035.
+
+- `npcBalloonQueue`: an NPC speaking while its speech balloon shows no longer crashes the client.
+- `spellPopupGuard`: a discover spell on an NPC missing from the NPC file no longer crashes the client.
+- `discoverSpellTarget`: discover spells take a target and show the NPC's weakness.
+- `fkeySpellFallback`: F1-F8 with an empty hotkey cast the spell in that spell-panel column (Shift: second row).
+- `spellIconUntilCast`: the armed-spell icon stays on the map until the spell is cast or dropped.
+- Other players' TP drain and recovery are shown, like their HP, when the server sends them.
+
+The first four come from our 0.3.29L and 0.3.29M builds of the original client. The client still reports 0.3.29.
+
+### Server
+
+- `[v03] show_others_tp` (off by default): tells 0.3.29K players about other players' TP drain and recovery, at the
+  points where the original tells them about HP. It uses a new packet that a stock 0.3.29K client ignores
+  (docs/server/PROTOCOL-EXT.md).
+- `[server] activity_log` (off by default): one time-stamped console line per event: connect, disconnect (and who
+  closed it), login (or refused, with the reason), account and character created or deleted, enter game, logout,
+  and resume. It never logs passwords, hashes, tokens, chat or packet contents.
+- The console's `status` reply is now documented: `sql` counts queries waiting for the database thread, and `n/a`
+  means less than 1 KB (both as in the original).
+
+### Seamless reconnect
+
+- Quitting through the game's own menu now ends the session at once. Only a dropped connection, a closed tab or a
+  page left is held for reconnecting.
+
+### Packages and tools
+
+- The Windows server packages build reproducibly: the same commit gives byte-identical executables and PDBs.
+- `verity-test` checks the compilers and build folders first, and says exactly how to fix a missing tool or a
+  broken build cache (`--fresh`).
+- A release test checks that every file a preset's README lists actually ships.
+
+### Tests
+
+- 278 server tests, including real-socket tests of the activity log and reconnect.
+- The undefined-behaviour sanitizer build now links and passes (one check that only covered our own classes is off;
+  docs/server/BUILD.md).
+- The timer test proves the exact 15.625 ms tick on a simulated clock, so a busy machine can't fail it.
+
 ## 1.1.0
 
 Adds the **0.3.29K client** alongside 0.0.28, and brings the server up to v29 as closely as the patch notes and the

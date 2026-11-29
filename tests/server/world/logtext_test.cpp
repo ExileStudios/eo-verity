@@ -1,6 +1,6 @@
-// A-LOGTEXT: a client's text in a line-based log stays on its own line. A message or an error that
+// A-LOGTEXT: a client's text in a line-based log stays on its own line. A message, an account name or an error that
 // quotes a value with a newline in it gets the newline as \x0A, so it cannot add a line that looks like the
-// server's: logs/chatNN.log (Server_AppendChatLog), logs/error.log.
+// server's: logs/chatNN.log (Server_AppendChatLog), the activity log's console lines, logs/error.log.
 #include "world/Flows.h"
 #include "world/Game.h"
 #include "world/Protocol.h"
@@ -113,6 +113,35 @@ TEST(WorldLogText, AChatMessageWithANewlineIsOneLineOfTheChatLog)
     for (const auto& line : lines) {
         EXPECT_NE(line.rfind("[forged]", 0), 0U) << "a line of its own: " << line;
         EXPECT_EQ(line.find('\r'), std::string::npos) << line;
+    }
+}
+
+// An account's name keeps what Db_SanitizeString leaves of the request, a newline among it: the activity log's
+// lines name the account with the newline as \x0A, each event on one console line.
+TEST(WorldLogText, AnAccountNameWithANewlineIsOneActivityLine)
+{
+    World::Options o;
+    o.activityLog = true;
+    World world(o);
+    Client& c = world.connect("10.9.8.1");
+    c.init();
+    AccountForm form;
+    form.name = std::string("a") + kForged; // 16 characters once sanitized: the column holds 16
+    ASSERT_EQ(CreateAccount(world, c, form), AccountReply_Created);
+    ASSERT_EQ(Login(c, form.name, form.password).code, LoginReply_Ok) << Joined(world.log());
+    // the console prints each line the log gets, then a newline
+    std::vector<std::string> console;
+    for (const auto& entry : world.log()) {
+        std::istringstream split(entry);
+        for (std::string line; std::getline(split, line);) {
+            console.push_back(line);
+        }
+    }
+    const std::string id = "#" + std::to_string(c.playerId);
+    // Db_SanitizeString takes out the brackets and the colon, and lowers the case
+    EXPECT_EQ(Containing(console, "login ok " + id + " account=a\\x0Aforged admin x"), 1) << Joined(console);
+    for (const auto& line : console) {
+        EXPECT_NE(line.rfind("forged", 0), 0U) << "a line of its own: " << line;
     }
 }
 

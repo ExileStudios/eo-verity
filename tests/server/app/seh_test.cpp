@@ -28,6 +28,10 @@ namespace {
 int* volatile gNowhere = nullptr; // volatile: the pointer cannot be folded away
 volatile int gSink = 0;           // the value read is used, as a game unit's is (a release build drops an unused read)
 
+// The read is the test: UBSan's null check (the ubsan preset) would stop it before the hardware fault it is about.
+#if defined(__clang__)
+__attribute__((no_sanitize("null")))
+#endif
 int readThroughNull()
 {
     int* pointer = gNowhere;

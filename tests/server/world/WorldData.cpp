@@ -212,6 +212,7 @@ std::string EncodeMap(const MapSpec& map)
     header.replace(0, 3, "EMF");
     header.replace(3, 2, n(1, 2));
     header.replace(5, 2, n(1, 2));
+    header.replace(32, 1, n(map.timedEffect, 1));
     header.replace(37, 1, n(map.width - 1, 1));
     header.replace(38, 1, n(map.height - 1, 1));
     header.replace(42, 1, n(1, 1));

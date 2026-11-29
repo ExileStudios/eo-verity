@@ -62,10 +62,10 @@ void TClientSocket::SetActive(bool value)
         transport_->Connect(target.c_str(), GetPort());
         return;
     }
-    Disconnect();
+    Disconnect(true);
 }
 
-void TClientSocket::Disconnect()
+void TClientSocket::Disconnect(bool on_purpose)
 {
     if (!open_)
         return;
@@ -73,10 +73,11 @@ void TClientSocket::Disconnect()
     // an Active = false there (Client::HandleDisconnect sets it) does nothing instead of disconnecting again.
     open_ = false;
     adopted_ = false;
-    // Closing an open connection on purpose (the player logs out or quits) ends the resume token first, so the
-    // session cannot be taken up again (PROTOCOL-EXT.md, `logout`). A connection the server closed is not open.
-    if (transport_->Connected() && transport_->SendText("logout") > 0)
-        verity::net::resume::Session::Instance().Forget();
+    // Closing the connection on purpose (the player leaves the game or quits) ends the resume token first: `logout`,
+    // then the close below (PROTOCOL-EXT.md, "The token"). A close from the server or the network sends nothing and
+    // keeps the token for a resume; so does a page that is closed or left, which never comes here.
+    if (on_purpose)
+        verity::net::resume::Session::Instance().EndOnPurpose(*transport_);
     if (OnDisconnect)
         OnDisconnect(this, socket_.get());
     // The socket is closed after the event (closesocket follows it), unless the handler connected again.
@@ -128,7 +129,7 @@ void TClientSocket::DispatchPending()
                 OnRead(this, socket_.get());
                 readable = false;
             }
-            Disconnect();
+            Disconnect(false);
             break;
         case TransportEvent::Type::kError:
             session.NoteClose(event.close_code);
@@ -156,7 +157,7 @@ AnsiString __fastcall TCustomWinSocket::ReceiveText()
 
 void __fastcall TCustomWinSocket::Close()
 {
-    owner_->Disconnect();
+    owner_->Disconnect(true);
 }
 
 } // namespace Scktcomp

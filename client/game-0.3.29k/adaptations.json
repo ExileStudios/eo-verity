@@ -461,6 +461,125 @@
       "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "added_sha256": "1f43c620dc8fa4e04cf6f54fb3ef19d58f0d326edcee266fd1752ad7f0573e8f",
       "count": 1
+    },
+    {
+      "id": "A030",
+      "file": "Sys_npc.cpp",
+      "removed_sha256": "2d71c3aeeea2fe26e0172d082d829a45c10d1d6374aacbff2f93a154921fcbfc",
+      "added_sha256": "99deba571ee7e82bc9f701a4ba093b3bfaf018b07a3849db8c7176251ae168d5",
+      "count": 1
+    },
+    {
+      "id": "A030",
+      "file": "Sys_npc.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "4084801c61ec9f7e769de972f0c5d155aa839675900d916b2cf088e3e5e19632",
+      "count": 1
+    },
+    {
+      "id": "A030",
+      "file": "Sys_npc.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "d6742502cf9e88b613c6465f5005ddc07d506dc98d5399a6b89e26198c0ca773",
+      "count": 1
+    },
+    {
+      "id": "A031",
+      "file": "Sys_mouse.cpp",
+      "removed_sha256": "7dd4905fddff70355b30cf81f713bb8776592654d94e92235141ca0e0adbeae8",
+      "added_sha256": "ab1f5bbf4119f21aca70d239dc448853189dc10ebcc75954789caf8b400541c1",
+      "count": 1
+    },
+    {
+      "id": "A031",
+      "file": "Sys_mouse.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "d6742502cf9e88b613c6465f5005ddc07d506dc98d5399a6b89e26198c0ca773",
+      "count": 1
+    },
+    {
+      "id": "A032",
+      "file": "Ctrl_spells.cpp",
+      "removed_sha256": "296020605a3e04196e535d47b90e91711585ecf553f5c3d33e2a39efc475184a",
+      "added_sha256": "e093f3ad5e6d972ffd0626d60a88931bd13a039c8460d57bca7170e9450be24a",
+      "count": 1
+    },
+    {
+      "id": "A034",
+      "file": "Ctrl_spells.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "9c9285d36a786e8661660a32a391b30bf71857774a238f165593ef043c4b7bb0",
+      "count": 1
+    },
+    {
+      "id": "A033",
+      "file": "Ctrl_spells.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "c996581cf85febde300b110f6f9277410331ad664c9a7986076115f149aece99",
+      "count": 1
+    },
+    {
+      "id": "A032",
+      "file": "Ctrl_spells.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "d6742502cf9e88b613c6465f5005ddc07d506dc98d5399a6b89e26198c0ca773",
+      "count": 1
+    },
+    {
+      "id": "A034",
+      "file": "Ctrl_spells.h",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "385c73f1f22d61ac4d9ed2e10ce21b5eb505656967fca152a014ea8104fccccb",
+      "count": 1
+    },
+    {
+      "id": "A033",
+      "file": "Ctrl_spells.h",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "f3e8145865caced7ecc72790f15e0453ecb626c63c95690f261f57f590efd4a5",
+      "count": 1
+    },
+    {
+      "id": "A033",
+      "file": "Ctrl_hotkeys.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "28d86778615f6af47bb1bc4f40face756749768e5111f114cfa234a5060c25af",
+      "count": 1
+    },
+    {
+      "id": "A033",
+      "file": "Ctrl_hotkeys.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "d6742502cf9e88b613c6465f5005ddc07d506dc98d5399a6b89e26198c0ca773",
+      "count": 1
+    },
+    {
+      "id": "A033",
+      "file": "Ctrl_hotkeys.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "e6c4bce536d1bc3f891a5694d702aecc3d4fa808be8aaa8b24efc01929892686",
+      "count": 1
+    },
+    {
+      "id": "A034",
+      "file": "TMainForm.cpp",
+      "removed_sha256": "bf736b0fe46560fac06771926e2910a116e6d8fbfa901af3744b5e8ad78ad944",
+      "added_sha256": "cd1d4297a808066f8f3fd420dd61b0364909a6398748f529ac8c149c3bdaaa2d",
+      "count": 1
+    },
+    {
+      "id": "A035",
+      "file": "Packetproces.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "7a8fe51f83b20d8152e838f9918550bb2a18c2759c0e58b8b040bade518ef249",
+      "count": 1
+    },
+    {
+      "id": "A035",
+      "file": "Packetproces.cpp",
+      "removed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "added_sha256": "7f535d34c508df7abf541850443c3efacaa0fcfdd60ccb591469ccdfae047ea5",
+      "count": 1
     }
   ]
 }

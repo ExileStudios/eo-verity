@@ -59,7 +59,7 @@ if(VERITY_BUILD_TESTS)
     target_include_directories(devtools_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/lib/tests")
     # liblzma: the archive tests make an xz to read
     target_link_libraries(devtools_tests PRIVATE verity_gen_schema verity_inventory verity_ledger verity_check
-        verity_replay_coverage verity_doctor verity_suite verity_release verity_flowlib verity_branding verity_clientdev
+        verity_replay_coverage verity_suite verity_release verity_flowlib verity_branding verity_clientdev
         LibLZMA::LibLZMA GTest::gtest GTest::gtest_main)
     # the suite's tests run CMake's command mode as their halves; the release's read the repository (its presets,
     # VERSION, CHANGELOG.md and the cached free fonts), the branding's the committed SVGs, and the flows' server tests

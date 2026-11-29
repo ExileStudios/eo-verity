@@ -111,16 +111,21 @@ const Names kPageIcons = {"verity.webmanifest",
                           "icons/icon-512.png",
                           "icons/icon-maskable-512.png"};
 const Names kWebIcons = Joined({Names(Under("site", kPageIcons)), Names(Under(kSite0329k, kPageIcons))});
-const Names kPresetVersions = {"0.0.28", "0.3.29k"};
+const Names kPresetVersions = {"0.0.28", "0.3.29k", "0.3.29k-extended"};
+// 1.2.0: the 0.3.29K client with its fixes on and the server's 0.3 extras (presets/0.3.29k-extended/README.txt).
+const std::set<std::string> kPresetsSince1_2 = {"0.3.29k-extended"};
 const Names kPresetSite = {"setup.ini", "verity-site.json"};
 const Names kPresetServer = {"verity.ini.fragment"};
 // Each preset's README (what the preset is and how to use it) goes in every package that ships the preset.
 constexpr const char* kPresetReadme = "README.txt";
 
-Names PresetPaths(const Names& names)
+Names PresetPaths(bool since1_2, const Names& names)
 {
     Names out;
     for (const std::string& version : kPresetVersions) {
+        if (kPresetsSince1_2.contains(version) != since1_2) {
+            continue;
+        }
         for (const std::string& name : names) {
             out.push_back("presets/" + version + "/" + name);
         }
@@ -129,8 +134,10 @@ Names PresetPaths(const Names& names)
 }
 
 const Names kServerPresetNames = Joined({kPresetServer, Names{kPresetReadme}});
-const Names kWebPresets = PresetPaths(kPresetSite);
-const Names kServerPresets = PresetPaths(kServerPresetNames);
+const Names kWebPresets = PresetPaths(false, kPresetSite);
+const Names kServerPresets = PresetPaths(false, kServerPresetNames);
+const Names kWebPresets1_2 = PresetPaths(true, kPresetSite);
+const Names kServerPresets1_2 = PresetPaths(true, kServerPresetNames);
 
 Names ProgramFiles(const Names& programs, bool windows)
 {
@@ -156,22 +163,23 @@ std::vector<Package> MakePackages()
          "zip",
          Joined({kCommonAllowed, kServerExtras, Names{"verity-server.exe", "verity-dbtool.exe"}, serverAllowed}),
          Joined({kCommonRequired, kServerExtras, Names{"verity-server.exe", "verity-dbtool.exe"}}),
-         {{"1.1.0", kServerPresets}}});
+         {{"1.1.0", kServerPresets}, {"1.2.0", kServerPresets1_2}}});
     packages.push_back({"linux",
                         "server-linux-x64",
                         "tar.gz",
                         Joined({kCommonAllowed, kServerExtras, Names{"verity-server", "verity-dbtool"}, serverAllowed}),
                         Joined({kCommonRequired, kServerExtras, Names{"verity-server", "verity-dbtool"}}),
-                        {{"1.1.0", kServerPresets}}});
+                        {{"1.1.0", kServerPresets}, {"1.2.0", kServerPresets1_2}}});
     const std::string site0329kScripts = std::string(kSite0329k) + "/verity-*.js";
-    packages.push_back({"web",
-                        "web",
-                        "zip",
-                        Joined({kCommonAllowed, kWebSite, kWebSite0329k, kWebIcons,
-                                Names{"site/verity-*.js", site0329kScripts, "examples/setup.ini", "presets/*/setup.ini",
-                                      "presets/*/verity-site.json", "presets/*/README.txt"}}),
-                        Joined({kCommonRequired, kWebSite, Under("site", kPageIcons), Names{"examples/setup.ini"}}),
-                        {{"1.1.0", Joined({kWebPresets, kWebSite0329k, Under(kSite0329k, kPageIcons)})}}});
+    packages.push_back(
+        {"web",
+         "web",
+         "zip",
+         Joined({kCommonAllowed, kWebSite, kWebSite0329k, kWebIcons,
+                 Names{"site/verity-*.js", site0329kScripts, "examples/setup.ini", "presets/*/setup.ini",
+                       "presets/*/verity-site.json", "presets/*/README.txt"}}),
+         Joined({kCommonRequired, kWebSite, Under("site", kPageIcons), Names{"examples/setup.ini"}}),
+         {{"1.1.0", Joined({kWebPresets, kWebSite0329k, Under(kSite0329k, kPageIcons)})}, {"1.2.0", kWebPresets1_2}}});
     // The tools packages, one per OS.
     const Names faces = {"fonts/MS_Sans_Serif-*.eofont", "fonts/Arial-*.eofont"};
     const Names requiredFaces = {"fonts/MS_Sans_Serif-8.eofont", "fonts/Arial-7.eofont"};
@@ -452,9 +460,17 @@ const std::vector<std::string>& ServerPresets()
 {
     return kServerPresets;
 }
+const std::vector<std::string>& ServerPresets1_2()
+{
+    return kServerPresets1_2;
+}
 const std::vector<std::string>& WebPresets()
 {
     return kWebPresets;
+}
+const std::vector<std::string>& WebPresets1_2()
+{
+    return kWebPresets1_2;
 }
 const std::vector<std::string>& WebSite()
 {

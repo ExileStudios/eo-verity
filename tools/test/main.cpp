@@ -1,11 +1,12 @@
 // verity-test: the developer suite, both halves with one summary (Suite.h). Run from the repository's root:
 //
-//   verity-test [--only client|server] [-- options for the half chosen with --only]
+//   verity-test [--only client|server] [--fresh] [-- options for the half chosen with --only]
 //
 // Exit 0 when every half passed, 1 when one failed, was missing or could not start, 2 for a command line it does not
 // take.
 #include "Suite.h"
 
+#include "verity/tools/Process.h"
 #include "verity/tools/ToolMain.h"
 
 #include <cstdio>
@@ -42,7 +43,10 @@ int Run(int argc, char** argv)
         Print(verity::suite::Usage());
         return 0;
     }
-    return verity::suite::RunSuite(options, halves, repo, [](std::string_view text) { Print(text); });
+    const std::u8string repoText = repo.u8string();
+    const verity::doctor::SystemProbe probe(std::string(repoText.begin(), repoText.end()));
+    return verity::suite::RunSuite(options, halves, probe, repo, repo / "build",
+                                   [](std::string_view text) { Print(text); });
 }
 
 } // namespace

@@ -24,7 +24,7 @@ std::string Encoded(long long value, int width)
 
 account::Started Start(const std::filesystem::path& exe, const std::filesystem::path& root, const std::string& dbName)
 {
-    return account::Start(exe, root, dbName, "legacy");
+    return account::Start(exe, root, dbName, "legacy", {{"VERITY_SERVER_ACTIVITY_LOG", "on"}});
 }
 
 Session Connect(int ws, bool hello)

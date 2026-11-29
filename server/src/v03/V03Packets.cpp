@@ -8,6 +8,7 @@
 #include <vcl.h>
 
 #include <algorithm>
+#include <map>
 
 #include "Itemchest.h"
 #include "Itemvalue.h"
@@ -301,6 +302,92 @@ void BossHit(Packets* packets, int map_id, const Npc* npc, int damage)
     for (Player* viewer : packets->players->players) {
         if (viewer->map_id == map_id && viewer->logged_in && verity::port::ClientIsV03(viewer->socket))
             packets->Client_SendEncoded(viewer, kActionSyn1, kFamilyBoss, bar);
+    }
+}
+
+namespace {
+
+// A-V03-TPOTHERS: OTHERS TP, a family of EO Verity's own that the stock 0.3.29K client dispatches to no handler, so it
+// does nothing with it [code: K Packetcontrols.cpp ReceiveData, Packetproces.cpp DispatchPacket, whose families are 1
+// to 52 and 249], and LIST (18) (docs/server/PROTOCOL-EXT.md).
+constexpr unsigned char kFamilyOthersTp = 200;
+constexpr unsigned char kActionList = 18;
+constexpr int kTpDrain = 1;
+constexpr int kTpRecovery = 2;
+// The largest 2-byte EO number.
+constexpr int kTwoByteMax = 64008;
+
+// Each map's drained players since the last drain broadcast, as the original keeps the HP drain's in
+// Map::hp_drain_others: the id (2), the percent (1) and the amount (2) of each.
+std::map<int, String>& tpDrainLists()
+{
+    static std::map<int, String> lists;
+    return lists;
+}
+
+// Player::HpPercent's rule for the TP.
+int tpPercent(const Player* player)
+{
+    if (player->max_tp < 1)
+        return 0;
+    const double percent = static_cast<double>(player->tp) / static_cast<double>(player->max_tp) * 100.0;
+    if (percent < 1.0)
+        return 0;
+    if (percent > 100.0)
+        return 100;
+    return static_cast<int>(percent);
+}
+
+String tpEntry(Packets* packets, const Player* player, int amount)
+{
+    return packets->EO_EncodeNumber(static_cast<unsigned int>(player->player_id), 2) +
+           packets->EO_EncodeNumber(static_cast<unsigned int>(tpPercent(player)), 1) +
+           packets->EO_EncodeNumber(static_cast<unsigned int>(std::clamp(amount, 0, kTwoByteMax)), 2);
+}
+
+bool getsOthersTp(const Player* viewer)
+{
+    return viewer->logged_in && verity::port::ClientIsV03(viewer->socket);
+}
+
+} // namespace
+
+void TpDrained(Packets* packets, Player* player, int amount)
+{
+    if (!verity::port::V03ShowOthersTp())
+        return;
+    String& list = tpDrainLists()[player->map_id];
+    list = list + tpEntry(packets, player, amount);
+}
+
+void SendTpDrains(Packets* packets)
+{
+    auto& lists = tpDrainLists();
+    if (lists.empty())
+        return;
+    // As the HP drain's list goes to every player on the drain map (Effectcontrol.cpp, OP_EFFECT AC_TARGET), with
+    // the receiver's own entry in it
+    for (Player* viewer : packets->players->players) {
+        const auto list = lists.find(viewer->map_id);
+        if (list != lists.end() && viewer->map_has_tp_drain && getsOthersTp(viewer))
+            packets->Client_SendEncoded(viewer, kActionList, kFamilyOthersTp,
+                                        packets->EO_EncodeNumber(kTpDrain, 1) + list->second);
+    }
+    lists.clear();
+}
+
+void TpRecovered(Packets* packets, Player* player, int amount)
+{
+    if (amount <= 0 || !verity::port::V03ShowOthersTp())
+        return;
+    const String data = packets->EO_EncodeNumber(kTpRecovery, 1) + tpEntry(packets, player, amount);
+    // Server_BroadcastNearby's reach, as the heal item's HP (GAMEBAR UPDATE): the map, in view, logged in, not the
+    // player
+    for (Player* viewer : packets->players->players) {
+        if (viewer->map_id != player->map_id || viewer->player_id == player->player_id || !getsOthersTp(viewer))
+            continue;
+        if (packets->Server_InViewRangeReverse(player->x, player->y, viewer->x, viewer->y))
+            packets->Client_SendEncoded(viewer, kActionList, kFamilyOthersTp, data);
     }
 }
 

@@ -350,23 +350,36 @@ std::optional<std::string> Service::enteredGame(Key connection, int accountIdent
     }
 }
 
-void Service::ended(Key connection)
+std::optional<std::string> Service::ended(Key connection)
 {
     const auto it = sessions_.find(connection);
     if (it == sessions_.end()) {
-        return;
+        return std::nullopt;
     }
     const std::string live = it->second.live;
     sessions_.erase(it);
     if (live.empty()) {
-        return;
+        return std::nullopt;
     }
     try {
         db_->exec("UPDATE endl_resume_tokens SET expires = " + std::to_string(now_() + settings_.windowSeconds) +
                   " WHERE token_hash = " + quoted(live));
+        return live;
     } catch (const std::exception& e) {
         log_(std::string("resume: ") + e.what());
+        return std::nullopt;
     }
+}
+
+bool Service::stillHeld(const std::string& tokenHash)
+{
+    for (const auto& [key, s] : sessions_) {
+        static_cast<void>(key);
+        if (s.claimed == tokenHash) {
+            return false;
+        }
+    }
+    return !db_->query("SELECT 1 FROM endl_resume_tokens WHERE token_hash = " + quoted(tokenHash))->rows.empty();
 }
 
 void Service::passwordChanged(int accountIdent)

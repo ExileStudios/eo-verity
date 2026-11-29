@@ -985,6 +985,9 @@
       // the platform on every connect (WebSocketTransport.cpp); "/" on a page without the site's settings.
       const site = window.veritySite ? await window.veritySite : null;
       Module.verityServerPath = site ? site.server.path : '/';
+      // The 0.3.29K client's fixes (verity-site.json "fixes"), read by the game as it plays (client/adapt/Fixes.cpp);
+      // every one off on a page without the site's settings.
+      Module.verityFixes = site ? { ...site.fixes } : {};
       const FS = Module.FS;
       mountPersist(FS, (await chosen).persist);
       await syncPersist(true);

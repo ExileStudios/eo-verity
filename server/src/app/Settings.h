@@ -33,6 +33,8 @@ struct Settings {
     bool licence = false;   // off: no licence needed (the author's decision); on: the original check
     double tickMs = 15.625; // the game timer's period: 64 Hz, as the original ran on Windows (S-TIMER)
     bool debugLog = false;  // log_level = debug: also the port's debug lines (proxied client addresses)
+    // activity_log: a console line per connection and session event (ADAPTATIONS.md A-ACTIVITY)
+    bool activityLog = false;
     // refused_step_refresh: a step refused onto an npc's tile gets a refresh (ADAPTATIONS.md A-STEPSYNC)
     bool refusedStepRefresh = true;
     net::ListenSettings network;

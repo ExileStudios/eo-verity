@@ -90,6 +90,7 @@ void EffectController::Tick()
                 pkt.Insert(EncodeNumber((*player_iter)->tp, 2), pkt.Length() + 1);
                 pkt.Insert(EncodeNumber((*player_iter)->max_tp, 2), pkt.Length() + 1);
                 server->Client_SendEncoded(*player_iter, AC_HIT, OP_EFFECT, pkt);
+                verity::v03::TpDrained(server, *player_iter, tp_drain); // A-V03-TPOTHERS
             }
         }
         if ((*player_iter)->map_has_spikes)
@@ -144,6 +145,7 @@ void EffectController::Tick()
             pkt.Insert(map_control->maps[(*broadcast_iter)->map_id - 1].hp_drain_others, pkt.Length() + 1);
             server->Client_SendEncoded(*broadcast_iter, AC_TARGET, OP_EFFECT, pkt);
         }
+        verity::v03::SendTpDrains(server); // A-V03-TPOTHERS
     }
     // .. a quake level that went off gets a new random countdown and strength
     for (int reroll_slot = 0; reroll_slot < 4; reroll_slot++)

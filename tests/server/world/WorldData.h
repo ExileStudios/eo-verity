@@ -38,6 +38,7 @@ struct TileSpec {
 struct MapSpec {
     int width = 10;
     int height = 10;
+    int timedEffect = 0; // the header's byte 33: 1 HP drain, 2 TP drain, 3 to 6 quakes (Mapcontrol.cpp LoadMap)
     std::vector<NpcSpawn> npcs;
     std::vector<TileSpec> tiles;
 };

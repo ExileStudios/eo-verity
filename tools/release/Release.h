@@ -77,8 +77,10 @@ const std::vector<Package>& Packages();
 const Package& PackageOf(const std::string& key);
 
 // The lists the packages are made of (tools/release's tests check the repository against them).
-const std::vector<std::string>& ServerPresets(); // from 1.1.0
+const std::vector<std::string>& ServerPresets();    // from 1.1.0
+const std::vector<std::string>& ServerPresets1_2(); // from 1.2.0
 const std::vector<std::string>& WebPresets();
+const std::vector<std::string>& WebPresets1_2();
 const std::vector<std::string>& WebSite();
 const std::vector<std::string>& WebSite0329k();
 const std::vector<std::string>& PageIcons();

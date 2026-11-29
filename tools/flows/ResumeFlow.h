@@ -13,7 +13,9 @@
 //      every WebSocket with 4001 "restarting" and exits with 75; on a new server process every player resumes onto
 //      the position the shutdown saved, and the TCP clients see a plain close. A resume while the server saves, on a
 //      new connection or on one opened before the restart, is refused (shutting_down) or cannot connect, never ok;
-//      the same token then resumes on the new process.
+//      the same token then resumes on the new process;
+//   6. in the activity log, a WebSocket `logout` is a plain logout and releases the token; a drop is held for resume,
+//      and the window's end, unresumed, is its logout.
 //
 // Each run copies <root> to a temporary folder (without its SQLite files and logs; MaxClones raised to 20 there, for
 // the six connections at once from 127.0.0.1) and uses a new SQLite database in it (verity-dbtool init); listeners on

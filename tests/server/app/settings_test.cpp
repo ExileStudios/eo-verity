@@ -106,6 +106,7 @@ void expectSameSettings(const verity::app::Settings& file, const verity::app::Se
     EXPECT_EQ(std::tie(c.backend, c.sqlitePath, c.host, c.port, c.database, c.user, c.password),
               std::tie(d.backend, d.sqlitePath, d.host, d.port, d.database, d.user, d.password));
     EXPECT_EQ(file.debugLog, defaults.debugLog);
+    EXPECT_EQ(file.activityLog, defaults.activityLog);
     EXPECT_EQ(file.refusedStepRefresh, defaults.refusedStepRefresh);
     EXPECT_EQ(std::tie(a.tcpProxyProtocol, a.wsProxyProtocol), std::tie(b.tcpProxyProtocol, b.wsProxyProtocol));
     EXPECT_EQ(a.trustedProxies.describe(), b.trustedProxies.describe());
@@ -171,6 +172,21 @@ TEST_F(SettingsFile, The0329kPresetFragmentServesThe03Client)
     EXPECT_TRUE(s.clients.v0329);
     EXPECT_EQ(s.v03.accountReplyTimeoutS, 10);
     EXPECT_EQ(s.passwords.scheme, verity::security::Scheme::Argon2id);
+}
+
+// The 0.3.29K extended preset's fragment is the 0.3.29K preset's settings, every key the same, but for
+// show_others_tp = on (A-V03-TPOTHERS) and activity_log = on (A-ACTIVITY).
+TEST_F(SettingsFile, The0329kExtendedPresetFragmentAddsItsKeys)
+{
+    const std::filesystem::path presets(VERITY_PRESETS_DIR);
+    const std::string fragment = readText(presets / "0.3.29k-extended/verity.ini.fragment");
+    ASSERT_FALSE(fragment.empty());
+    auto expected = load(readText(presets / "0.3.29k/verity.ini.fragment"));
+    EXPECT_FALSE(expected.v03.showOthersTp);
+    EXPECT_FALSE(expected.activityLog);
+    expected.v03.showOthersTp = true;
+    expected.activityLog = true;
+    expectSameSettings(load(fragment), expected);
 }
 
 // A-VERSIONS: [game] clients.
@@ -254,6 +270,27 @@ TEST_F(SettingsFile, V03Switches)
     EXPECT_EQ(std::make_tuple(s.v03.bossBars, s.v03.itemLookup, s.v03.hotswap), std::make_tuple(false, false, false));
     EXPECT_FALSE(load("", {{"VERITY_V03_HOTSWAP", "off"}}).v03.hotswap);
     EXPECT_EQ(error("[v03]\nboss_bars = maybe\n"), path_.string() + ":2: expected on or off, got 'maybe'");
+}
+
+// [v03] show_others_tp (A-V03-TPOTHERS): off by default, the original's packets; on is the operator's choice.
+TEST_F(SettingsFile, V03ShowOthersTp)
+{
+    EXPECT_FALSE(verity::app::Settings{}.v03.showOthersTp);
+    EXPECT_TRUE(load("[v03]\nshow_others_tp = on\n").v03.showOthersTp);
+    EXPECT_FALSE(load("[v03]\nshow_others_tp = off\n").v03.showOthersTp);
+    EXPECT_TRUE(load("", {{"VERITY_V03_SHOW_OTHERS_TP", "on"}}).v03.showOthersTp);
+    EXPECT_EQ(error("[v03]\nshow_others_tp = yes please\n"),
+              path_.string() + ":2: expected on or off, got 'yes please'");
+}
+
+// [server] activity_log (A-ACTIVITY): off by default, so a drop-in's console stays as it was.
+TEST_F(SettingsFile, ActivityLog)
+{
+    EXPECT_FALSE(verity::app::Settings{}.activityLog);
+    EXPECT_TRUE(load("[server]\nactivity_log = on\n").activityLog);
+    EXPECT_FALSE(load("[server]\nactivity_log = off\n").activityLog);
+    EXPECT_TRUE(load("", {{"VERITY_SERVER_ACTIVITY_LOG", "on"}}).activityLog);
+    EXPECT_EQ(error("[server]\nactivity_log = loud\n"), path_.string() + ":2: expected on or off, got 'loud'");
 }
 
 TEST_F(SettingsFile, EverySectionAndKey)

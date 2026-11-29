@@ -11,12 +11,15 @@
 #include "../../../platform/src/legacy/Runtime.h"
 
 #include <verity/host/Host.h>
+#include <verity/net/Resume.h>
+#include <verity/net/Transport.h>
 
 #include <doctest/doctest.h>
 
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -609,6 +612,95 @@ TEST_CASE("OnDisconnect sees the socket already inactive, so Active = false ther
     CHECK_FALSE(socket.Active);
     socket.Active = false; // closed already: no event
     CHECK(disconnects == 1);
+}
+
+namespace {
+
+// An open WebSocket-like connection that writes what happens to it into one log, in order.
+class LoggedConnection final : public verity::net::Transport {
+public:
+    explicit LoggedConnection(std::shared_ptr<std::vector<std::string>> log) : log_(std::move(log)) {}
+    bool Connect(const std::string&, int) override { return true; }
+    void Close() override
+    {
+        if (connected_)
+            log_->push_back("close");
+        connected_ = false;
+    }
+    int Send(const std::string& bytes) override { return static_cast<int>(bytes.size()); }
+    int SendText(const std::string& line) override
+    {
+        log_->push_back("text " + line);
+        return static_cast<int>(line.size());
+    }
+    std::vector<verity::net::TransportEvent> Poll() override
+    {
+        std::vector<verity::net::TransportEvent> events;
+        events.swap(next);
+        return events;
+    }
+    bool Connected() const override { return connected_; }
+    void Drop()
+    {
+        connected_ = false;
+        next.push_back(verity::net::TransportEvent{verity::net::TransportEvent::Type::kClosed});
+    }
+
+    std::vector<verity::net::TransportEvent> next;
+
+private:
+    std::shared_ptr<std::vector<std::string>> log_;
+    bool connected_ = true;
+};
+
+// A socket on a LoggedConnection (taken as a resumed one is, Resume.h), whose session holds a token.
+struct InGameSocket {
+    std::shared_ptr<std::vector<std::string>> log = std::make_shared<std::vector<std::string>>();
+    LoggedConnection* connection = nullptr;
+    Scktcomp::TClientSocket socket;
+
+    InGameSocket()
+    {
+        auto& session = verity::net::resume::Session::Instance();
+        auto owned = std::make_unique<LoggedConnection>(log);
+        connection = owned.get();
+        session.Offer(std::move(owned));
+        socket.OnDisconnect = [this](System::TObject*, Scktcomp::TCustomWinSocket*) { log->push_back("OnDisconnect"); };
+        socket.Active = true;
+        session.OnServerLine("hello ext=1 compat=verity-0.0.28-r1 resume=on window=30");
+        session.OnServerLine("token value=AbC_-123 window=30");
+    }
+    ~InGameSocket() { verity::net::resume::Session::Instance().Forget(); }
+};
+
+} // namespace
+
+TEST_CASE("the game closing its connection sends logout before the close, and the token is forgotten")
+{
+    // Leaving the game for the menu (Client::Close, Active = false) and quitting (Close through TAbstractSocket in
+    // 0.3.29K) both come here (PROTOCOL-EXT.md, "The token").
+    for (const bool through_active : {false, true}) {
+        InGameSocket game;
+        if (through_active)
+            game.socket.Active = false;
+        else
+            game.socket.Socket->Close();
+        CHECK(*game.log == std::vector<std::string>{"text logout", "OnDisconnect", "close"});
+        CHECK_FALSE(verity::net::resume::Session::Instance().HasToken());
+    }
+}
+
+TEST_CASE("a connection the server or the network closes sends nothing and keeps the token for a resume")
+{
+    InGameSocket game;
+    game.connection->Drop();
+    game.socket.DispatchPending();
+    CHECK(*game.log == std::vector<std::string>{"OnDisconnect"});
+    CHECK(verity::net::resume::Session::Instance().HasToken());
+    // The game's own Close after the drop (its lost-connection handling) finds the socket closed: still nothing.
+    game.socket.Active = false;
+    CHECK(*game.log == std::vector<std::string>{"OnDisconnect"});
+    CHECK(verity::net::resume::Session::Instance().HasToken());
 }
 
 TEST_CASE("Set<> adds and removes in place and ignores elements outside its range")

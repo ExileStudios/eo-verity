@@ -31,11 +31,16 @@ if(EMSCRIPTEN)
 endif()
 add_test(NAME client_tests COMMAND client_tests)
 
-# The game units themselves, for the fixes made to them (ADAPTATIONS.md): built with the legacy prelude, as in the game.
+# The game units themselves, for the fixes made to them (ADAPTATIONS.md): built with the legacy prelude, as in the game,
+# and with the program's zero-filling operator new (platform/src/legacy/Heap.cpp, SEMANTICS.md #25), the heap the units
+# meet in the game: their file reads (Config::LoadSettings and the others) take a buffer one byte longer than the file
+# and leave that byte to the heap, which is zero there. No leak check at exit: the game never frees its objects
+# (game/GameHeap.cpp).
+set(VERITY_GAME_TEST_HEAP "${CMAKE_CURRENT_LIST_DIR}/../../platform/src/legacy/Heap.cpp" game/GameHeap.cpp)
 if(TARGET verity_game)
     add_executable(client_game_tests $<TARGET_OBJECTS:client_tests_main> $<TARGET_OBJECTS:client_tests_no_dialogs>
         game/SweepTest.cpp game/DrawRateTest.cpp game/HunkTest.cpp game/PacketTest.cpp game/PubTest.cpp
-        game/ConfigTest.cpp)
+        game/ConfigTest.cpp ${VERITY_GAME_TEST_HEAP})
     target_compile_definitions(client_game_tests PRIVATE VERITY_PRESETS_DIR="${CMAKE_CURRENT_LIST_DIR}/../../presets")
     target_link_libraries(client_game_tests PRIVATE verity_game compat::vcl verity_platform_legacy verity_doctest)
     verity_client_legacy_options(client_game_tests)
@@ -50,7 +55,8 @@ endif()
 if(TARGET verity_game_0329k)
     add_executable(client_game_tests_0329k $<TARGET_OBJECTS:client_tests_main>
         $<TARGET_OBJECTS:client_tests_no_dialogs> game/DrawRateTest.cpp game/ConfigTest03.cpp game/ClockTest03.cpp
-        game/MenuTest03.cpp game/PacketTest.cpp game/PubTest.cpp game/HunkTest03.cpp)
+        game/MenuTest03.cpp game/PacketTest.cpp game/PubTest.cpp game/HunkTest03.cpp game/FixesTest03.cpp
+        ${VERITY_GAME_TEST_HEAP})
     target_compile_definitions(client_game_tests_0329k PRIVATE
         VERITY_PRESETS_DIR="${CMAKE_CURRENT_LIST_DIR}/../../presets")
     target_link_libraries(client_game_tests_0329k PRIVATE verity_game_0329k compat::vcl verity_platform_legacy

@@ -278,6 +278,19 @@ World::World(Options options) : loop_(std::make_unique<Loop>())
     port::SetResumeService(nullptr);
     Loop* loop = loop_.get();
     port::SetDatabaseErrorLog([loop](const std::string& line) { loop->add(line); }, [] { return WorldClockMs(); });
+    port::SetActivityLog({});
+    if (options.activityLog) {
+        // the time of day of the world's clock (from midnight), so a line's stamp is the test's, never the host's
+        port::SetActivityLog([loop](const std::string& line) { loop->add("activity: " + line); },
+                             [] {
+                                 const long long seconds = WorldClockMs() / 1000 % 86400;
+                                 std::tm at{};
+                                 at.tm_hour = static_cast<int>(seconds / 3600);
+                                 at.tm_min = static_cast<int>(seconds / 60 % 60);
+                                 at.tm_sec = static_cast<int>(seconds % 60);
+                                 return at;
+                             });
+    }
     db::Config config;
     config.sqlitePath = database_.string();
     db::SetConfig(config);
@@ -350,6 +363,7 @@ World::~World()
     }
     Sysutils::SetLocalClock(nullptr);
     port::SetDatabaseErrorLog({});
+    port::SetActivityLog({});
     GUI = nullptr; // the original server frees no controller; the next World makes its own
     std::error_code ignored;
     fs::current_path(previousCwd_, ignored);

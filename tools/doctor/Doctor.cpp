@@ -101,6 +101,12 @@ Result Tool(const Probe& p, const std::string& name, Parts parts, const std::str
         std::count_if(utf8.begin(), utf8.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
 }
 
+bool StartsWithDrive(const std::string& path)
+{
+    return path.size() >= 3 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
+           path[1] == ':' && path[2] == '/';
+}
+
 } // namespace
 
 std::optional<std::string> SystemProbe::env(const std::string& name) const
@@ -179,6 +185,68 @@ std::optional<std::vector<int>> VersionOf(const std::string& text)
     return std::nullopt;
 }
 
+std::string ClangClHint(const std::string& llvm)
+{
+    std::string bin = Join(llvm, {"bin"});
+    std::replace(bin.begin(), bin.end(), '\\', '/');
+    const std::string bash =
+        StartsWithDrive(bin) ? "/" + std::string(1, static_cast<char>(bin[0] | 0x20)) + bin.substr(2) : bin;
+    return "put the bin folder of LLVM 20 or newer first on PATH; the client's LLVM 23.1.5 (VERITY_LLVM, default "
+           "C:/Tools/llvm-23.1.5) will do. PowerShell: $env:PATH = \"" +
+           bin + ";$env:PATH\"   Git Bash: export PATH=\"" + bash + ":$PATH\"   For good: add " + bin +
+           " to the user PATH. The server presets name the compiler clang-cl and find it on PATH only "
+           "(CMakePresets.json; docs/server/BUILD.md)";
+}
+
+std::vector<StaleCache> StaleCaches(const Probe& probe, const std::vector<std::string>& folders)
+{
+    // A completed configure records each compiler it found, by its full path, in CMakeFiles/<CMake's version>/
+    // CMake<C|CXX>Compiler.cmake. A bare name in the cache with no such record means the last configure never got that
+    // far (CMake drops a cache whose compiler changes, then stops when the new one is not found). A bare name beside
+    // the record is the preset's own value (`cmake --preset` on a configured folder leaves it UNINITIALIZED): usable.
+    std::vector<StaleCache> found;
+    for (const std::string& folder : folders) {
+        const std::string cache = Join(folder, {"CMakeCache.txt"});
+        if (!probe.exists(cache)) {
+            continue;
+        }
+        std::map<std::string, std::string> entries; // NAME -> value, for the NAME:TYPE=value lines
+        for (const std::string& raw : tools::SplitLines(probe.read(cache))) {
+            const std::string line = tools::StripBlanks(raw);
+            const std::size_t colon = line.find(':');
+            const std::size_t equals = line.find('=', colon == std::string::npos ? 0 : colon);
+            if (colon == std::string::npos || equals == std::string::npos || equals == colon + 1) {
+                continue;
+            }
+            const std::string type = line.substr(colon + 1, equals - colon - 1);
+            if (std::all_of(type.begin(), type.end(), [](char c) { return c >= 'A' && c <= 'Z'; })) {
+                entries[line.substr(0, colon)] = tools::StripBlanks(line.substr(equals + 1));
+            }
+        }
+        const std::string version = entries["CMAKE_CACHE_MAJOR_VERSION"] + "." + entries["CMAKE_CACHE_MINOR_VERSION"] +
+                                    "." + entries["CMAKE_CACHE_PATCH_VERSION"];
+        for (const char* language : {"C", "CXX"}) {
+            const std::string value = entries[std::string("CMAKE_") + language + "_COMPILER"];
+            if (value.empty()) {
+                continue;
+            }
+            const std::string entry = std::string("CMAKE_") + language + "_COMPILER = " + value;
+            if (!fs::path(std::u8string(value.begin(), value.end())).is_absolute() && value[0] != '/') {
+                const std::string record =
+                    Join(folder, {"CMakeFiles", version, std::string("CMake") + language + "Compiler.cmake"});
+                if (!probe.exists(record)) {
+                    found.push_back({folder, entry,
+                                     "a bare name: the last configure stopped before it found the "
+                                     "compiler"});
+                }
+            } else if (!probe.exists(value)) {
+                found.push_back({folder, entry, "that file is gone"});
+            }
+        }
+    }
+    return found;
+}
+
 std::vector<Result> Checks(const Probe& p)
 {
     std::vector<Result> results;
@@ -207,9 +275,9 @@ std::vector<Result> Checks(const Probe& p)
              "cache makes a later clone's first build a restore)"});
     const std::string llvm = Value(p, "VERITY_LLVM", "C:/Tools/llvm-23.1.5");
     if constexpr (kWindows) {
-        results.push_back(Tool(p, "clang-cl (server presets)", {"server", "release"}, "clang-cl", {20},
-                               "add the bin folder of LLVM 20 or newer to PATH, such as the client's LLVM: " +
-                                   Join(llvm, {"bin"}) + " (docs/server/BUILD.md)"));
+        // The server presets name the compiler "clang-cl" (CMakePresets.json), so CMake finds it on PATH alone.
+        results.push_back(
+            Tool(p, "clang-cl (server presets)", {"server", "release"}, "clang-cl", {20}, ClangClHint(llvm)));
         // SDL3's object paths under build/ are long: a 130-character checkout fails the native build (MAX_PATH).
         const std::size_t length = CharactersOf(p.repo());
         const bool shortEnough = length <= kMaxRepoPath;
@@ -332,6 +400,20 @@ std::vector<Result> Checks(const Probe& p)
     results.push_back(Tool(p, "Docker (the Linux package)", {"release"}, "docker", {20},
                            "Docker Desktop or Docker Engine; without it: verity-release --no-linux", false, true));
     return results;
+}
+
+std::vector<Result> MissingFor(const Probe& probe, const std::vector<std::string>& parts)
+{
+    std::vector<Result> missing;
+    for (Result& r : Checks(probe)) {
+        const bool needed = std::any_of(r.parts.begin(), r.parts.end(), [&](const std::string& part) {
+            return std::find(parts.begin(), parts.end(), part) != parts.end();
+        });
+        if (!r.ok && !r.optional && needed) {
+            missing.push_back(std::move(r));
+        }
+    }
+    return missing;
 }
 
 const std::vector<Input>& Inputs()

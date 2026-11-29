@@ -36,6 +36,9 @@ To split a run, use `--only server` or `--only client`, and pass the client's op
 - **The server half needs vcpkg** (`VCPKG_ROOT`) and `clang-cl` on `PATH` (the client's LLVM bin will do); without
   them it stops at once. Set both in your system or shell profile so every shell has them. `verity-check` loads
   the Visual Studio environment itself, so no "Native Tools" prompt is needed.
+- **`verity-test` checks the tools before it configures anything.** A missing one (such as `clang-cl` not on
+  `PATH`) stops the run with `verity-doctor`'s exact fix. A build folder whose CMake cache names a compiler that no
+  longer resolves also stops it; rerun with `--fresh` to remove that cache and configure from the start.
 - **Warnings are expected.** The client build prints many warnings, mostly from the original-derived trees and the
   stand-ins' headers (`-Wmismatched-tags` and the like). New code must not add any.
 
@@ -90,7 +93,7 @@ tools and tests.
 | `server/vcl/`, `compat/core/` | VCL, BDE, ScktComp stand-ins; `verity_port.h` is the game code's door to settings | ours |
 | `server/config/verity.example.ini`, `server/sql/` | every operator key, commented; the schemas | ours |
 | `client/game/`, `client/game-0.3.29k/` | the two GameClients, each with its `adaptations.json` | original, ledgered |
-| `client/adapt/` | client features the game code calls through one ledgered line (draw rate, reconnect, prefetch) | ours |
+| `client/adapt/` | client features the game code calls through one ledgered line (draw rate, reconnect, prefetch, 0.3.29K fixes, others' TP) | ours |
 | `platform/` | VCL, TDx/DirectX, Win32, Winsock stand-ins over SDL3 and the browser | ours |
 | `client/web/` | the page: loader, touch, controls, settings, presentation, service worker | ours |
 | `client/tools/` | `assets/` (verity-assets, verity-soundfont, verity-egfpatch) | ours |

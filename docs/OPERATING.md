@@ -160,6 +160,19 @@ next load.
   reached directly, or the path a reverse proxy forwards (`"/game"`), which is also the server's `ws_path`. It is `/`
   followed by letters, digits, `-`, `.`, `_`, `~` and `%XX`, with single slashes. The scheme is not a setting: it
   follows the page (https: `wss://`).
+- `fixes`: the 0.3.29K client's opt-in fixes, each `true` or `false`, all `false` when left out (the original's
+  behaviour, its faults included). The 0.0.28 client has none of these and ignores the section. The extended preset
+  (below) turns them all on.
+  - `npcBalloonQueue`: an npc that speaks while its balloon shows no longer ends in a fault (our 0.3.29L build).
+  - `spellPopupGuard`: a discover spell at an npc missing from the npc file shows no popup instead of a fault (0.3.29L).
+  - `discoverSpellTarget`: discover spells take a target and show the npc's weakness (0.3.29L).
+  - `fkeySpellFallback`: F1 to F8 with an empty hotkey cast the spell in that column of the spell panel, Shift with
+    F1 to F8 the second row (0.3.29M).
+  - `spellIconUntilCast`: the armed-spell icon on the map stays until the spell is cast or dropped (a player's
+    suggestion).
+
+  What each does with the setting off and on is in [client/ADAPTATIONS.md](client/ADAPTATIONS.md#the-0329k-tree)
+  (A030-A034).
 
 The shipped file is the one above. A missing file, one that is not JSON, or a value of the wrong type keeps the
 shipped value for what it got wrong and warns in the browser's console; the page always starts.
@@ -176,12 +189,16 @@ and why, is in [docs/VERSIONS_PLAN.md](VERSIONS_PLAN.md) and the two ADAPTATIONS
 ### The presets
 
 `presets/<version>/` holds each version's settings as drop-in files (in the release packages: the web package's
-`presets/` for the site's two, the server packages' `presets/` for the server's):
+`presets/` for the site's two, the server packages' `presets/` for the server's). There are three:
+`presets/0.0.28`, `presets/0.3.29k` (the base 0.3.29K settings, pinned as 1.1.0 shipped them) and, from 1.2.0,
+`presets/0.3.29k-extended`: the base 0.3.29K settings with the client's fixes on (`fixes`, above) and the server's
+`[v03] show_others_tp = on` ([CONFIG.md](server/CONFIG.md#v03)), which shows other players' TP drains and recoveries.
+Its steps are 0.3.29K's below, with its files in place of `presets/0.3.29k`'s.
 
 | File | Goes | What it sets |
 | --- | --- | --- |
 | `verity.ini.fragment` | its lines into the server's `config/verity.ini`, in place of any `[game] clients` line (and `[v03]` section) there | `[game] clients`, `[security] password_hash = argon2id` ([Security](server/CONFIG.md#security)), and for 0.3.29K the `[v03]` keys |
-| `verity-site.json` | beside `index.html`, as the site's file | `client.version` (which client the page loads), and the shipped drawing and path settings |
+| `verity-site.json` | beside `index.html`, as the site's file | `client.version` (which client the page loads), the shipped drawing and path settings, and for the extended preset `fixes` |
 | `setup.ini` | the site's `config/setup.ini` in its assets folder, then its `Host=` and `Port=` set to your server | the client's own settings at that client's defaults |
 
 `verity.ini` also holds the database, network and security settings, so the server's preset is a fragment to add,
