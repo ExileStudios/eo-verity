@@ -158,6 +158,32 @@ TEST_CASE("the session keeps the compat id and the token the server gives, and f
     CHECK_FALSE(session.HasToken());
 }
 
+TEST_CASE("a close on purpose sends logout and forgets the token; without a token or a connection it sends nothing")
+{
+    resume::Session& session = resume::Session::Instance();
+    auto script = std::make_shared<Script>();
+    FakeTransport connection(script);
+    script->next.push_back(Connected());
+    connection.Poll();
+    session.OnServerLine("hello ext=1 compat=verity-0.0.28-r1 resume=on window=30");
+    session.OnServerLine("token value=AbC_-123 window=30");
+    REQUIRE(session.HasToken());
+    session.EndOnPurpose(connection);
+    CHECK(script->sent_text == std::vector<std::string>{"logout"});
+    CHECK_FALSE(session.HasToken());
+    CHECK(script->closes == 0); // the caller closes after
+    // No token (before the game, or after a logout already): nothing.
+    session.EndOnPurpose(connection);
+    CHECK(script->sent_text.size() == 1);
+    // A connection that is no longer open (the server or the network closed it): nothing, and the token is kept.
+    session.OnServerLine("token value=Kept window=30");
+    connection.Close();
+    session.EndOnPurpose(connection);
+    CHECK(script->sent_text.size() == 1);
+    CHECK(session.GetGrant().token == "Kept");
+    session.Forget();
+}
+
 TEST_CASE("a resume waits 0.25 s, sends hello then resume, and is ready on ok")
 {
     Harness harness;

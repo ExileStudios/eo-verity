@@ -1,7 +1,9 @@
-# Protocol extensions (WebSocket only)
+# Protocol extensions
 
-Everything here travels on the WebSocket listener only. The
-TCP listener, and a WebSocket client that never sends a text frame, see exactly the original protocol.
+Everything here but the last section travels on the WebSocket listener only. The
+TCP listener, and a WebSocket client that never sends a text frame, see exactly the original protocol. The last
+section, [The others' TP (0.3.29K, family 200)](#the-others-tp-0329k-family-200), is a game packet that is sent
+only when the operator turns it on.
 
 ## Framing
 
@@ -145,3 +147,42 @@ already under way is closed with the code below, and a resume on a connection th
 `restart` exits with code 75. The service manager (systemd `Restart=on-failure`, Docker `restart: unless-stopped`)
 starts the server again. A crash loses only what the original would lose since its last save. Its tokens get their
 window from the next start.
+
+## The others' TP (0.3.29K, family 200)
+
+Unlike the messages above, this is one more packet of the original protocol, in its own framing and encryption, on
+any listener. `[v03] show_others_tp = on` ([CONFIG.md](CONFIG.md#v03); off by default) sends it, as **OTHERS TP**,
+to the 0.3.29K connections only; a 0.0.28 connection is never sent it. ADAPTATIONS.md A-V03-TPOTHERS.
+
+- Family **200**, action **AC_LIST** (18).
+- Data, in the original's number encoding:
+
+| field | bytes | |
+|---|---|---|
+| kind | 1 | 1 a drain, 2 a recovery |
+| then for each player: id | 2 | the player id, as in the original's packets |
+| TP percent | 1 | 0 to 100, as the HP percent (`Player::HpPercent`) |
+| amount | 2 | the TP drained or recovered (at most 64008) |
+
+- **A drain** (kind 1): every 10 s on a map with the TP drain, after the original's own EFFECT HIT to each drained
+  player, every 0.3.29K connection on the map gets one OTHERS TP listing every player drained in that pass, its own
+  entry included, as the original's HP drain list (EFFECT TARGET) does.
+- **A recovery** (kind 2): a heal item with TP sends one OTHERS TP with the user's entry and the item's TP to the
+  0.3.29K connections in view on the map, not to the user, as the original sends the item's HP (GAMEBAR UPDATE).
+
+The extended 0.3.29K client (client/adapt/OthersTp.cpp, docs/client/ADAPTATIONS.md A035) shows each listed player's
+amount as a TP drain or heal, as it shows its own, and their TP bar at the percent. It skips its own id (its own TP
+comes from its own packets) and any id not on the screen; another action, an unknown kind, or bytes short of an entry
+do nothing.
+
+A stock 0.3.29K client ignores the packet, so a server may send it to any 0.3.29 connection. From its source
+(client/game-0.3.29k):
+- `Client::ReceiveData` (Packetcontrols.cpp) splits the stream into frames by their length, undoes the encryption,
+  reads the action and the family from the frame's first two bytes and calls `PacketProcessor::DispatchPacket`. It
+  checks neither against a list. Only the 255,255 init frames take another path (`HandleRawPacket`), and only a
+  receive buffer past 400000 bytes closes the connection.
+- `DispatchPacket` (Packetproces.cpp) is a chain of separate `if (family == OP_...)` blocks, one per named family
+  (1 to 52 and 249, Packetcontrols.h), with no `else` and no default, and every statement in a block is under an
+  action check. Family 200 matches no block, so nothing runs: no log line, no reply, no disconnect, nothing drawn.
+- Nothing between the socket and the dispatch keeps a count or a sequence of the server's packets (the server's
+  packets carry none), so the frames after it are read as before.

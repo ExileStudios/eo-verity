@@ -67,6 +67,20 @@ std::optional<std::vector<int>> VersionOf(const std::string& text);
 // Every check, in the order they are reported.
 std::vector<Result> Checks(const Probe& probe);
 
+// The required checks that the given parts need and that failed.
+std::vector<Result> MissingFor(const Probe& probe, const std::vector<std::string>& parts);
+
+// The exact fix for a clang-cl the server presets cannot find, with `llvm` the client's LLVM folder.
+std::string ClangClHint(const std::string& llvm);
+
+// A build folder whose CMakeCache.txt names a compiler that does not resolve now: the folder, the entry, and why.
+struct StaleCache {
+    std::string folder;
+    std::string entry;
+    std::string why;
+};
+std::vector<StaleCache> StaleCaches(const Probe& probe, const std::vector<std::string>& folders);
+
 // The inputs no clone has: the variable, what it is, and what runs without it.
 struct Input {
     const char* name;

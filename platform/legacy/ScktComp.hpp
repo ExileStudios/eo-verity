@@ -90,8 +90,9 @@ public:
 
 private:
     friend class TCustomWinSocket;
-    // TCustomWinSocket.Disconnect: OnDisconnect, then the socket closes (a no-op when it is not open).
-    void Disconnect();
+    // TCustomWinSocket.Disconnect: OnDisconnect, then the socket closes (a no-op when it is not open). on_purpose:
+    // the game closed it (Active = false, Close), not the server or the network.
+    void Disconnect(bool on_purpose);
     // TCustomWinSocket.Error: OnError, then ESocketError unless the handler cleared the code.
     void RaiseError(TErrorEvent kind, int code);
 

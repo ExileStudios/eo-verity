@@ -24,7 +24,7 @@ std::string Encoded(long long value, int width)
 
 account::Started Start(const std::filesystem::path& exe, const std::filesystem::path& root, const std::string& dbName)
 {
-    return account::Start(exe, root, dbName, "legacy");
+    return account::Start(exe, root, dbName, "legacy", {{"VERITY_SERVER_ACTIVITY_LOG", "on"}});
 }
 
 Session Connect(int ws, bool hello)
@@ -58,9 +58,12 @@ long long NewCharacter(Session& s, std::string_view name)
     s.Send(OP_CHARACTER, AC_REQUEST, "NEW");
     const std::string asked = s.Expect(OP_CHARACTER, AC_RESULT);
     const long long session = Number(asked, 0, 2);
-    // The same create cooldown as an account's (account::Create): sent again until it is answered.
+    // The same create cooldown as an account's (account::Create), which an account made on this connection set:
+    // waited out, and sent again only after a long silence, since a copy while the first is pending drops the
+    // connection (pending_char_name, kSilence).
     const std::string named = std::string(name) + "\xFF";
     const std::string form = Encoded(session, 2) + std::string("\x01\xFE\x02\xFE\x01\xFE\x01\xFE\xFF", 9) + named;
+    Sleep(kCreateCooldown);
     const auto started = std::chrono::steady_clock::now();
     RequestOptions options;
     options.reply = std::pair{OP_CHARACTER, AC_RESULT};
@@ -129,6 +132,7 @@ Player MakePlayer(int ws, const std::string& name)
 {
     Session s = Connect(ws);
     s.Init();
+    s.answerPings = true; // the join may outlast two pings (kSilence), which the server would remove it for
     account::Create(s, name, "secret1");
     if (LoginCode(s, name, "secret1") != LOGIN_OK) {
         throw FlowError("login " + name + " failed");

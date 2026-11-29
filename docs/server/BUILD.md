@@ -39,6 +39,10 @@ STL's container annotations, because vcpkg's libraries are not annotated. It als
 use-after-return, because with that, a throw from inside a catch block crashes the MSVC runtime. The ASan runtime DLL
 is copied beside the executables.
 
+`windows-clang-ubsan` runs every UBSan check but vptr: clang's vptr runtime (`clang_rt.ubsan_standalone_cxx`) is
+built with the static C runtime, and a /MD build cannot link it (/failifmismatch RuntimeLibrary). The original units
+declare no virtual function, so what vptr would check is the port's own class code.
+
 MinGW (`windows-mingw-gcc`, `windows-mingw-gcc-release`, i686) uses the overlay triplet `x86-mingw-static` (see
 "vcpkg overlay"). The first configure builds every MinGW dependency from source; openssl alone takes about 20 minutes
 at two jobs, so on a slow machine build it once on its own (`vcpkg install openssl:x86-mingw-static --classic
@@ -130,9 +134,10 @@ The quick check a developer runs while working, from a fresh clone: the server h
 (tools/test/ServerHalf.h). It configures and builds the primary preset once (windows-clang, linux-clang elsewhere),
 and runs ctest on it, the developer tools' own tests (`devtools_tests`) among them. About 50 s on a built tree; a
 first build adds the compile. It needs `VCPKG_ROOT` and the toolchain of "Requirements", and nothing else: no game
-data, no archive, no network, no port. The only processes it starts are the build's own programs, on temporary
-folders (`programs_tests`, tests/server/app/programs_test.cpp). The half's last line is `server: OK (<seconds> s)` or
-`server: FAILED: <step>`.
+data, no archive, no network, no port. The only processes it starts are the build's own two programs, on temporary
+folders (`programs_tests`, tests/server/app/programs_test.cpp): verity-dbtool's init, import, export and verify, and
+verity-server making logs/ and stopping at its settings before it opens a port. The half's last line is
+`server: OK (<seconds> s)` or `server: FAILED: <step>`.
 
 - `world_tests` is its core: the whole server in the test process (tests/server/world). TGUI is built as the server
   builds it (LoadMainForm, FormCreate) in a fresh folder under the test's working folder, connections are in-process
@@ -147,6 +152,9 @@ folders (`programs_tests`, tests/server/app/programs_test.cpp). The half's last 
 - A test that needs an input it does not have prints `SKIPPED: <what>: needs <input>`, one line per input (for
   example the MariaDB backend's tests: `needs VERITY_TEST_MYSQL=host:port`); a skip that only another build can run
   says `needs another build (...)`.
+
+docs/server/COVERAGE.md maps each ADAPTATIONS.md row and each server CHANGELOG item to its tests, in this suite and
+in the gate; a row is never covered by a live flow alone.
 
 The long gates stay the release gates: verity-check below (every compiler, the sanitizers, the live flows with
 `--root`, the fuzzer, the lockstep replays).
@@ -190,3 +198,23 @@ package's content.
 `-D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00` (MinGW-w64 gcc's i686 default is older than Vista, so sqlite3's Windows VFS
 finds no `GetTickCount64`; the server itself targets Windows 10) and `VCPKG_BUILD_TYPE release` (MinGW has one C
 runtime for both configurations, so the Debug preset links the release libraries and each dependency builds once).
+
+## Reproducible Windows builds
+
+The clang-cl presets (`windows-clang`, `windows-clang-release`, the release packages' build) build reproducibly
+(`cmake/VerityReproducible.cmake`): one commit built in two folders, at different times, gives the same
+`verity-server.exe`, `verity-dbtool.exe` and PDBs, byte for byte, and no path of the source or build folder is in
+them.
+
+- `/clang:-ffile-prefix-map=<source folder>=.` (both separator forms) maps the folder in `__FILE__` and the debug
+  information; `/clang:-fdebug-compilation-dir=.` and `/clang:-gno-codeview-command-line` keep the compiler's working
+  folder and command line out of the debug information.
+- `/Brepro` (compiler and linker): no timestamps; lld-link makes the PE timestamp and the PDB id from a hash of the
+  PDB, so the PDB holds no folder either: `/pdbsourcepath:.`, and `verity_reproducible_imports()` (called by
+  `server/CMakeLists.txt`) links the vcpkg libraries by a path relative to the build folder.
+- `/pdbaltpath:%_PDB%`: the executable names its PDB by file name alone.
+
+What stays: the libraries vcpkg builds keep their own strings. OpenSSL's error locations name its files under the vcpkg
+root (`<vcpkg root>\buildtrees\openssl\...`), and its default folders (`C:\Program Files\OpenSSL`,
+`C:\Program Files\Common Files\SSL`) are fixed. A build with a vcpkg in another folder differs only there. The
+MSVC (`cl`), MinGW and Linux presets are not covered.

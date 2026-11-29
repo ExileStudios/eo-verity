@@ -162,6 +162,14 @@ Session& Session::Instance()
     return session;
 }
 
+void Session::EndOnPurpose(Transport& connection)
+{
+    if (!HasToken() || !connection.Connected())
+        return;
+    connection.SendText("logout");
+    Forget();
+}
+
 void Session::OnServerLine(const std::string& text)
 {
     const Line line = ParseLine(text);

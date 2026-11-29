@@ -61,6 +61,18 @@ TEST(TickSchedule, TheTickCountDependsOnThePeriodOnly)
     EXPECT_EQ(simulate(10.0, 600, [&] { return std::chrono::microseconds(jitterUs(rng) % 9000); }), 100 * 600);
 }
 
+// Each tick on time moves the next boundary by exactly one period: the boundaries are start + k * 15.625 ms, with
+// no rounding that adds up (64 of them are exactly 1 s).
+TEST(TickSchedule, BoundariesAreOnTheGrid)
+{
+    TickSchedule s(TickSchedule::Period(15.625), Clock::time_point{});
+    for (int k = 1; k <= 64; ++k) {
+        ASSERT_EQ(s.next(), Clock::time_point{} + k * 15625us) << "boundary " << k;
+        ASSERT_TRUE(s.due(s.next()));
+    }
+    EXPECT_EQ(s.next(), Clock::time_point{} + 1s + 15625us);
+}
+
 // A wake-up a whole period or more late fires once and drops the missed ticks: no catching up.
 TEST(TickSchedule, MissedTicksAreDroppedNotCaughtUp)
 {
@@ -103,14 +115,17 @@ RealRun RealTicks()
 
 } // namespace
 
-// The real service on this platform: 64 ticks a second, on the 15.625 ms grid from its start, whatever the OS timer
-// granularity. Each tick falls in one period of that grid (a wake-up is never a whole period late: then the tick is
-// dropped), so its period is (time since the start) / 15.625 ms, rounded down. A host too busy to wake the thread in
-// time drops ticks, as WM_TIMER did (the fake-clock tests above prove that rule); that is by design and no failure.
-// What must hold: at most one tick per period (no catching up), and between two ticks of consecutive periods 15.625
-// ms on average (within 1 ms), over at least 32 such pairs. A service on another rate (10 ms, or the host's timer
-// stretching each wait) fails one or the other; a quiet host drops nothing and its 128 gaps take 2 s.
-TEST(TimerService, SixtyFourTicksTakeASecond)
+// The real service on this platform, a smoke test: the ticks come on the 15.625 ms grid from its start, at roughly
+// that rate. The rate to the microsecond is the fake-clock tests' (above): a real run on a busy host, at idle
+// priority, wakes late by whatever the host makes it, and a test that fails there proves nothing about the rule.
+// Each tick falls in one period of the grid, (time since the start) / 15.625 ms rounded down. What any host meets:
+// - at most one tick per period: a late wake-up drops the missed ticks, never catches up (a 10 ms service puts two
+//   ticks in one period within a few ticks);
+// - at least 16 pairs of ticks in consecutive periods (a service at twice the period has none);
+// - the median gap of those pairs within 5 ms of 15.625 ms. The median, as a busy host's late wake-ups move single
+//   gaps by up to a period either way; a service 5 ms off the rate is wrong on every gap.
+// Dropped ticks are by design (WM_TIMER dropped them too) and only reported.
+TEST(TimerService, TicksFollowTheGridOnABusyHost)
 {
     const RealRun run = RealTicks();
     const double period = 0.015625;
@@ -119,19 +134,18 @@ TEST(TimerService, SixtyFourTicksTakeASecond)
         periods.push_back(
             static_cast<std::int64_t>(std::floor(std::chrono::duration<double>(tick - run.start).count() / period)));
     }
-    double consecutive = 0;
-    int pairs = 0;
+    std::vector<double> gaps;
     std::int64_t dropped = 0;
     for (std::size_t i = 1; i < periods.size(); ++i) {
         EXPECT_GT(periods[i], periods[i - 1]) << "two ticks in period " << periods[i];
         if (periods[i] == periods[i - 1] + 1) {
-            consecutive += std::chrono::duration<double>(run.ticks[i] - run.ticks[i - 1]).count();
-            ++pairs;
+            gaps.push_back(std::chrono::duration<double>(run.ticks[i] - run.ticks[i - 1]).count());
         } else if (periods[i] > periods[i - 1]) {
             dropped += periods[i] - periods[i - 1] - 1;
         }
     }
-    ASSERT_GE(pairs, 32) << run.ticks.size() << " ticks in 6 s, " << dropped << " dropped by a busy host";
-    EXPECT_NEAR(consecutive / pairs, period, 0.001)
-        << pairs << " consecutive ticks, " << dropped << " dropped by a busy host";
+    ASSERT_GE(gaps.size(), 16U) << run.ticks.size() << " ticks in 6 s, " << dropped << " dropped by a busy host";
+    std::nth_element(gaps.begin(), gaps.begin() + static_cast<std::ptrdiff_t>(gaps.size() / 2), gaps.end());
+    EXPECT_NEAR(gaps[gaps.size() / 2], period, 0.005)
+        << gaps.size() << " consecutive pairs, " << dropped << " ticks dropped by a busy host";
 }

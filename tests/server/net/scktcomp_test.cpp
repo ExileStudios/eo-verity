@@ -1,6 +1,7 @@
 // ADAPTATIONS.md A-SOCK, A-WS; SEMANTICS.md S-SOCKID, S-SOCKFREE: TServerSocket over the real listeners keeps
 // Delphi 5 ScktComp's event order, on TCP and on WebSocket alike. Listeners bind 127.0.0.1 on a port the OS picks.
 #include "net/Endpoint.h"
+#include "verity_port.h"
 
 #include <ScktComp.hpp>
 
@@ -16,7 +17,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <ctime>
 #include <functional>
 #include <string>
 #include <thread>
@@ -175,6 +179,159 @@ TEST_F(SocketFixture, ActiveFalseClosesClientsWithoutEventsAndKeepsThemAllocated
     EXPECT_EQ(server_.Socket->ActiveConnections, 0);
     EXPECT_EQ(last_->SocketHandle, -1); // the object is still there, closed
     EXPECT_EQ(last_->SendText("x"), 0);
+}
+
+// A-ACTIVITY over real sockets: how a connection ended, as a client really ends one. A close (end of stream, or a
+// WebSocket close) and a reset (a client closing with bytes unread, or linger 0) are both the client's; the reset
+// comes as a socket error, after which the original's error handler only marks the player for removal and the server
+// closes the socket later (here: Close() after the error, as the removal does).
+class ActivityFixture : public SocketFixture {
+protected:
+    void SetUp() override
+    {
+        SocketFixture::SetUp();
+        verity::port::SetActivityLog([this](const std::string& line) { lines_.push_back(line); },
+                                     [] {
+                                         std::tm at{};
+                                         at.tm_hour = 22;
+                                         at.tm_min = 14;
+                                         at.tm_sec = 3;
+                                         return at;
+                                     });
+        server_.OnClientError = [this](TObject*, TCustomWinSocket* s, TErrorEvent, int& code) {
+            code = 0; // as the original's handler: the player is marked for removal, the socket stays
+            errored_ = s;
+        };
+    }
+    void TearDown() override { verity::port::SetActivityLog({}); }
+
+    // Restarts the endpoint with the WebSocket listener on; its port.
+    int withWebSocket()
+    {
+        server_.Active = false;
+        endpoint_.reset();
+        verity::net::ListenSettings listen;
+        listen.tcpBind = "127.0.0.1";
+        listen.wsBind = "127.0.0.1";
+        listen.wsPort = 0;
+        listen.forbiddenPorts = {8078};
+        endpoint_ = std::make_unique<verity::net::Endpoint>(io_, listen);
+        server_.attach(endpoint_.get(), [this](std::function<void()> f) { asio::post(io_, std::move(f)); });
+        server_.Active = true;
+        events_.clear();
+        lines_.clear();
+        last_ = nullptr;
+        return endpoint_->wsPort();
+    }
+
+    // The disconnect line, once one came (after Close() when the end came as an error).
+    std::string disconnect()
+    {
+        pump([&] { return errored_ != nullptr || hasDisconnect(); });
+        if (errored_ != nullptr && !hasDisconnect()) {
+            errored_->Close();
+        }
+        for (const auto& line : lines_) {
+            if (line.find(" disconnect #") != std::string::npos) {
+                return line;
+            }
+        }
+        return "(none)";
+    }
+
+    bool hasDisconnect() const
+    {
+        return std::any_of(lines_.begin(), lines_.end(),
+                           [](const std::string& l) { return l.find(" disconnect #") != std::string::npos; });
+    }
+
+    std::vector<std::string> lines_;
+    TCustomWinSocket* errored_ = nullptr;
+};
+
+TEST_F(ActivityFixture, ATcpClientsCloseAndResetAreTheClients)
+{
+    asio::io_context clientIo;
+    {
+        tcp::socket a(clientIo);
+        a.connect({asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(endpoint_->tcpPort())});
+        pump([&] { return last_ != nullptr; });
+        a.close();
+        EXPECT_EQ(disconnect(), "22:14:03 disconnect #1 tcp 127.0.0.1, closed by the client");
+        EXPECT_EQ(lines_.at(0), "22:14:03 connect #1 tcp 127.0.0.1");
+    }
+    lines_.clear();
+    tcp::socket b(clientIo);
+    b.connect({asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(endpoint_->tcpPort())});
+    pump([&] { return lines_.size() >= 1; });
+    b.set_option(asio::socket_base::linger(true, 0));
+    b.close(); // a reset, as a client closing with bytes unread sends
+    EXPECT_EQ(disconnect(), "22:14:03 disconnect #2 tcp 127.0.0.1, closed by the client (connection reset)");
+}
+
+TEST_F(ActivityFixture, AWebSocketClientsCloseAndResetAreTheClients)
+{
+    const int wsPort = withWebSocket();
+    asio::io_context clientIo;
+    // The client's blocking calls on a thread of their own, while this thread runs the server's io_context: the
+    // server's half of the handshake and of the close is work on that context, so the client's call ends only while it
+    // is pumped. Pumping until the call has ended (and not only until the server's side shows the connection or its
+    // end) keeps a busy machine from leaving the client waiting for a reply nobody runs. A call that has not ended
+    // after 30 s is cut off by closing its socket, and the test fails instead of hanging.
+    const auto pumpedWhile = [&](tcp::socket& socket, const std::function<void()>& call) {
+        std::atomic<bool> done{false};
+        std::thread caller([&] {
+            call();
+            done = true;
+        });
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (!done && std::chrono::steady_clock::now() < end) {
+            pump([&] { return done.load(); });
+        }
+        const bool ended = done;
+        if (!ended) {
+            boost::system::error_code ignored;
+            socket.close(ignored);
+        }
+        caller.join();
+        return ended;
+    };
+    {
+        websocket::stream<tcp::socket> ws(clientIo);
+        ASSERT_TRUE(pumpedWhile(ws.next_layer(), [&] {
+            ws.next_layer().connect({asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(wsPort)});
+            ws.handshake("127.0.0.1", "/");
+        }));
+        pump([&] { return last_ != nullptr; });
+        ASSERT_TRUE(pumpedWhile(ws.next_layer(), [&] {
+            boost::system::error_code ignored;
+            ws.close(websocket::close_code::normal, ignored);
+        }));
+        const std::string line = disconnect();
+        EXPECT_EQ(line.substr(line.find(" ws ")), " ws 127.0.0.1, closed by the client");
+    }
+    lines_.clear();
+    last_ = nullptr;
+    websocket::stream<tcp::socket> dropped(clientIo);
+    ASSERT_TRUE(pumpedWhile(dropped.next_layer(), [&] {
+        dropped.next_layer().connect({asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(wsPort)});
+        dropped.handshake("127.0.0.1", "/");
+    }));
+    pump([&] { return last_ != nullptr; });
+    dropped.next_layer().set_option(asio::socket_base::linger(true, 0));
+    dropped.next_layer().close(); // the page or the network went away: no close frame
+    const std::string line = disconnect();
+    EXPECT_EQ(line.substr(line.find(" ws ")), " ws 127.0.0.1, closed by the client (connection reset)");
+}
+
+TEST_F(ActivityFixture, AServerCloseIsTheServers)
+{
+    asio::io_context clientIo;
+    tcp::socket client(clientIo);
+    client.connect({asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(endpoint_->tcpPort())});
+    pump([&] { return last_ != nullptr; });
+    last_->Close();
+    EXPECT_EQ(disconnect(), "22:14:03 disconnect #1 tcp 127.0.0.1, closed by the server");
 }
 
 TEST(Endpoint, ForbiddenPortFailsLoudly)

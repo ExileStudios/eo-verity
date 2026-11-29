@@ -154,6 +154,10 @@ std::string Client::init(int major, int minor, int patch, const std::string& hdi
 
 void Client::send(int family, int action, const std::string& data)
 {
+    // The database thread sleeps 25 ms of real time after each query, and a query of the same player and kind that
+    // comes in that time is dropped (S-DBDEDUPE). A reply reaches the test before that sleep ends, so a request sent at
+    // once (a second login) was dropped or not by the host's timing; each request waits for the thread to be idle.
+    world_.settle();
     count_ = (count_ + 1) % 10;
     std::string plain;
     plain += static_cast<char>(action);
@@ -274,6 +278,19 @@ World::World(Options options) : loop_(std::make_unique<Loop>())
     port::SetResumeService(nullptr);
     Loop* loop = loop_.get();
     port::SetDatabaseErrorLog([loop](const std::string& line) { loop->add(line); }, [] { return WorldClockMs(); });
+    port::SetActivityLog({});
+    if (options.activityLog) {
+        // the time of day of the world's clock (from midnight), so a line's stamp is the test's, never the host's
+        port::SetActivityLog([loop](const std::string& line) { loop->add("activity: " + line); },
+                             [] {
+                                 const long long seconds = WorldClockMs() / 1000 % 86400;
+                                 std::tm at{};
+                                 at.tm_hour = static_cast<int>(seconds / 3600);
+                                 at.tm_min = static_cast<int>(seconds / 60 % 60);
+                                 at.tm_sec = static_cast<int>(seconds % 60);
+                                 return at;
+                             });
+    }
     db::Config config;
     config.sqlitePath = database_.string();
     db::SetConfig(config);
@@ -346,6 +363,7 @@ World::~World()
     }
     Sysutils::SetLocalClock(nullptr);
     port::SetDatabaseErrorLog({});
+    port::SetActivityLog({});
     GUI = nullptr; // the original server frees no controller; the next World makes its own
     std::error_code ignored;
     fs::current_path(previousCwd_, ignored);
@@ -380,7 +398,9 @@ void World::tick(int fires)
 void World::settle()
 {
     // The database thread suspends itself when its queue is empty; until then its results come through Synchronize.
-    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    // The limit only catches a thread that never finishes: on a host busy with ctest -j and idle priority, a query
+    // and the thread's 25 ms sleep have taken over 2 s.
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (std::chrono::steady_clock::now() < end) {
         runPending();
         const bool idle =
@@ -390,7 +410,7 @@ void World::settle()
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    ADD_FAILURE() << "the database thread did not finish within 2 s";
+    ADD_FAILURE() << "the database thread did not finish within 30 s";
 }
 
 const std::vector<std::string>& World::log() const

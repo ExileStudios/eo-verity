@@ -46,7 +46,7 @@ const std::vector<FlowCommand>& Flows()
          verity::flows::folder::FolderFlow},
         {"proxy", "the original's once-per-12-seconds address rule, per client behind a trusted proxy",
          verity::flows::proxy::ProxyFlow},
-        {"resume", "the seamless reconnect: drops, a ban in the window, a restart under load",
+        {"resume", "the seamless reconnect: drops, a ban in the window, a restart under load, the activity log",
          verity::flows::resume::ResumeFlow},
         {"sql", "client text in the server's SQL: guild kicks and ranks, and a ban's hardware id",
          verity::flows::sql::SqlFlow},

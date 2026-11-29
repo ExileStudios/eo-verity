@@ -15,8 +15,10 @@ const WEB = resolve(dirname(fileURLToPath(import.meta.url)), '../../../client/we
 const SITE_SOURCE = readFileSync(resolve(WEB, 'verity-site.js'), 'utf8');
 const SETTINGS_SOURCE = readFileSync(resolve(WEB, 'verity-settings.js'), 'utf8');
 const SHIPPED_FILE = JSON.parse(readFileSync(resolve(WEB, 'verity-site.json'), 'utf8'));
+const NO_FIXES = { npcBalloonQueue: false, spellPopupGuard: false, discoverSpellTarget: false,
+  fkeySpellFallback: false, spellIconUntilCast: false };
 const SHIPPED = { client: { version: '0.0.28' }, drawing: { default: 'modern', playerChoice: true },
-  server: { path: '/' } };
+  fixes: NO_FIXES, server: { path: '/' } };
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 // verity-site.js on a page whose verity-site.json is `answer`: an object (the file's JSON), a string (a body that is
@@ -55,6 +57,8 @@ test('the shipped verity-site.json reads as the shipped settings, with no warnin
 
 test('every valid value is taken', async () => {
   const file = { client: { version: '0.3.29k' }, drawing: { default: 'classic', playerChoice: false },
+    fixes: { npcBalloonQueue: true, spellPopupGuard: true, discoverSpellTarget: true, fkeySpellFallback: true,
+      spellIconUntilCast: true },
     server: { path: '/game/' } };
   const site = await siteOf(file);
   assert.deepEqual(site.settings, file);
@@ -69,6 +73,14 @@ test('a wrong value keeps that option shipped, with a warning naming it; the oth
   assert.match(site.warnings[0], /"client\.version" must be one of \["0\.0\.28","0\.3\.29k"\], not "0\.2\.29"/);
   assert.match(site.warnings[1], /"drawing\.default"/);
   assert.match(site.warnings[2], /"drawing\.playerChoice" .* not "no"; true applies/);
+});
+
+test('the fixes: each true or false and off as shipped; a fix the file leaves out stays off', async () => {
+  const site = await siteOf({ fixes: { discoverSpellTarget: true, spellIconUntilCast: 'yes', unknownFix: true } });
+  assert.deepEqual(site.settings.fixes, { ...NO_FIXES, discoverSpellTarget: true });
+  assert.equal(site.warnings.length, 2);
+  assert.match(site.warnings[0], /"fixes\.spellIconUntilCast" must be one of \[true,false\], not "yes"; false applies/);
+  assert.match(site.warnings[1], /unknown option "fixes\.unknownFix"/);
 });
 
 test('a WebSocket path: "/" or plain segments, as the client checks it', async () => {

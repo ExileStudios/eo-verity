@@ -44,15 +44,20 @@ if(VERITY_SANITIZE)
             if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
                 message(FATAL_ERROR "UBSan needs clang-cl or a gcc/clang Linux build")
             endif()
-            add_compile_options(-fsanitize=undefined -fno-sanitize-recover=all)
+            # Every check but vptr: its runtime (clang_rt.ubsan_standalone_cxx) is built with the static C runtime
+            # (/MT), and the link of a /MD build fails on /failifmismatch RuntimeLibrary. vptr checks a member call
+            # or downcast through an object of the wrong dynamic type. The original units declare no virtual function
+            # and use no dynamic_cast, so what it would check is the port's own class code.
+            add_compile_options(-fsanitize=undefined -fno-sanitize=vptr -fno-sanitize-recover=all)
             # The runtime's architecture follows the target (the client's native build is x86, the server x64).
             if(CMAKE_SIZEOF_VOID_P EQUAL 4)
                 set(_verity_ubsan_arch i386)
             else()
                 set(_verity_ubsan_arch x86_64)
             endif()
+            # clang-cl names the vptr runtime in every object it builds with -fsanitize=undefined (a default library)
             add_link_options(clang_rt.ubsan_standalone-${_verity_ubsan_arch}.lib
-                clang_rt.ubsan_standalone_cxx-${_verity_ubsan_arch}.lib)
+                /nodefaultlib:clang_rt.ubsan_standalone_cxx-${_verity_ubsan_arch}.lib)
         endif()
     else()
         string(REPLACE ";" "," _verity_san "${VERITY_SANITIZE}")

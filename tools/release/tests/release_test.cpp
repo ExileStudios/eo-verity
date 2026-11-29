@@ -52,8 +52,10 @@ Files Server(const std::vector<std::string>& binaries)
                       "ELF binary " +
                       name;
     }
-    for (const std::string& path : ServerPresets()) {
-        files[path] = "; " + path + "\n";
+    for (const auto* list : {&ServerPresets(), &ServerPresets1_2()}) {
+        for (const std::string& path : *list) {
+            files[path] = "; " + path + "\n";
+        }
     }
     return files;
 }
@@ -64,7 +66,7 @@ Files Web()
     files["examples/setup.ini"] = "[CONNECTION]\nHost=eo.example.org\nPort=443\n";
     std::vector<std::string> paths = WebSite();
     paths.push_back("site/verity-present.js");
-    for (const auto* list : {&WebPresets(), &WebSite0329k()}) {
+    for (const auto* list : {&WebPresets(), &WebPresets1_2(), &WebSite0329k()}) {
         paths.insert(paths.end(), list->begin(), list->end());
     }
     paths.push_back(std::string(kSite0329k) + "/verity-present.js");
@@ -403,6 +405,7 @@ TEST(ReleasePresets, SiteFilesGoInTheWebPackageAndServerFilesInTheServerPackages
     const Layout layout(Repo());
     const Files site = PresetFiles(layout, {"setup.ini", "verity-site.json"});
     std::vector<std::string> expected = WebPresets();
+    expected.insert(expected.end(), WebPresets1_2().begin(), WebPresets1_2().end());
     std::sort(expected.begin(), expected.end());
     std::vector<std::string> got;
     for (const auto& [path, data] : site) {
@@ -415,6 +418,7 @@ TEST(ReleasePresets, SiteFilesGoInTheWebPackageAndServerFilesInTheServerPackages
     EXPECT_EQ(Checked(web, Merged(WithoutPresets(Web()), site), kVer), Problems{});
     const Files fragment = PresetFiles(layout, {"verity.ini.fragment", "README.txt"});
     std::vector<std::string> serverPresets = ServerPresets();
+    serverPresets.insert(serverPresets.end(), ServerPresets1_2().begin(), ServerPresets1_2().end());
     got.clear();
     for (const auto& entry : fragment) {
         got.push_back(entry.first);
@@ -453,10 +457,57 @@ TEST(ReleasePresets, BothServerPackagesShipEachPresetsReadmeFrom110)
         const Files without = Without(files, [&](const std::string& path) { return readmes.contains(path); });
         Problems missing;
         for (const std::string& path : readmes) {
-            missing.push_back(path + ": required and missing");
+            if (std::find(ServerPresets1_2().begin(), ServerPresets1_2().end(), path) == ServerPresets1_2().end()) {
+                missing.push_back(path + ": required and missing");
+            }
         }
         EXPECT_EQ(Sorted(Checked(package, without, "1.1.0")), Sorted(missing));
         EXPECT_EQ(Checked(package, As100(files), "1.0.0"), Problems{});
+    }
+}
+
+TEST(ReleasePresets, EveryFileAPresetsReadmeNamesIsInTheFolderAndThePackageItNames)
+{
+    // "What is here": each "<file>   Server package." or "<file>   Web package." line. The web package carries each
+    // README too, so a file its README places in the server packages is not in the web one by design.
+    const std::map<std::string, std::vector<std::string>> shippedBy = {{"Server", {"windows", "linux"}},
+                                                                       {"Web", {"web"}}};
+    for (const std::string& v : PresetVersions()) {
+        SCOPED_TRACE(v);
+        const fs::path folder = Repo() / "presets" / v;
+        std::map<std::string, std::string> named;
+        for (const std::string& line : tools::SplitLines(tools::ReadFile(folder / "README.txt"))) {
+            std::istringstream in(line);
+            std::vector<std::string> words;
+            for (std::string word; in >> word;) {
+                words.push_back(word);
+            }
+            if (line.starts_with("  ") && words.size() >= 3 && words[0].find('.') != std::string::npos &&
+                shippedBy.contains(words[1]) && words[2].starts_with("package")) {
+                named[words[0]] = words[1];
+            }
+        }
+        EXPECT_FALSE(named.empty()) << "no files named under What is here";
+        std::vector<std::string> onDisk;
+        for (const auto& entry : fs::directory_iterator(folder)) {
+            const std::string name = tools::AsUtf8(entry.path().filename().string());
+            if (name != "README.txt") {
+                onDisk.push_back(name);
+            }
+        }
+        std::sort(onDisk.begin(), onDisk.end());
+        std::vector<std::string> names;
+        for (const auto& entry : named) {
+            names.push_back(entry.first);
+        }
+        EXPECT_EQ(names, onDisk);
+        for (const auto& [name, where] : named) {
+            for (const std::string& key : shippedBy.at(where)) {
+                const std::vector<std::string> required = PackageOf(key).RequiredFor(std::nullopt);
+                EXPECT_NE(std::find(required.begin(), required.end(), "presets/" + v + "/" + name), required.end())
+                    << name << ": the README says the " << where << " package";
+            }
+        }
     }
 }
 
@@ -466,6 +517,45 @@ TEST(ReleasePresets, The0028PresetIs100sShippedFiles)
               tools::ReadFile(Repo() / "tools" / "release" / "web" / "setup.ini"));
     EXPECT_EQ(tools::ReadFile(Repo() / "presets" / "0.0.28" / "verity-site.json"),
               tools::ReadFile(Repo() / "client" / "web" / "verity-site.json"));
+}
+
+TEST(ReleasePresets, TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120)
+{
+    const fs::path base = Repo() / "presets" / "0.3.29k";
+    const fs::path extended = Repo() / "presets" / "0.3.29k-extended";
+    EXPECT_EQ(tools::ReadFile(extended / "setup.ini"), tools::ReadFile(base / "setup.ini"));
+    const tools::JsonValue baseSite = tools::ParseJson(tools::ReadFile(base / "verity-site.json"));
+    const tools::JsonValue site = tools::ParseJson(tools::ReadFile(extended / "verity-site.json"));
+    EXPECT_EQ(baseSite.find("fixes"), nullptr);
+    const tools::JsonValue* fixes = site.find("fixes");
+    ASSERT_NE(fixes, nullptr);
+    std::vector<std::string> on;
+    for (const auto& [name, value] : fixes->members) {
+        EXPECT_TRUE(value.kind == tools::JsonValue::Kind::Bool && value.boolean) << name;
+        on.push_back(name);
+    }
+    EXPECT_EQ(on, (std::vector<std::string>{"npcBalloonQueue", "spellPopupGuard", "discoverSpellTarget",
+                                            "fkeySpellFallback", "spellIconUntilCast"}));
+    tools::JsonValue rest = tools::JsonValue::Object();
+    for (const auto& [key, value] : site.members) {
+        if (key != "fixes") {
+            rest.set(key, value);
+        }
+    }
+    tools::JsonWriting sorted;
+    sorted.sortKeys = true;
+    EXPECT_EQ(tools::WriteJson(rest, sorted), tools::WriteJson(baseSite, sorted));
+    EXPECT_NE(tools::ReadFile(extended / "README.txt").find("show_others_tp"), std::string::npos);
+    // A 1.1.0 package is complete without the extended preset; a 1.2.0 one is not.
+    for (const auto& [key, files, added] : std::vector<std::tuple<std::string, Files, std::vector<std::string>>>{
+             {"web", Web(), WebPresets1_2()},
+             {"windows", Server({"verity-server.exe", "verity-dbtool.exe"}), ServerPresets1_2()}}) {
+        SCOPED_TRACE(key);
+        const Files without = Without(
+            files, [&](const std::string& path) { return std::find(added.begin(), added.end(), path) != added.end(); });
+        EXPECT_EQ(Checked(PackageOf(key), without, "1.1.0"), Problems{});
+        EXPECT_EQ(Sorted(Checked(PackageOf(key), without, "1.2.0")), Sorted(MissingAll(added)));
+    }
 }
 
 TEST(ReleasePresets, A100PackageIsCompleteWithoutThe110Files)

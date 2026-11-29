@@ -155,6 +155,26 @@ TEST_F(Resume, ResumingRotatesTheToken)
     EXPECT_EQ(resume(&d, second), "resume-result ok account=alice character=7");
 }
 
+// A drop holds the token for the window; the activity log asks, when the window is over, whether it was resumed.
+TEST_F(Resume, AnEndedConnectionTellsWhichTokenItHolds)
+{
+    const std::string token = playing(A);
+    const auto held = service_->ended(A);
+    ASSERT_TRUE(held.has_value());
+    EXPECT_EQ(*held, verity::resume::HashToken(token));
+    EXPECT_TRUE(service_->stillHeld(*held));
+    ASSERT_EQ(resume(B, token), "resume-result ok account=alice character=7");
+    EXPECT_FALSE(service_->stillHeld(*held)) << "claimed by the resuming connection";
+    ASSERT_TRUE(service_->takeGrant(B, 1));
+    ASSERT_TRUE(service_->enteredGame(B, 1, 7).has_value());
+    EXPECT_FALSE(service_->stillHeld(*held)) << "replaced once the resume completed";
+    int d = 0;
+    EXPECT_FALSE(service_->ended(&d).has_value()) << "never said hello";
+    playing(C);
+    EXPECT_TRUE(service_->onText(C, "logout").empty());
+    EXPECT_FALSE(service_->ended(C).has_value()) << "a logout holds nothing";
+}
+
 TEST_F(Resume, LogoutEndsTheToken)
 {
     const std::string token = playing(A);

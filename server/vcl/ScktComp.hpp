@@ -61,6 +61,17 @@ public:
     const std::string& v03Captcha() const { return v03Captcha_; }
     void setV03Captcha(std::string text) { v03Captcha_ = std::move(text); }
     int& v03Kills() { return v03Kills_; }
+    // A-ACTIVITY: what the connection's activity lines name, and how it ended.
+    struct Activity {
+        std::string account;
+        std::string character;      // in the game
+        bool resuming = false;      // a resume was granted: its login and entry are the resume's
+        bool closedByPeer = false;  // the client closed it (end of stream, or a WebSocket close)
+        int socketError = 0;        // the first socket error (a client's reset)
+        bool heldForResume = false; // its resume token is held for the window
+    };
+    Activity& activity() { return activity_; }
+    const Activity& activity() const { return activity_; }
 
 private:
     TServerSocket* server_;
@@ -70,6 +81,7 @@ private:
     bool v03_ = false;
     std::string v03Captcha_;
     int v03Kills_ = 0;
+    Activity activity_;
 };
 
 class TServerWinSocket : public TObject {

@@ -2,6 +2,7 @@
 // once by the application from config/verity.ini.
 #pragma once
 
+#include <ctime>
 #include <functional>
 #include <string>
 
@@ -55,6 +56,8 @@ int V03CaptchaRewardExp();
 bool V03BossBars();
 bool V03ItemLookup();
 bool V03Hotswap();
+// [v03] show_others_tp: A-V03-TPOTHERS (off by default).
+bool V03ShowOthersTp();
 
 // --- A-PWHASH: [security] password_hash. With legacy (the default) every function below gives the original's text
 // and behaviour exactly: the empty string, the mirrored password itself, the original comparison. ---
@@ -103,9 +106,35 @@ void SetDatabaseErrorLog(std::function<void(const std::string& line)> log, std::
 
 // The text with each control character (0x00 to 0x1F and 0x7F) written as \xNN, two capital hex digits (a newline is
 // \x0A), and every other byte as it is (the whisper's 0xFF break byte among them): one entry stays one line of the
-// chat log or error.log, whatever a client put in it. Text without a control character is unchanged.
+// chat log, error.log or the console, whatever a client put in it. Text without a control character is unchanged.
 std::string LogText(const std::string& text);
 AnsiString LogText(const AnsiString& text);
+
+// --- A-ACTIVITY: [server] activity_log, a console line per connection and session event (server/vcl/PortActivity.cpp).
+
+// Where the lines go: the console, as "[verity-server] ...", or a test. Empty (the default) is off: every call below
+// returns at once and nothing is recorded. Each line starts with the time of day, "22:14:03 ", from the host's local
+// clock, or from the given clock (a test's).
+void SetActivityLog(std::function<void(const std::string& line)> log, std::function<std::tm()> clock = {});
+bool ActivityLogOn();
+// A line as it is ("logout ..., resume window expired", main.cpp), and how a connection's lines name it: "#12
+// account=alice character=Bob".
+void ActivityLine(const std::string& line);
+std::string ActivityWho(const Scktcomp::TCustomWinSocket& socket);
+// The socket layer (ScktComp.cpp): a connection accepted; a socket error on it (the first is kept: a client's reset);
+// its end, once per connection, with who ended it. A logout line comes first when it had a character in the game,
+// unless its resume token is held for the window (Activity::heldForResume, set by main.cpp).
+void ActivityConnected(Scktcomp::TCustomWinSocket* socket);
+void ActivitySocketError(Scktcomp::TCustomWinSocket* socket, int code);
+void ActivityEnded(Scktcomp::TCustomWinSocket* socket);
+// A reply of the resume service (main.cpp): "resume ok" or "resume refused reason=...", never the token. A resumed
+// connection's login and entry into the game are the resume's own steps: they print no line of their own.
+void ActivityResumeReply(Scktcomp::TCustomWinSocket* socket, const std::string& frame);
+// The session (verity::activity::Sent), from what the units hold for it: an event's line; the login, whose account
+// the connection's later lines name; the entry into the game, whose character they name.
+void ActivitySession(Scktcomp::TCustomWinSocket* socket, const std::string& event, const std::string& detail = {});
+void ActivityLoggedIn(Scktcomp::TCustomWinSocket* socket, const std::string& account);
+void ActivityEnteredGame(Scktcomp::TCustomWinSocket* socket, const std::string& character);
 
 } // namespace verity::port
 
@@ -191,4 +220,24 @@ int BarberPrice(Player* player, int original_price);
 // every 0.3 player in the game on the map when the npc is a boss (its ENF boss value above 0); nothing otherwise.
 void BossHit(Packets* packets, int map_id, const Npc* npc, int damage);
 
+// A-V03-TPOTHERS: with [v03] show_others_tp on, OTHERS TP to the 0.3 players where the original tells others of the
+// same player's HP; nothing with it off. TpDrained after a player's TP drain (Effectcontrol.cpp) keeps its entry in
+// its map's list, as the HP drain's Map::hp_drain_others; SendTpDrains, after the drain's own packets, sends each
+// list to the 0.3 players on its map and empties it. TpRecovered after a heal item's TP (the item's amount): to the
+// 0.3 players nearby, as the heal item's HP (Server_BroadcastNearby).
+void TpDrained(Packets* packets, Player* player, int amount);
+void SendTpDrains(Packets* packets);
+void TpRecovered(Packets* packets, Player* player, int amount);
+
 } // namespace verity::v03
+
+// A-ACTIVITY: the session events of [server] activity_log, from the units' send (server/src/activity/Activity.cpp).
+namespace verity::activity {
+
+// At the top of Packets::Client_SendEncoded, for each packet sent to a connection: returns at once with the log off.
+// On, it reads the family, the action and the reply code (the data's first two bytes) and nothing else of the data:
+// LOGIN RESULT (ok, or refused with its code), ACCOUNT RESULT created, CHARACTER RESULT created and deleted, and
+// WELCOME RESULT enter game. The names come from the player's session, never from the packet.
+void Sent(Packets* packets, Player* player, unsigned char action, unsigned char family, const System::AnsiString& data);
+
+} // namespace verity::activity

@@ -114,6 +114,8 @@ using Setter = void (*)(Settings&, const std::string& value, const std::string& 
 const std::map<std::string, Setter>& keys()
 {
     static const std::map<std::string, Setter> table = {
+        {"server.activity_log",
+         [](Settings& s, const std::string& v, const std::string& w) { s.activityLog = parseBool(v, w); }},
         {"server.licence",
          [](Settings& s, const std::string& v, const std::string& w) { s.licence = parseBool(v, w); }},
         {"server.tick_ms",
@@ -307,6 +309,8 @@ const std::map<std::string, Setter>& keys()
          [](Settings& s, const std::string& v, const std::string& w) { s.v03.itemLookup = parseBool(v, w); }},
         {"v03.hotswap",
          [](Settings& s, const std::string& v, const std::string& w) { s.v03.hotswap = parseBool(v, w); }},
+        {"v03.show_others_tp",
+         [](Settings& s, const std::string& v, const std::string& w) { s.v03.showOthersTp = parseBool(v, w); }},
     };
     return table;
 }

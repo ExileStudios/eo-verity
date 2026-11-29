@@ -103,6 +103,8 @@ public:
         versions::ClientSet clients;    // the default: 0.0.28 alone, as 1.0.0
         versions::V03Settings v03;      // [v03], defaults
         bool refusedStepRefresh = true; // [server] refused_step_refresh
+        bool activityLog = false;       // [server] activity_log: its lines go to log() as "activity: HH:MM:SS ...", the
+                                        // time of day of the world's clock
         WorldData data;                 // the pub records (one class by default)
         // Runs on the new database before the server opens it (a schema change, a trigger, rows).
         std::function<void(const std::filesystem::path& sqlite)> prepareDatabase;

@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "Tmainform.h"
+#include "Fixes.h"
 #include "Ctrl_game.h"
 #include "Ctrl_menu.h"
 #include "Ctrl_paperdoll.h"
@@ -3030,9 +3031,8 @@ void Mouser::HandleMouseDown(int click_x, int click_y, int button)
                                     if (MainForm->animation->interface_controller->spells->selected_spell_type == 3)
                                     {
                                         NpcValue *spell_npc_value = MainForm->npc_values->GetNpc(target_npc_id - 1);
-                                        MainForm->animation->popup->Show(230, 244, spell_npc_value->element_weakness,
-                                            spell_npc_value->name);
-                                        popup_shown = true;
+                                        // verity: no popup for an npc not in the npc file (A031)
+                                        popup_shown = VerityShowWeaknessPopup(spell_npc_value);
                                     }
                                     int caster_id = MainForm->net_client->GetPlayerId();
                                     SkillValue *npc_spell_shout =

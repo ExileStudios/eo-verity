@@ -44,6 +44,23 @@
       // Whether the player may change it from the gear menu; false keeps every player on the site's default.
       playerChoice: { ...oneOf(true, false), shipped: true },
     },
+    fixes: {
+      // The 0.3.29K client's opt-in fixes (client/adapt/Fixes.h; docs/client/ADAPTATIONS.md, A030-A034), each off as
+      // shipped: off plays as the original did, its faults included. The 0.0.28 client has none of these and ignores
+      // them. npcBalloonQueue: an npc speaking while its balloon shows no longer ends in a fault (our 0.3.29L).
+      npcBalloonQueue: { ...oneOf(true, false), shipped: false },
+      // spellPopupGuard: a discover spell at an npc missing from the npc file shows no popup instead of a fault
+      // (0.3.29L).
+      spellPopupGuard: { ...oneOf(true, false), shipped: false },
+      // discoverSpellTarget: a discover spell takes a target and shows the npc's weakness (0.3.29L).
+      discoverSpellTarget: { ...oneOf(true, false), shipped: false },
+      // fkeySpellFallback: F1 to F8 with an empty hotkey cast the spell in that column of the spell panel, Shift the
+      // second row (0.3.29M).
+      fkeySpellFallback: { ...oneOf(true, false), shipped: false },
+      // spellIconUntilCast: the armed-spell icon on the map stays until the spell is cast or dropped (a player's
+      // suggestion).
+      spellIconUntilCast: { ...oneOf(true, false), shipped: false },
+    },
     server: {
       // The path of the game server's WebSocket, after setup.ini's Host= and Port=: "/" for a server reached
       // directly, or the path a reverse proxy forwards (the server's ws_path). The scheme follows the page: wss://

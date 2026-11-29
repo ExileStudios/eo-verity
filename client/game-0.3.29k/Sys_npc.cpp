@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "Tmainform.h"
+#include "Fixes.h"
 #include "Gfx_balloon.h"
 #include "Gfx_npc.h"
 #include "Gfx_game.h"
@@ -177,11 +178,14 @@ void Npc::ShowNextBalloon()
     if (queued_balloon_count > 0)
     {
         ShowBalloon(name, queued_balloon_lines[0], queued_balloon_styles[0]);
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < 5; i++)
         {
             queued_balloon_lines[i] = queued_balloon_lines[i + 1];
             queued_balloon_styles[i] = queued_balloon_styles[i + 1];
         }
+        // verity: off, the original's sixth move, which read one past the queue (fixes.npcBalloonQueue, A030)
+        if (!VerityFixOn(VerityFix::NpcBalloonQueue))
+            VerityOriginalSixthBalloonMove(queued_balloon_lines, queued_balloon_styles, queued_balloon_count);
         queued_balloon_count--;
     }
 }

@@ -51,6 +51,12 @@ Programs: `g` client_game_tests, `k` client_game_tests_0329k, `c` client_tests.
 | A027 | G/MenuTest03.cpp (k) "K's window menu: ..."; T/dfm_test.cpp `ClientDevDfm.EventsBindToFormMethodsAndOnCreateRunsLast` |
 | A028 | G/PubTest.cpp (k) "Pub files: the npc file..." (saved in pub/, read back); the separator: gate (*) |
 | A029 | G/HunkTest03.cpp (k) "A029: the player menu names no player until one is opened..." |
+| A030 | G/FixesTest03.cpp (k) "A030 npcBalloonQueue: on, ..." and "A030 npcBalloonQueue: off, ..." |
+| A031 | G/FixesTest03.cpp (k) "A031 spellPopupGuard: ..." (`VerityShowWeaknessPopup`; the click around it: gate) |
+| A032 | G/FixesTest03.cpp (k) "A032 discoverSpellTarget: ..." (through `UseSpell`) |
+| A033 | G/FixesTest03.cpp (k) "A033 fkeySpellFallback: ..." (through `UseHotkey` and `UseSlot`) |
+| A034 | G/FixesTest03.cpp (k) "A034 spellIconUntilCast: ..." (`IsTargetIconShown` through `UseSpell`, `Tick`, `CancelCast`); the draw: gate |
+| A035 | G/FixesTest03.cpp (k) "A035: the others' TP shows ..."; the dispatch line: gate |
 | No Forte | T/font_faces_test.cpp `ClientDevKFontFaces.*` |
 
 (*) Windows also opens `.\pub\dtn001.enf` as `pub/dtn001.enf`, natively and in node's NODERAWFS, so only the
@@ -117,7 +123,8 @@ browser's file system shows the old separator failing (k-mobile-controls.steps).
 | Play build: LAN | N/ConnectionGuardTest.cpp (c) "the play build also allows private and link-local IPv4..." |
 | Operator build | N/ConnectionGuardTest.cpp (c) "the operator build allows any..."; N/WebSocketUrlTest.cpp |
 | Seamless reconnect | N/ResumeTest.cpp (c), all six cases |
-| Site settings file | U/site-settings, the first six cases and "no choice kept: the shipped Modern..." |
+| Site settings file | U/site-settings, the first six cases, "the fixes: each true or false..." and "no choice kept: the shipped Modern..." |
+| Fixes from the page (`Module.verityFixes`) | gate: read by Fixes.cpp's EM_JS in the loaded page; the setting itself: as A030-A034 |
 | Browser can't run it | gate: `canRunGame` is inside verity-loader.js's start-up (unsupported.mjs) |
 | Release fonts | client/tools/assets/tests (assets_tests: `--fonts`, `--out`); tools/release/tests/release_test.cpp, fonts_test.cpp |
 
@@ -125,6 +132,9 @@ browser's file system shows the old separator failing (k-mobile-controls.steps).
 
 | item | covered by |
 | --- | --- |
+| Unreleased: K's opt-in fixes | as A030-A034; the `fixes` section: U/site-settings "the fixes: each true or false..." |
+| Unreleased: others' TP | as A035 |
+| Unreleased: `presets/0.3.29k-extended` | tools/release/tests/release_test.cpp `TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120` |
 | 1.1.0 K in the browser, `client.version` | U/persist-mount "each client's program and assets folder..." |
 | 1.1.0 K's window menu | U/site-settings "0.3.29K's window menu: a corner button..."; G/MenuTest03.cpp |
 | 1.1.0 K's setup.ini keys, reads a 0.0.28 file | G/ConfigTest03.cpp (k), all three cases |
@@ -150,5 +160,3 @@ browser's file system shows the old separator failing (k-mobile-controls.steps).
   test, controls-sit) and `verity-present.js` have no unit test; only the e2e flows cover them.
 - `verity-sw.js` has no test of any kind.
 - `canRunGame` cannot be loaded apart from verity-loader.js's start-up without editing that file.
-- verity-clientdev check's `TEST_PROGRAMS` is `("client_tests", "client_game_tests")`, and its `build_and_test` builds without
-  `--client 0.3.29k`: `client_game_tests_0329k` is never built or run by the gate.

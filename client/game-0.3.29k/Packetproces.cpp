@@ -3,6 +3,7 @@
 
 #include "Packetproces.h"
 #include "Tmainform.h"
+#include "OthersTp.h"
 #include "Ctrl_chat.h"
 #include "Ctrl_menu.h"
 #include "Ctrl_priest.h"
@@ -4887,6 +4888,9 @@ void PacketProcessor::DispatchPacket(int action, int family, String packet)
                 MainForm->map->AcceptPendingWarp();
         }
     }
+    // verity: the other players' TP drains and recoveries (docs/server/PROTOCOL-EXT.md, A035)
+    if (family == kVerityFamilyTp)
+        VerityShowOthersTp(action, packet);
 }
 
 // Opens a player's book: six texts, the class, then one line per token until an empty one.

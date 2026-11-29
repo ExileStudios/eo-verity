@@ -174,7 +174,7 @@ TEST(EoClient, ARequestWithNoReplyIsSentAgainAndTheLateCopyIsDropped)
     Session s = Session::Tcp("127.0.0.1", listener.port());
     s.Init();
     RequestOptions options;
-    options.every = Seconds(0.3);
+    options.silence = Seconds(0.3);
     EXPECT_EQ(s.Request(OP_LOGIN, AC_REQUEST, "x", options), "a");
     EXPECT_EQ(s.Expect(OP_LOGIN, AC_RESULT), "next");
     server.join();

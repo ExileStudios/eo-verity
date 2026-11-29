@@ -14,7 +14,8 @@ change the game code needed is recorded with its reason and the test that proves
 - **Play in the browser.** The client runs as WebAssembly in current Chrome, Edge, Firefox and Safari, with nothing
   to install.
 - **Run the server anywhere.** Windows, Linux or [Docker](docs/server/DOCKER.md), with SQLite or MariaDB/MySQL.
-- **Two game versions.** 0.0.28 and 0.3.29K, chosen by a server setting that can also allow both at once.
+- **Two game versions.** 0.0.28 and 0.3.29K are each supported, chosen by a server setting, with drop-in
+  presets: base 0.0.28, base 0.3.29K and extended 0.3.29K.
 - **Phones and tablets.** Touch controls, plus buttons that open the phone's keyboard and hold Shift.
 - **Faithful by proof.** Every change to the original game code is listed in the ADAPTATIONS files with its test.
 - **Ready for AI-assisted development.** [AGENTS.md](AGENTS.md) gives coding agents the project's rules, pitfalls
@@ -41,8 +42,10 @@ Run them from the repository's root. The bootstrap build needs only CMake and a 
 Studio finds its own). `verity-test` needs no game data, no browser and no special prompt (it loads Visual Studio's
 environment itself). It runs the server's `ctest` suite too, all but the tests that open a socket or start a process.
 The first build downloads pinned, hash-checked dependencies; after that it needs no network. On a fresh clone the
-first run takes about 11 minutes, later runs about 2. The browser and release tests are separate;
-[AGENTS.md](AGENTS.md) says when to run them.
+first run takes about 11 minutes, later runs about 2. Before it configures anything, `verity-test` checks the tools as
+`verity-doctor` does and stops with the fix if one is missing (such as `clang-cl` not on `PATH`); if an earlier build
+folder's cache names a compiler that is no longer there, it says so, and `verity-test --fresh` configures that folder
+from the start. The browser and release tests are separate; [AGENTS.md](AGENTS.md) says when to run them.
 
 ## Supported versions
 
@@ -50,9 +53,9 @@ first run takes about 11 minutes, later runs about 2. The browser and release te
 | --- | --- | --- | --- |
 | 0.0.28 (the default) | `0.0.28` | [presets/0.0.28](presets/0.0.28) | your 0.0.28 client's data and the original server's data folder (its `config/`, `maps/`, `pub/`, `quests/`) |
 | 0.3.29K | `0.3.29` | [presets/0.3.29k](presets/0.3.29k) | the same two, plus your 0.3.29K client's folder |
+| 0.3.29K, extended | `0.3.29` | [presets/0.3.29k-extended](presets/0.3.29k-extended): the client's opt-in fixes and the other players' TP | the same as 0.3.29K |
 
-`0.0.28, 0.3.29` serves both clients from one server and one world. The server setting writes 0.3.29K as `0.3.29`,
-and folder names write it as `0.3.29k`.
+The server setting writes 0.3.29K as `0.3.29`, and folder names write it as `0.3.29k`.
 [docs/OPERATING.md](docs/OPERATING.md#choosing-a-game-version) has the steps for each.
 
 ## Repository layout

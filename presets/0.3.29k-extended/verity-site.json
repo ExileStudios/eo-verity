@@ -1,0 +1,19 @@
+{
+  "client": {
+    "version": "0.3.29k"
+  },
+  "drawing": {
+    "default": "modern",
+    "playerChoice": true
+  },
+  "fixes": {
+    "npcBalloonQueue": true,
+    "spellPopupGuard": true,
+    "discoverSpellTarget": true,
+    "fkeySpellFallback": true,
+    "spellIconUntilCast": true
+  },
+  "server": {
+    "path": "/"
+  }
+}

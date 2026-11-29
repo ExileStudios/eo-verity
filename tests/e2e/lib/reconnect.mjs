@@ -13,6 +13,9 @@
 //                         prints how long the resume took after the new server listened, and fails unless the chat
 //                         panel shows exactly the lines it showed while the client was trying (the player's chat
 //                         lives through the login again)
+//   call:resume-tokens-0  waits up to 5 s until the server's database holds no resume token, and fails if one is
+//                         left: after a logout (the player left the game) the server deleted it, holding nothing
+//   call:resume-tokens-1  the same until it holds exactly one (in game, or held for a resume after a drop)
 // While the old server is gone, each hook saves the game's frame to OUT/reconnecting-HOOK.png: the game's own box
 // (the lost-connection box's title, the reconnecting text, no button) over the game.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -69,6 +72,28 @@ export function setBanned(root, account, banned) {
   } finally {
     db.close();
   }
+}
+
+/** How many resume tokens the server's database holds (docs/server/SCHEMA.md, endl_resume_tokens). */
+export function resumeTokens(root) {
+  const db = new DatabaseSync(join(root, 'data', 'endless_db.sqlite'), { readOnly: true });
+  try {
+    return db.prepare('SELECT COUNT(*) AS n FROM endl_resume_tokens').get().n;
+  } finally {
+    db.close();
+  }
+}
+
+/** Waits up to 5 s for the database to hold `wanted` resume tokens; throws with the count it saw last. */
+async function expectTokens(root, wanted) {
+  const until = Date.now() + 5000;
+  let seen = resumeTokens(root);
+  while (seen !== wanted && Date.now() < until) {
+    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+    seen = resumeTokens(root);
+  }
+  console.log(`resume tokens in the server's database: ${seen}`);
+  if (seen !== wanted) throw new Error(`the server holds ${seen} resume token(s), not ${wanted}`);
 }
 
 /** Changes the item file's id bytes (its rid, which the welcome reply and the resume compare). */
@@ -148,6 +173,8 @@ export function reconnectHooks(holder, outDir, logs, { account = 'tester' } = {}
       holder.game.command('shutdown');
       console.log(`server exited ${await holder.game.exited} after shutdown`);
     },
+    'resume-tokens-0': () => expectTokens(holder.game.root, 0),
+    'resume-tokens-1': () => expectTokens(holder.game.root, 1),
     'reconnect-wait': async (page) => {
       await waitForReconnect(page);
       if (!holder.listeningAt) return;

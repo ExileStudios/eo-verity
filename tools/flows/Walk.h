@@ -40,7 +40,9 @@ inline constexpr Seconds kDeadline{90.0};
 
 // A character's columns to set: a number or text each.
 using Columns = std::vector<std::pair<std::string, Value>>;
-// The character that hunts snakes: constitution 40 and 60 HP.
+// The character that hunts snakes: enough HP to outlive any hunt. With constitution 40 and 60 HP the snakes around it
+// killed it in one run in six: the server warped it to the respawn map (MAP REQUEST), and the hunt saw no more
+// snakes. Max HP is the base plus constitution x 1.25 below level 10 (Player::CalculateHP_TP_SP), so at least 500.
 Columns Fighter();
 
 struct Npc {
@@ -58,7 +60,8 @@ struct View {
     const Npc* Find(long long index) const;
 };
 // Refresh_BuildReply: the player count, a break, each player (name, a break, 46 bytes, a break), then each npc (index
-// 1, id 2, x 1, y 1, direction 1) up to a break, then the items. Throws FlowError when it does not list `name`.
+// 1, id 2, x 1, y 1, direction 1) up to a break, then the items. Throws FlowError when it does not list `name` (the
+// player has left the map: died, or warped).
 View ParseRefresh(std::string_view data, std::string_view name);
 
 // The first one-npc spawn of the slowest kind, as MapContainer::LoadMaps reads a map file: (map, x, y).

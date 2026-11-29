@@ -96,8 +96,12 @@ public:
     bool takeGrant(Key connection, int accountIdent);
     // The connection entered the game (WELCOME MSG answered): the token frame to send, when it asked for one.
     std::optional<std::string> enteredGame(Key connection, int accountIdent, int characterId);
-    // The connection ended, for any reason: its live token gets its window; its grant ends.
-    void ended(Key connection);
+    // The connection ended, for any reason: its live token gets its window; its grant ends. The token's hash when
+    // one is held for the window (a drop, not a logout), for stillHeld.
+    std::optional<std::string> ended(Key connection);
+    // The token ended() held was never resumed: it is still stored and no connection has claimed it. Throws
+    // db::Error.
+    bool stillHeld(const std::string& tokenHash);
     // The account's password changed: its tokens end.
     void passwordChanged(int accountIdent);
     // The server began to shut down (restart, stop or shutdown): every resume from now on is refused with

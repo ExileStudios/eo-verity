@@ -6,7 +6,8 @@
 //   1. cmake configure and build of one preset (windows-clang on Windows, linux-clang elsewhere).
 //   2. ctest on that build, without the suites that open a socket or start a server (kExcluded; verity-check's gate
 //      runs them on every preset): the compat runtime against the C++Builder 5 measurements, the server's new code,
-//      the original units' rules, and world_tests, the whole server in the test process driven through its packets.
+//      the original units' rules, world_tests, the whole server in the test process driven through its packets, and
+//      programs_tests, verity-dbtool's and verity-server's own start-up work on temporary folders.
 // Nothing here needs the game data, the archive, a network or a port. A gtest test that skipped is printed as
 // "SKIPPED: <test>: needs <input>", those that need the same input on one line. The last line is
 // "server: OK (<seconds> s)" (exit 0) or "server: FAILED: <step>" (exit 1).

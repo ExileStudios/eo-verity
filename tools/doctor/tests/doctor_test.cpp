@@ -39,6 +39,50 @@ TEST(Doctor, AMissingToolFailsAndSaysHowToGetIt)
     EXPECT_TRUE(Has(r.text, "how: "));
 }
 
+TEST(Doctor, APathWithoutClangClSaysTheLlvmVersionAndThePathLine)
+{
+    if (!kWindows) {
+        GTEST_SKIP() << "the server presets use clang-cl on Windows";
+    }
+    const Report r = Diagnose({"--for", "server"}, FullMachine({"clang-cl"}));
+    EXPECT_EQ(r.code, 1);
+    EXPECT_TRUE(Has(r.text, "MISS clang-cl (server presets): clang-cl not on PATH"));
+    EXPECT_TRUE(Has(r.text, "LLVM 23.1.5 (VERITY_LLVM, default C:/Tools/llvm-23.1.5)"));
+    EXPECT_TRUE(Has(r.text, "PowerShell: $env:PATH = \"/tools/llvm/bin;$env:PATH\""));
+    EXPECT_TRUE(Has(r.text, "Git Bash: export PATH=\"/tools/llvm/bin:$PATH\""));
+    EXPECT_TRUE(Has(r.text, "CMakePresets.json"));
+    const std::vector<Result> missing = MissingFor(FullMachine({"clang-cl"}), {"server"});
+    ASSERT_EQ(missing.size(), 1U);
+    EXPECT_EQ(missing[0].name, "clang-cl (server presets)");
+    EXPECT_TRUE(MissingFor(FullMachine({"clang-cl"}), {"client-web"}).empty());
+}
+
+TEST(Doctor, TheBashLineTurnsADrivePathIntoGitBashs)
+{
+    EXPECT_TRUE(Has(ClangClHint("C:/Tools/llvm-23.1.5"), "export PATH=\"/c/Tools/llvm-23.1.5/bin:$PATH\""));
+}
+
+TEST(Doctor, ACacheNamesACompilerThatResolvesOrNot)
+{
+    Machine m = FullMachine();
+    m.files[Key(test::Joined({"/b/ok", "CMakeCache.txt"}))] = "CMAKE_C_COMPILER:FILEPATH=/tools/chrome\n";
+    m.files[Key(test::Joined({"/b/bare", "CMakeCache.txt"}))] = "CMAKE_CXX_COMPILER:STRING=clang-cl\n";
+    m.files[Key(test::Joined({"/b/gone", "CMakeCache.txt"}))] =
+        "CMAKE_C_COMPILER:FILEPATH=/gone/cc\r\nCMAKE_C_FLAGS:STRING=\nCMAKE_CXX_COMPILER:FILEPATH=\n";
+    // a bare name beside the configure's compiler record: what `cmake --preset` leaves in a configured folder
+    m.files[Key(test::Joined({"/b/preset", "CMakeCache.txt"}))] =
+        "CMAKE_CACHE_MAJOR_VERSION:INTERNAL=3\nCMAKE_CACHE_MINOR_VERSION:INTERNAL=30\n"
+        "CMAKE_CACHE_PATCH_VERSION:INTERNAL=0\nCMAKE_CXX_COMPILER:UNINITIALIZED=clang-cl\n";
+    m.files[Key(test::Joined({"/b/preset", "CMakeFiles", "3.30.0", "CMakeCXXCompiler.cmake"}))] = "";
+    const std::vector<StaleCache> found = StaleCaches(m, {"/b/ok", "/b/bare", "/b/gone", "/b/none", "/b/preset"});
+    ASSERT_EQ(found.size(), 2U);
+    EXPECT_EQ(found[0].folder, "/b/bare");
+    EXPECT_EQ(found[0].entry, "CMAKE_CXX_COMPILER = clang-cl");
+    EXPECT_EQ(found[0].why.substr(0, found[0].why.find(':')), "a bare name");
+    EXPECT_EQ(found[1].folder, "/b/gone");
+    EXPECT_EQ(found[1].why, "that file is gone");
+}
+
 TEST(Doctor, AnOldVersionFails)
 {
     Machine m = FullMachine();

@@ -47,7 +47,7 @@ if(VERITY_BUILD_TESTS)
         client/tests/font_faces_test.cpp)
     target_include_directories(devtools_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/lib/tests")
     # liblzma: the archive tests make an xz to read
-    target_link_libraries(devtools_tests PRIVATE verity_check verity_doctor verity_suite verity_release verity_flowlib
+    target_link_libraries(devtools_tests PRIVATE verity_check verity_suite verity_release verity_flowlib
         verity_clientdev LibLZMA::LibLZMA GTest::gtest GTest::gtest_main)
     # the suite's tests run CMake's command mode as their halves; the release's read the repository (its presets,
     # VERSION, CHANGELOG.md and the cached free fonts), and the flows' server tests run toollib's child_echo as their

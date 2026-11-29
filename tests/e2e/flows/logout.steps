@@ -1,0 +1,18 @@
+# Leaving the game on purpose ends the resume token at once (docs/server/PROTOCOL-EXT.md, "The token"): in game after
+# new-player.steps, run with --server (the token check reads that server's database, lib/reconnect.mjs):
+#   client.mjs <build> --server --steps-file flows/new-player.steps --steps-file flows/logout.steps
+# The corner close button and its OK (Sys_mouse.cpp, ConfirmAction_Logout; the box at 190,100, OK at +90..178,
+# +83..109) take the player to the menu: the client sends `logout`, then closes, and the server holds nothing for a
+# resume. (A drop, or a page closed or left, sends nothing: the token is held; mobile-away.steps resumes one.)
+
+# In game the server keeps the connection's token.
+call:resume-tokens-1
+click:418,197
+wait:1000
+click:610,20
+wait:1500
+click:324,196
+packet:out text logout@10
+call:resume-tokens-0
+wait:2000
+shot:logged-out

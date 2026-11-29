@@ -1,0 +1,17 @@
+# 0.3.29K (logout.steps for 0.0.28, the same checks): leaving the game on purpose ends the resume token at once. In
+# game after k-new-player.steps:
+#   client.mjs <K build> --server --server-setting game.clients=0.3.29 --steps-file flows/k-new-player.steps
+#     --steps-file flows/k-logout.steps
+# K's corner close button is at 594..623, 333..349 (client/game-0.3.29k/Sys_mouse.cpp, ConfirmAction_Logout); its box
+# is the 0.0.28 one, OK at 324,196.
+
+call:resume-tokens-1
+click:418,197
+wait:1000
+click:608,340
+wait:1500
+click:324,196
+packet:out text logout@10
+call:resume-tokens-0
+wait:2000
+shot:logged-out

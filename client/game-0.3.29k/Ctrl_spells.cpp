@@ -3,6 +3,7 @@
 
 #include "Ctrl_spells.h"
 #include "Tmainform.h"
+#include "Fixes.h"
 #include "Ctrl_game.h"
 #include "Ctrl_interface.h"
 #include "Ctrl_musician.h"
@@ -743,6 +744,38 @@ void SpellController::RestoreLayout()
     unused_reset_flag = true;
 }
 
+// verity: a spell key (0.2.29's UseSlot, our 0.3.29M build; fixes.fkeySpellFallback, A033): uses the spell in
+// that column and row of the grid, or reports an empty cell. F1 to F8 reach it when their hotkey is empty.
+void SpellController::UseSlot(int col, int row)
+{
+    if (drag_started && is_dragging)
+        CancelDrag();
+    col--;
+    // The keys reach the top two rows of the grid, whatever the scroll position
+    row--;
+    char found = false;
+    for (vector<SpellItem>::iterator it = spells.begin(); it != spells.end(); it++)
+    {
+        if (col == it->grid_x && row == it->grid_y)
+        {
+            UseSpell(it->spell_id, 9);
+            found = true;
+            break;
+        }
+    }
+    if (!found)
+    {
+        awaiting_target = false;
+        selected_spell_id = -1;
+        selected_spell_icon = -1;
+        MainForm->animation->interface_controller->ShowStatusMessage(StatusCategory_Warning,
+            MainForm->strings->GetText(GameText_NothingWasSelectedNo));
+    }
+    MainForm->redraw_needed = true;
+    selection_dirty = true;
+    is_dirty = true;
+}
+
 // Starts casting a spell when it has cooled down, the mana covers it and the character is free to act.
 // A bard spell opens the musician window when an instrument is held; the rest show the chant and begin the cast.
 int SpellController::UseSpell(int spell_id, int unused)
@@ -808,7 +841,8 @@ int SpellController::UseSpell(int spell_id, int unused)
                 MainForm->animation->musician->Open();
             return 1;
         }
-        if (spell_type == 3)
+        // verity: on, a discover spell goes on to take a target (fixes.discoverSpellTarget, A032)
+        if (spell_type == 3 && !VerityFixOn(VerityFix::DiscoverSpellTarget))
             return 1;
         if (target_type == 0 || target_type == 2)
         {
@@ -896,6 +930,16 @@ void SpellController::CancelCast()
 {
     if (is_casting)
         is_casting = false;
+}
+
+// verity: the map's armed-spell icon (fixes.spellIconUntilCast, A034). The original's: while a spell waits for its
+// target. On, also while the cast at an npc or a player counts down, until it is sent or dropped.
+bool SpellController::IsTargetIconShown()
+{
+    if (awaiting_target)
+        return true;
+    return VerityFixOn(VerityFix::SpellIconUntilCast) && is_casting &&
+        (cast_target_kind == CastTarget_Npc || cast_target_kind == CastTarget_Player);
 }
 
 void SpellController::ClearSelection()

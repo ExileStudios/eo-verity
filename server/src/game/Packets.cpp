@@ -2679,6 +2679,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                         this->Server_BroadcastToParty(player, AC_UPDATE, OP_GROUP, heal_msg);
                     }
                 }
+                verity::v03::TpRecovered(this, player, tp); // A-V03-TPOTHERS
                 this->Player_FireQuestTriggers(player, QuestCondition_AnyEvent, 0);
                 return true;
             }
@@ -8141,6 +8142,7 @@ void Packets::Client_SendEncoded(Player *player, unsigned char action, unsigned 
     }
     if (!player->removing)
     {
+        verity::activity::Sent(this, player, action, family, data); // A-ACTIVITY
         char family_byte = family;
         char action_byte = action;
         String packet = String(action_byte);

@@ -328,6 +328,11 @@ int main(int argc, char** argv)
 
     // Application->CreateForm(__classid(TGUI), &GUI): construct, stream the .dfm, then OnCreate.
     GUI = new TGUI(Application);
+    // A-ACTIVITY: a line per connection and session event, with [server] activity_log = on.
+    if (settings.activityLog) {
+        verity::port::SetActivityLog([](const std::string& line) { log(line); });
+        log("activity log: on");
+    }
     if (settings.debugLog) {
         endpoint.setDebugLog([](const std::string& line) { log("debug: " + line); });
     }
@@ -336,13 +341,32 @@ int main(int argc, char** argv)
     GUI->server->setExtensionHandlers(
         [&resume](TCustomWinSocket* socket, const std::string& text) {
             for (std::string& reply : resume->onText(&socket->connection(), text)) {
+                verity::port::ActivityResumeReply(socket, reply);
                 socket->connection().sendText(std::move(reply));
             }
         },
-        [&resume](TCustomWinSocket* socket) {
-            if (resume) {
-                resume->ended(&socket->connection());
+        [&resume, &io](TCustomWinSocket* socket) {
+            if (!resume) {
+                return;
             }
+            const auto held = resume->ended(&socket->connection());
+            if (!held || !verity::port::ActivityLogOn()) {
+                return;
+            }
+            // A-ACTIVITY: a drop held for resume is no logout yet. The window's end, with the token unclaimed, is.
+            socket->activity().heldForResume = true;
+            auto window =
+                std::make_shared<asio::steady_timer>(io, std::chrono::seconds(resume->settings().windowSeconds + 1));
+            window->async_wait([window, &resume, token = *held,
+                                who = verity::port::ActivityWho(*socket)](const boost::system::error_code& ec) {
+                try {
+                    if (!ec && resume && resume->stillHeld(token)) {
+                        verity::port::ActivityLine("logout " + who + ", resume window expired");
+                    }
+                } catch (const std::exception& e) {
+                    log(std::string("resume: ") + e.what());
+                }
+            });
         });
     timers.setMainTimer(GUI->timer);
 #if defined(VERITY_TEST_HOOKS)

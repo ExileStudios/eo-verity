@@ -54,6 +54,10 @@ struct V03Settings {
     bool bossBars = true;
     bool itemLookup = true;
     bool hotswap = true;
+    // A-V03-TPOTHERS: other players' TP drain and TP recovery, which the stock K draws only for its own player. On, a
+    // 0.3 connection is sent OTHERS TP (family 200, action 18; docs/server/PROTOCOL-EXT.md) where the server tells
+    // others of the same player's HP: a map's drain and a heal item. Off, the default, is the original's packets.
+    bool showOthersTp = false;
     bool operator==(const V03Settings&) const = default;
 };
 inline constexpr int kAccountReplyTimeoutMinS = 10;

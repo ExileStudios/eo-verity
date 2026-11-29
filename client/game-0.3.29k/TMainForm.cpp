@@ -2429,7 +2429,7 @@ void TMainForm::RenderGame_ViewPort_Frame()
         status_icon_x += 18;
         icon_count++;
     }
-    if (animation->interface_controller->spells->awaiting_target)
+    if (animation->interface_controller->spells->IsTargetIconShown()) // verity: A034
         MainForm->blitter->AlphaBlt(602, icon_y, OffscreenSurface, gfx->interface_graphics->status_icons,
             &gfx->interface_graphics->GetStatusIconRect(StatusIcon_SpellTarget, false), 140);
     animation->interface_controller->game_bars->MarkDirty();

@@ -22,6 +22,7 @@ std::atomic<int> gCaptchaRewardExp{versions::V03Settings{}.captchaRewardExp};
 std::atomic<bool> gBossBars{versions::V03Settings{}.bossBars};
 std::atomic<bool> gItemLookup{versions::V03Settings{}.itemLookup};
 std::atomic<bool> gHotswap{versions::V03Settings{}.hotswap};
+std::atomic<bool> gShowOthersTp{versions::V03Settings{}.showOthersTp};
 } // namespace
 
 void SetServedClients(const versions::ClientSet& clients)
@@ -42,6 +43,7 @@ void SetV03Settings(const versions::V03Settings& settings)
     gBossBars = settings.bossBars;
     gItemLookup = settings.itemLookup;
     gHotswap = settings.hotswap;
+    gShowOthersTp = settings.showOthersTp;
 }
 
 int V03AccountReplyTimeout()
@@ -92,6 +94,11 @@ bool V03ItemLookup()
 bool V03Hotswap()
 {
     return gHotswap;
+}
+
+bool V03ShowOthersTp()
+{
+    return gShowOthersTp;
 }
 
 AnsiString ClientVersionRefusal(Scktcomp::TCustomWinSocket* socket, int major, int minor, int patch)

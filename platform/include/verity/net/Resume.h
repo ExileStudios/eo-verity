@@ -62,6 +62,11 @@ public:
     bool HasToken() const { return !grant_.token.empty() && !grant_.compat.empty(); }
     const Grant& GetGrant() const { return grant_; }
     void Forget() { grant_.token.clear(); }
+    // The game closes its connection on purpose (the player leaves the game for the menu, or quits): on a connection
+    // that said `hello` and holds a token, `logout` goes first, so the server deletes the token at once instead of
+    // holding it for a resume, and the token is forgotten here (PROTOCOL-EXT.md, "The token"). The caller closes the
+    // connection after. A connection the server or the network closed is never passed here: it keeps its token.
+    void EndOnPurpose(Transport& connection);
 
     // The connection a Resumer made, waiting for the game's socket to adopt it.
     void Offer(std::unique_ptr<Transport> connection) { offered_ = std::move(connection); }

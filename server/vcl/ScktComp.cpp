@@ -3,6 +3,7 @@
 
 #include "net/Endpoint.h"
 #include "net/IdAllocator.h"
+#include "verity_port.h"
 
 #include <algorithm>
 #include <system_error>
@@ -129,6 +130,7 @@ void TServerSocket::ended(TCustomWinSocket* socket)
     if (onEnded_) {
         onEnded_(socket);
     }
+    verity::port::ActivityEnded(socket); // A-ACTIVITY: each connection ends here once, by either side
 }
 
 void TServerSocket::SetActive(bool value)
@@ -204,6 +206,7 @@ void TServerSocket::accepted(std::shared_ptr<verity::net::Connection> connection
     };
     handlers.onPeerClosed = [this, socket] {
         try {
+            socket->activity().closedByPeer = true;
             socket->Close();
         } catch (...) {
             Application->HandleException(this);
@@ -211,12 +214,14 @@ void TServerSocket::accepted(std::shared_ptr<verity::net::Connection> connection
     };
     handlers.onError = [this, socket](int code) {
         try {
+            verity::port::ActivitySocketError(socket, code);
             fireError(socket, eeDisconnect, code);
         } catch (...) {
             Application->HandleException(this);
         }
     };
     connection->start(std::move(handlers));
+    verity::port::ActivityConnected(socket); // A-ACTIVITY
 
     try {
         if (OnClientConnect) {

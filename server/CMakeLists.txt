@@ -18,6 +18,7 @@ set(VERITY_VCL_INCLUDES
 file(GLOB VERITY_GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/game/*.cpp")
 add_library(verity_game OBJECT ${VERITY_GAME_SOURCES}
     # New code that calls the units, so it is built as they are (ADAPTATIONS.md A-V03-PAIRS)
+    src/activity/Activity.cpp
     src/v03/V03Packets.cpp)
 target_include_directories(verity_game PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/vcl"
@@ -30,6 +31,7 @@ verity_semantics(verity_game)
 
 add_library(verity_vcl STATIC
     vcl/DBTables.cpp
+    vcl/PortActivity.cpp
     vcl/PortDbError.cpp
     vcl/PortLogText.cpp
     vcl/PortPassword.cpp
@@ -131,3 +133,7 @@ target_link_libraries(verity-dbtool PRIVATE verity_vcl verity_schema)
 target_compile_definitions(verity-dbtool PRIVATE VERITY_VERSION="${VERITY_VERSION}")
 verity_strict_warnings(verity-dbtool)
 verity_semantics(verity-dbtool)
+
+# Reproducible Windows builds: the libraries found above, by a path relative to the build folder
+# (cmake/VerityReproducible.cmake).
+verity_reproducible_imports()
