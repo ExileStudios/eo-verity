@@ -154,7 +154,14 @@ function(verity_client_legacy_options target)
     # The client's own additions to the shared set, each a construct BCB5 accepted that the client's units use:
     # - address-of-temporary: `BltFast(x, y, s, &GetRect(...), f)` passes the address of a returned TRect; the
     #   temporary lives until the end of the full expression, so the call reads a valid rectangle (SEMANTICS.md #22).
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         target_compile_options(${target} PRIVATE -Wno-address-of-temporary)
+    endif()
+    # - `(int)library`: the game keeps each HMODULE in an int (SEMANTICS.md #21). With 64-bit pointers clang refuses
+    #   that cast unless MS extensions are on (clang-cl has them always); then it compiles as Win32's truncating cast
+    #   and warns (-Wvoid-pointer-to-int-cast), which loses nothing because an HMODULE is a small number
+    #   (platform/src/legacy/Runtime.h, AddModule). The warning stays on: it lists every such cast for review.
+    if(NOT MSVC AND NOT EMSCRIPTEN AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+        target_compile_options(${target} PRIVATE -fms-extensions)
     endif()
 endfunction()

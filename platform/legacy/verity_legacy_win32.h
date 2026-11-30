@@ -57,10 +57,11 @@ typedef HANDLE HWND;      // NOLINT(modernize-use-using)
 typedef HANDLE HGLOBAL;   // NOLINT(modernize-use-using)
 typedef HANDLE HKEY;      // NOLINT(modernize-use-using)
 
-// The original's Win32 data model (ILP32), which both targets keep (SEMANTICS.md #21): the game stores handles and
-// pointers in int, and reads DWORD/LONG fields as 32 bits.
-static_assert(sizeof(void*) == 4, "the game units need a 32-bit target: x86 natively, wasm32 in the browser");
-static_assert(sizeof(int) == 4 && sizeof(long) == 4, "int and long are 32 bits in the original");
+// The original's Win32 data model is ILP32 (SEMANTICS.md #21). The game keeps its module handles in int, which the
+// platform makes hold on any pointer width by issuing an HMODULE as a small number (platform/src/legacy/Runtime.h,
+// AddModule); int, DWORD and LONG are 32 bits on every target. `long` is 32 bits on Win32 and wasm32 and 64 on an
+// LP64 target (macOS, Linux): the 0.0.28 units declare none, the 0.3.29K units' are in SEMANTICS.md #21.
+static_assert(sizeof(int) == 4, "int is 32 bits in the original");
 static_assert(sizeof(DWORD) == 4 && sizeof(LONG) == 4 && sizeof(WORD) == 2, "Win32 type widths");
 
 // Win32's own spelling, `typedef struct _GUID {...} GUID`: clang-cl declares struct _GUID itself (for __uuidof), and

@@ -72,7 +72,28 @@ TEST_CASE("a graphics library opens with LoadLibraryA and gives its bitmaps to L
     CHECK((static_cast<int>(bitmap.Canvas->Pixels[1][1]) & 0xF8F8F8) == 0x0000F8);
     // A bitmap the library does not have raises EResNotFound, as the VCL did.
     CHECK_THROWS_AS(bitmap.LoadFromResourceID(handle, 102), Classes::EResNotFound);
-    FreeLibrary(library);
+
+    // The handle is a small positive number (platform/src/legacy/Runtime.h, AddModule), so the game's `(int)library`
+    // keeps all of it on any pointer width: 64-bit native builds included.
+    const auto value = reinterpret_cast<std::uintptr_t>(library);
+    CHECK(value > 0);
+    CHECK(value <= static_cast<std::uintptr_t>(INT32_MAX));
+    const int as_int = static_cast<int>(value); // what `(int)library` holds
+    Graphics::TBitmap again;
+    again.LoadFromResourceID(static_cast<unsigned>(as_int), 101);
+    CHECK(again.Width == 2);
+
+    // A second library has its own number; a freed number names no library until a load reuses it.
+    HMODULE second = LoadLibraryA("./verity-egf-test/gfx901.egf");
+    REQUIRE(second != nullptr);
+    CHECK(second != library);
+    CHECK(FreeLibrary(library));
+    CHECK_FALSE(FreeLibrary(library));
+    CHECK_THROWS_AS(again.LoadFromResourceID(handle, 101), Classes::EResNotFound);
+    HMODULE reused = LoadLibraryA("./verity-egf-test/gfx901.egf");
+    CHECK(reused == library);
+    CHECK(FreeLibrary(reused));
+    CHECK(FreeLibrary(second));
 
     CHECK(LoadLibraryA("./verity-egf-test/gfx903.egf") == nullptr); // no such file
     CHECK(LoadLibraryA("./verity-egf-test/gfx902.egf") == nullptr); // not a PE file
