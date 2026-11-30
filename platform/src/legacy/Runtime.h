@@ -43,10 +43,9 @@ struct GdiBitmap {
     std::shared_ptr<gfx::PixelBuffer> pixels;
 };
 
-// A library opened with LoadLibraryA: an .egf's resources. Its HMODULE is the address of this object, which the
-// game keeps in an int (SEMANTICS.md #21). Either the whole file, parsed (shared by every LoadLibraryA of the path,
-// as Windows mapped a library once), or, in the browser, the path of a library whose bitmaps are fetched one at a
-// time (verity/asset/Assets.h).
+// A library opened with LoadLibraryA: an .egf's resources. Either the whole file, parsed (shared by every
+// LoadLibraryA of the path, as Windows mapped a library once), or, in the browser, the path of a library whose
+// bitmaps are fetched one at a time (verity/asset/Assets.h).
 struct ModuleObject {
     std::shared_ptr<const res::PeResources> resources;
     std::string bitmap_library;
@@ -55,6 +54,16 @@ struct ModuleObject {
     // keeps fetched bytes alive while the span is used.
     std::span<const std::uint8_t> FindBitmap(std::uint16_t id, std::vector<std::uint8_t>& holder) const;
 };
+
+// The open libraries. An HMODULE is a small number naming a ModuleObject here, never its address: the game keeps
+// the HMODULE in an int (`(int)library`, SEMANTICS.md #21), which holds an address only on a 32-bit target and a
+// number on every target. Numbers start at 1 (0 is the failed load the game tests for) and a freed number is reused,
+// as Windows reused a freed module's address.
+std::uintptr_t AddModule(std::unique_ptr<ModuleObject> module);
+// Frees the library `handle` names; false when it names none.
+bool RemoveModule(std::uintptr_t handle);
+// The library `handle` names, or null.
+const ModuleObject* FindModule(std::uintptr_t handle);
 
 // What the player sees: the primary surface's pixels, and which rectangle of them is the client area.
 class Display {

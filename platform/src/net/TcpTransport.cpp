@@ -141,7 +141,14 @@ int LastError()
 bool SetNonBlocking(SocketHandle socket)
 {
     const int flags = fcntl(socket, F_GETFL, 0);
-    return flags >= 0 && fcntl(socket, F_SETFL, flags | O_NONBLOCK) == 0;
+    if (flags < 0 || fcntl(socket, F_SETFL, flags | O_NONBLOCK) != 0)
+        return false;
+#if defined(SO_NOSIGPIPE)
+    // macOS has no MSG_NOSIGNAL: the socket itself reports EPIPE instead of raising SIGPIPE.
+    const int on = 1;
+    setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#endif
+    return true;
 }
 
 void CloseSocket(SocketHandle socket)
@@ -156,8 +163,14 @@ int SelectWidth(SocketHandle socket)
 
 int SendBytes(SocketHandle socket, const char* bytes, int length)
 {
-    // A send to a socket the server has closed reports EPIPE instead of raising SIGPIPE, as Winsock reports an error.
-    return static_cast<int>(::send(socket, bytes, static_cast<std::size_t>(length), MSG_NOSIGNAL));
+    // A send to a socket the server has closed reports EPIPE instead of raising SIGPIPE, as Winsock reports an error
+    // (on macOS through SO_NOSIGPIPE, set in SetNonBlocking).
+#if defined(MSG_NOSIGNAL)
+    constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+    constexpr int kSendFlags = 0;
+#endif
+    return static_cast<int>(::send(socket, bytes, static_cast<std::size_t>(length), kSendFlags));
 }
 #endif
 

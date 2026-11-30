@@ -43,11 +43,12 @@ HMODULE LoadLibraryA(LPCSTR file_name)
     if (!file_name)
         return nullptr;
     const std::string path = compat::ResolvePath(file_name);
-    auto* module = new verity::legacy::ModuleObject();
+    auto module = std::make_unique<verity::legacy::ModuleObject>();
+    // NOLINTBEGIN(performance-no-int-to-ptr): an HMODULE is a module table number (Runtime.h, AddModule)
     // In the browser a library in the page's bitmap index opens at once; its bitmaps come as the game loads them.
     if (verity::asset::IsBitmapLibrary(path)) {
         module->bitmap_library = path;
-        return module;
+        return reinterpret_cast<HMODULE>(verity::legacy::AddModule(std::move(module)));
     }
     // Otherwise the whole file, read and parsed once per path: Windows mapped a library once and counted its loads.
     static std::map<std::string, std::shared_ptr<const verity::res::PeResources>> opened;
@@ -56,27 +57,25 @@ HMODULE LoadLibraryA(LPCSTR file_name)
         std::vector<std::uint8_t> bytes;
         if (!verity::asset::ReadFile(path, bytes)) {
             opened.erase(path);
-            delete module;
             g_last_error = kErrorFileNotFound;
             return nullptr;
         }
         auto resources = std::make_shared<const verity::res::PeResources>(std::move(bytes));
         if (resources->error() != verity::res::PeError::None) {
             opened.erase(path);
-            delete module;
             g_last_error = ERROR_BAD_EXE_FORMAT;
             return nullptr;
         }
         kept = std::move(resources);
     }
     module->resources = kept;
-    return module;
+    return reinterpret_cast<HMODULE>(verity::legacy::AddModule(std::move(module)));
+    // NOLINTEND(performance-no-int-to-ptr)
 }
 
 BOOL FreeLibrary(HMODULE module)
 {
-    delete static_cast<verity::legacy::ModuleObject*>(module);
-    return module != nullptr;
+    return verity::legacy::RemoveModule(reinterpret_cast<std::uintptr_t>(module));
 }
 
 void Sleep(DWORD milliseconds)
@@ -205,6 +204,53 @@ BOOL GlobalUnlock(HANDLE memory)
 }
 
 namespace verity::legacy {
+
+namespace {
+
+struct ModuleTable {
+    std::vector<std::unique_ptr<ModuleObject>> slots; // slot i is handle i + 1
+    std::vector<std::size_t> free;                    // freed slots, reused last freed first
+};
+
+ModuleTable& Modules()
+{
+    static ModuleTable table;
+    return table;
+}
+
+} // namespace
+
+std::uintptr_t AddModule(std::unique_ptr<ModuleObject> module)
+{
+    ModuleTable& table = Modules();
+    std::size_t slot = table.slots.size();
+    if (!table.free.empty()) {
+        slot = table.free.back();
+        table.free.pop_back();
+        table.slots[slot] = std::move(module);
+    } else {
+        table.slots.push_back(std::move(module));
+    }
+    return slot + 1;
+}
+
+bool RemoveModule(std::uintptr_t handle)
+{
+    ModuleTable& table = Modules();
+    if (handle == 0 || handle > table.slots.size() || !table.slots[handle - 1])
+        return false;
+    table.slots[handle - 1].reset();
+    table.free.push_back(handle - 1);
+    return true;
+}
+
+const ModuleObject* FindModule(std::uintptr_t handle)
+{
+    const ModuleTable& table = Modules();
+    if (handle == 0 || handle > table.slots.size())
+        return nullptr;
+    return table.slots[handle - 1].get();
+}
 
 std::span<const std::uint8_t> ModuleObject::FindBitmap(std::uint16_t id, std::vector<std::uint8_t>& holder) const
 {

@@ -341,8 +341,8 @@ void TBitmap::SetHeight(int value)
 
 void __fastcall TBitmap::LoadFromResourceID(unsigned instance, int resource_id)
 {
-    // NOLINTNEXTLINE(performance-no-int-to-ptr): the game keeps the HMODULE in an int (SEMANTICS.md #21)
-    const auto* module = reinterpret_cast<const verity::legacy::ModuleObject*>(static_cast<std::uintptr_t>(instance));
+    // The game passes the HMODULE it keeps in an int (SEMANTICS.md #21): a module table number (Runtime.h).
+    const auto* module = verity::legacy::FindModule(instance);
     std::span<const std::uint8_t> data;
     std::vector<std::uint8_t> fetched;
     if (module && resource_id >= 0 && resource_id <= 0xFFFF)
