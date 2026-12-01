@@ -86,7 +86,10 @@ protected:
     {
         reply(connection, "hello ext=1 client=test");
         const auto frame = service_->enteredGame(connection, account, character);
-        EXPECT_TRUE(frame.has_value());
+        if (!frame.has_value()) {
+            ADD_FAILURE() << "no token frame on entering the game";
+            return {};
+        }
         const std::string prefix = "token value=";
         EXPECT_EQ(frame->rfind(prefix, 0), 0U) << *frame;
         return frame->substr(prefix.size(), frame->find(' ', prefix.size()) - prefix.size());
@@ -146,7 +149,9 @@ TEST_F(Resume, ResumingRotatesTheToken)
     ASSERT_EQ(resume(B, first), "resume-result ok account=alice character=7");
     ASSERT_TRUE(service_->takeGrant(B, 1));
     const auto frame = service_->enteredGame(B, 1, 7);
-    ASSERT_TRUE(frame.has_value());
+    if (!frame.has_value()) {
+        FAIL() << "no token frame for the resumed connection";
+    }
     const std::string second = frame->substr(12, 43);
     EXPECT_NE(second, first);
     service_->ended(B);
@@ -160,7 +165,9 @@ TEST_F(Resume, AnEndedConnectionTellsWhichTokenItHolds)
 {
     const std::string token = playing(A);
     const auto held = service_->ended(A);
-    ASSERT_TRUE(held.has_value());
+    if (!held.has_value()) {
+        FAIL() << "the ended connection holds no token";
+    }
     EXPECT_EQ(*held, verity::resume::HashToken(token));
     EXPECT_TRUE(service_->stillHeld(*held));
     ASSERT_EQ(resume(B, token), "resume-result ok account=alice character=7");
@@ -306,7 +313,9 @@ TEST_F(Resume, MalformedLinesAreAnswered)
 TEST(ResumeMessage, ParsesVerbAndFields)
 {
     const auto m = verity::resume::ParseMessage("resume token=A-b_c map=1,2,3,4");
-    ASSERT_TRUE(m.has_value());
+    if (!m.has_value()) {
+        FAIL() << "the message did not parse";
+    }
     EXPECT_EQ(m->verb, "resume");
     EXPECT_EQ(m->fields.at("token"), "A-b_c");
     EXPECT_EQ(m->fields.at("map"), "1,2,3,4");

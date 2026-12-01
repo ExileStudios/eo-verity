@@ -184,6 +184,7 @@ TEST_F(PubFolder, MissingRecordsAndCutRecordsFail)
     write("dtn001.enf", "ENF", 20, 10, npc);
     write("dsl001.esf", "ESF", 2, 1, spell);
     {
+        // NOLINTNEXTLINE(bugprone-signed-bitwise): MSVC's std::ios::openmode is a plain int; the flags are positive
         std::ofstream(folder_ / "dsl001.esf", std::ios::binary | std::ios::app) << bytes({3, 2}) << "ab";
     }
     const auto problems = CheckPubParts(folder_);

@@ -2,8 +2,8 @@
 
 Each row of ADAPTATIONS.md and each client item of CHANGELOG.md, with the in-process test that covers it: the file
 and the start of the test case's name (doctest `-tc="<start>*"`, `node --test --test-name-pattern`, or the GoogleTest
-name, `--gtest_filter`). **gate**: only a browser flow can prove it (the e2e named in ADAPTATIONS.md); **none**: nothing observable
-changes, and the build proves it.
+name, `--gtest_filter`). **gate**: only a browser flow can prove it (the e2e named in ADAPTATIONS.md); **none**: nothing
+observable changes, and the build proves it.
 
 Files: `G/` tests/client/game, `L/` tests/client/legacy, `R/` tests/client/res, `N/` tests/client/net,
 `A/` tests/client/audio, `T/` tools/client/tests (devtools_tests), `U/` tests/e2e/unit (`.test.mjs` left out).

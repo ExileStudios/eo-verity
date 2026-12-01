@@ -3,9 +3,9 @@
 "Every feature accounted for" is this table. Each row is something a player can see or do. It is mapped to the
 server packets the client handles for it, the packets it sends, and the controller that runs it. The complete raw
 lists are generated from the archive source, so no handler can be left out:
-[FEATURES.generated.md](FEATURES.generated.md) (`verity-clientdev features <archive>/GameClient/src --out
-docs/client/FEATURES.generated.md`). That file currently lists 199 handler branches over 194 family/action pairs, 9
-raw-frame routes, 128 send operations and 39 UI controllers. Every packet family there is assigned to a row below.
+[FEATURES.generated.md](FEATURES.generated.md) (`build/bootstrap/bin/verity-clientdev features <archive>/GameClient/src
+--out docs/client/FEATURES.generated.md`). That file currently lists 199 handler branches over 194 family/action pairs,
+9 raw-frame routes, 128 send operations and 39 UI controllers. Every packet family there is assigned to a row below.
 
 Proof columns: **N** native build under the dummy video driver against the local server, **W** wasm build in headless
 Chromium, **E** walked by the e2e harness, with a screenshot in `out/e2e/`. Values: `-` not yet, `ok` proved, `n/a`,

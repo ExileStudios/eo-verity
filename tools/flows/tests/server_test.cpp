@@ -12,7 +12,7 @@ namespace {
 using verity::flows::Seconds;
 using verity::flows::Server;
 
-const std::filesystem::path kEcho = VERITY_CHILD_ECHO;
+constexpr const char* kEcho = VERITY_CHILD_ECHO;
 
 TEST(Server, AStartUpThatKeepsWorkingIsWaitedFor)
 {

@@ -19,8 +19,8 @@ namespace {
 namespace fs = std::filesystem;
 using namespace verity::clientdev::ledger;
 
-const std::string kOriginal = "int main()\r\n{\r\n    return 0;\r\n}\r\n";
-const std::string kPorted = "int main()\n{\n    return 1;\n}\n";
+constexpr const char* kOriginal = "int main()\r\n{\r\n    return 0;\r\n}\r\n";
+constexpr const char* kPorted = "int main()\n{\n    return 1;\n}\n";
 
 class ClientDevLedger : public ::testing::Test {
 protected:
@@ -127,7 +127,7 @@ TEST_F(ClientDevLedger, StaleEntryFails)
 
 TEST_F(ClientDevLedger, ACountThatDiffersFails)
 {
-    folder_.write("archive/Unit.cpp", kOriginal + "    return 0;\r\nx\r\n");
+    folder_.write("archive/Unit.cpp", std::string(kOriginal) + "    return 0;\r\nx\r\n");
     port("int main()\n{\n    return 1;\n}\n    return 1;\nx\n");
     ledger({EntryJson()});
     doc({"A001"});

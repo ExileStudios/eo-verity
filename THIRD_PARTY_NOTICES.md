@@ -12,7 +12,10 @@ tools package) or is only used to build or test it.
 | --- | --- | --- | --- |
 | TinySoundFont 0.9 (`tsf.h`), Bernhard Schelling, based on SFZero by Steve Folta | `platform/third_party/tinysoundfont/` | MIT (text in `LICENSE` there) | yes, compiled into the web client |
 | TinyMidiLoader 0.7 (`tml.h`), Bernhard Schelling | same folder | zlib (text at the top of `tml.h`) | yes, compiled into the web client |
+| crypt_blowfish 1.3 (`crypt_blowfish.c`, `crypt_blowfish.h`), Solar Designer, from https://www.openwall.com/crypt/ (`crypt_blowfish-1.3.tar.gz`, SHA-256 in `README.md` there), unchanged | `server/src/security/third_party/crypt_blowfish/` | public domain, with a fallback licence permitting redistribution and use with or without modification (text at the top of each file) | yes, compiled into the server and `verity-dbtool` (the check of imported etheos bcrypt passwords) |
+| Inter 4.1 (Copyright (c) 2016 The Inter Project Authors, https://github.com/rsms/inter): the outlines of the characters the Play / Host strip sets, in Medium and SemiBold, with Inter's cv05 and cv08 variants and its kerning, taken from the static TTFs of `Inter-4.1.zip` (SHA-256 of each in `Face.cpp`) by `verity-branding faces` | `tools/branding/InterOutlines.cpp`, and as paths in `branding/readme-banner.svg`, `branding/play-host-strip.svg`, `branding/release/release-header-template.svg` and `branding/social-1280x640.png` | SIL Open Font License 1.1 (text in `tools/branding/LICENSE-Inter.txt`); no Reserved Font Name | no (artwork in the repository and the release notes) |
 | The `vcpkg-boost` helper port, adapted from Microsoft's vcpkg | `cmake/vcpkg-overlay/ports/vcpkg-boost/` | MIT (vcpkg's; its `LICENSE.txt` is installed with the port) | no (build only) |
+| EOSERV's database schema scripts (`install.sql` and two upgrades), Julian Smythe, from https://github.com/eoserv/eoserv at `7025373`; etheos's (`install.sql` and one upgrade), from https://github.com/ethanmoffat/etheos at `d6b6395`; REOSERV's (`data/migrations/0001-bootstrap.sqlite.sql`, `0001-bootstrap.mysql.sql` and `0003-unique-character-name.sql`, as `reoserv-*.sql`), Richard Leek, from https://github.com/sorokya/reoserv at `f5c6b3b`. Line endings changed to LF, otherwise unchanged | `tests/fixtures/import/db/` | zlib (text in `LICENSE-eoserv.txt` and `LICENSE-etheos.txt` there); REOSERV's MIT (text in `LICENSE-reoserv.txt`) | no (tests only: the import tests build their source databases from them) |
 
 ## Downloaded by the build
 
@@ -23,10 +26,10 @@ tools package) or is only used to build or test it.
 | Boost (Asio, Beast, and their Boost dependencies) | vcpkg (`vcpkg.json`, feature `server`) | Boost Software License 1.0 | yes, compiled into the server |
 | Boost.MySQL (the MariaDB/MySQL backend; no MariaDB or MySQL client library is linked) | vcpkg, feature `mysql` | Boost Software License 1.0 | yes, compiled into the server |
 | SQLite 3 | vcpkg, feature `server` | public domain | yes, compiled into the server and `verity-dbtool` |
-| libsodium (Argon2id password hashing) | vcpkg, feature `server` | ISC | yes, compiled into the server and `verity-dbtool` |
-| zlib 1.4 (Jean-loup Gailly and Mark Adler) | vcpkg, feature `tools` | zlib | yes, compiled into the tools packages' programs (`verity-assets` and the rest: the `.gz` copies) |
-| Brotli 1.2.1 (Google) | vcpkg, feature `tools` | MIT | yes, compiled into the tools packages' programs (the `.br` copies) |
-| liblzma 5.8.4 (XZ Utils) | vcpkg, feature `tools` | 0BSD | no (`verity-release` reads the Debian font packages with it) |
+| libsodium (Argon2id password hashing) | vcpkg, features `server` and `tools` | ISC | yes, compiled into the server and `verity-dbtool` |
+| toml++ 3.4.0 (`tomlplusplus`, Mark Gillard: REOSERV's `config/Config.toml`) | vcpkg, feature `tools` | MIT | yes, compiled into `verity-dbtool` |
+| zlib 1.4 (Jean-loup Gailly and Mark Adler) | vcpkg, feature `tools` | zlib | listed for the host tools' asset programs; nothing links it yet |
+| Brotli 1.2.1 (Google) | vcpkg, feature `tools` | MIT | listed for the host tools' asset programs; nothing links it yet |
 | OpenSSL 3 (`wss://`) | vcpkg, feature `tls` | Apache-2.0 | yes, compiled into the server |
 | spdlog, and fmt through it | vcpkg, feature `server` (listed; the server does not link it today) | MIT | no |
 | GoogleTest | vcpkg, feature `tests` | BSD-3-Clause | no (tests only) |

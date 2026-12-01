@@ -21,6 +21,7 @@ config/verity.ini
 **/config/verity.ini
 .env
 .env.*
+server/docker/secrets/
 *.pem
 *.key
 *.crt

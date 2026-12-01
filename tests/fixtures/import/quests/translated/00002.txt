@@ -1,0 +1,46 @@
+// Quest 2 from EOSERV, translated by verity-worldtool import
+
+Main
+{
+	questname	"Errand"
+	version		65538
+}
+
+state begin
+{
+	desc		"Talk to the farmer"
+	action		AddNpcText(2, "Take this to the field, and say 'hello' for me.");
+	rule		TalkedToNpc(2) goto walk
+}
+
+state walk
+{
+	desc		"Go to the field"
+	rule		EnterMap(2) goto field
+}
+
+state field
+{
+	desc		"Leave the field"
+	action		PlaySound(3);
+	action		Quake(5);
+	rule		Always() goto away
+}
+
+state away
+{
+	desc		"desc "
+	rule		LeaveMap(2) goto home
+}
+
+state home
+{
+	action		GiveKarma(5);
+	rule		Always() goto end
+}
+
+state end
+{
+	action		ShowHint("Errand done");
+	action		End();
+}

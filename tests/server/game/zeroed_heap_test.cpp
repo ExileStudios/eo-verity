@@ -2,6 +2,9 @@
 // constructor leaves unset reads 0 (src/app/ZeroedHeap.cpp, linked into the server and these tests).
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
+#include <cstring>
 #include <memory>
 #include <string>
 
@@ -24,12 +27,13 @@ public:
 TEST(ZeroedHeap, AnArrayStartsAtZero)
 {
     for (int round = 0; round < 3; ++round) {
-        // a block freed with data in it and taken again still starts zeroed
-        auto* block = new int[64];
-        for (int i = 0; i < 64; ++i) {
-            EXPECT_EQ(block[i], 0);
-            block[i] = -1;
-        }
+        // a block freed with data in it and taken again still starts zeroed. Compared as bytes: the analyzer takes a
+        // new block's ints for garbage, not knowing the replaced operator new zeroes it.
+        constexpr std::size_t kCount = 64;
+        auto* block = new int[kCount];
+        const std::array<int, kCount> zeros{};
+        EXPECT_EQ(std::memcmp(block, zeros.data(), sizeof zeros), 0) << "round " << round;
+        std::fill_n(block, kCount, -1);
         delete[] block;
     }
 }

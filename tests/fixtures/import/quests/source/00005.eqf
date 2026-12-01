@@ -1,0 +1,12 @@
+// Made up for the world import's tests: no quest NPC has vendor id 5 (the smith's shop has), so nothing starts it.
+main
+{
+	questname "Nobody's"
+	version 1
+}
+
+state begin
+{
+	action AddNpcText(5, "Hello")
+	rule TalkedToNpc(5) End()
+}

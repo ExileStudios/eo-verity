@@ -1,0 +1,17 @@
+# The 32-bit libraries the Linux desktop client loads (Debian 13 and Ubuntu 24.04 names; the client QUICKSTART lists
+# them for apt, dnf and pacman). The C library; X11 (and Wayland's, where the desktop runs one); the sound servers'.
+libc6:i386
+libx11-6:i386
+libxext6:i386
+libxrandr2:i386
+libxcursor1:i386
+libxi6:i386
+libxfixes3:i386
+libxss1:i386
+libxkbcommon0:i386
+libwayland-client0:i386
+libwayland-cursor0:i386
+libwayland-egl1:i386
+libdecor-0-0:i386
+libasound2t64:i386
+libpulse0:i386

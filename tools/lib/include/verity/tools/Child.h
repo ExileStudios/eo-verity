@@ -54,8 +54,8 @@ public:
     std::optional<int> Wait(std::chrono::duration<double> timeout);
     // Ends it at once (TerminateProcess, SIGKILL).
     void Kill();
-    // The CPU time it has used so far, user and kernel, on all its threads; none where the system does not say (a
-    // POSIX system without /proc) or once it has been waited for there.
+    // The CPU time it has used so far, user and kernel, on all its threads (Windows, Linux's /proc, macOS's
+    // proc_pid_rusage); none where the system does not say (a BSD) or once it has been waited for there.
     std::optional<std::chrono::duration<double>> CpuTime() const;
     long long pid() const;
 

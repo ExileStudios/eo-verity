@@ -5,6 +5,156 @@ EO Verity's version is the `VERSION` file at the top of the repository. The serv
 packages carry it in their names. Versions follow [Semantic Versioning](https://semver.org/): a new major version
 when an operator has to change something to upgrade (a configuration key, the database, the site's files).
 
+## 1.3.0
+
+Move a server from EOSERV, etheos or REOSERV to EO Verity with its players and their passwords, play on a desktop
+client, and run the server on macOS or in an LXC container. Upgrading from 1.2.x needs no changes to your files: a
+server that never imports plays exactly as before.
+
+### Highlights
+
+- **Migration**: `verity-worldtool` converts an EOSERV, etheos or REOSERV world; `verity-dbtool import-eoserv` carries
+  accounts, characters, guilds and bans, and players keep their passwords. docs/MIGRATING_FROM_EOSERV.md is the
+  step-by-step guide.
+- **Desktop clients** for Windows and Linux, each with the 0.0.28 and 0.3.29K programs.
+- **macOS packages** for Apple Silicon, signed and notarized.
+- **LXC container template** for Proxmox VE 9 and Incus.
+- **Docker Compose** stack on MariaDB, from source or from a release's programs.
+- **Port 8078**: a private server can run on the original's port.
+
+### Upgrading from 1.2.x
+
+- Replace the server's programs and the site's files. Your settings, database and site configuration stay as they
+  are.
+- `verity-dbtool` now ends each command's output with a line `exit N`. `--version` still prints only the version.
+  A script that reads the dbtool's output should expect that last line.
+- To import players from another server, follow docs/MIGRATING_FROM_EOSERV.md: their carried passwords are read only
+  with `password_hash = argon2id`.
+
+### Migration guide
+
+- New docs/MIGRATING_FROM_EOSERV.md, in every server and tools package: stop and back up the source, convert the
+  world, set up the database, check, import and verify it, ban on purpose, start, put the world on the site, and tell
+  the players.
+- A world-only move is possible: players then make new accounts.
+- "Adding a second server" merges another server's players into the same database (`--merge` below).
+- A section for AI agents: what they may do on their own, and what they must leave to the operator.
+- The full design, every mapping and every report code: docs/server/EOSERV_IMPORT.md.
+
+### Migration (world tool)
+
+- New `verity-worldtool`, in every server and tools package. `import` converts an EOSERV, etheos or REOSERV world
+  into a new 0.0.28 GameServer folder: pubs (re-split into the client's parts), maps, shops, skill masters, drops,
+  homes, news and quests. It writes `import/world-map.json` for the database import.
+- Quests are translated into the original's quest language where its engine can run them: exact, approximate, or
+  left out. Approximate and untranslated quests are copied to `quests-source/`, each with its reason in the report.
+- Drops keep their odds under the original's single roll; where that cannot be exact, the report says so
+  (`drop_odds_changed`).
+- An etheos speech chance on an exact half percent rounds up (12.5% becomes 13%), as etheos rolls it.
+- `--check` and `--dry-run` write nothing outside a scratch folder. A real run with losses stops with exit 3 unless
+  you pass `--accept-loss`, or an `--accept-loss-file` that lists exactly the losses you accept.
+- The report (`--report json`, `--report-file`) marks each accepted loss and never holds the source's salt. The report
+  file and `import/server.ini.proposed` are readable only by you, on Windows too.
+- `--write-config` writes the proposed server.ini keys except `port`; `--write-port` adds it.
+- `verify --server DIR` checks a server folder as the original reads it; `verify --site` checks that the site's pubs
+  and maps equal the server's.
+- `verity-assets --overlay DIR` builds the site with the converted world (`client-overlay/`).
+- Every `import` and `verify` ends with the line `exit N`.
+
+### Migration (database)
+
+- New `verity-dbtool setup`: an SQLite database (`--sqlite`), or a MariaDB database with a user that may only read
+  and write rows (`--mysql`). It refuses MySQL 8, which lacks functions the original's login uses. Running it twice
+  changes nothing.
+- New `verity-dbtool import-eoserv`: accounts, characters, guilds and bans from an EOSERV, etheos or REOSERV database
+  (its SQLite file or a mysqldump) into SQLite or MariaDB. It backs up the target first; the same import twice
+  changes nothing. `--check` and `--dry-run` write nothing. On MariaDB, `--resume` finishes an interrupted load.
+- Passwords carry over, and players log in with their old ones. EOSERV and etheos SHA-256 values are kept only
+  wrapped in Argon2id; etheos bcrypt and REOSERV Argon2id values are kept as they are. Each is checked once, at the
+  player's first login, then replaced by EO Verity's own hash (docs/server/ADAPTATIONS.md, A-IMPORTPW). After that,
+  passwords follow the original's rule: not case-sensitive, some characters ignored. The guide has the notice to
+  pass on.
+- Quest progress carries through `world-map.json`: active quests at their translated state with their kill count,
+  finished quests as finished. Progress the world map cannot place is named in the report.
+- An EOSERV server with `SeoseCompat = yes` is reported, not carried: every account then needs a new password.
+- New `verity-dbtool verify-import`: maps the source again and compares it with the target field by field, writing
+  nothing. Exit 0 when they match, 1 for a difference.
+- New `import-eoserv --merge`: adds a second server after the target's rows. A name the target already has (an
+  account, a character, a guild's tag or name) is refused as `duplicate_name`, with exit 4 and nothing written.
+  `verify-import --merge` checks only the rows the merge added.
+- A dump with no character-set header, or in a character set the import does not read, is refused with exit 2 before
+  anything is written. The guide gives the mysqldump command to make it again.
+- An SQLite source and a mysqldump of the same rows import the same.
+- The report marks each accepted loss. It never holds a password, a hash, a salt or an e-mail address, and it is
+  readable only by you, on Windows too.
+- New `verity-dbtool ban-account` and `unban-account`: the original's permanent account ban, for the bans the import
+  cannot carry (hardware-id and timed bans). Both refuse while a character is online.
+- New `verity-dbtool set-password`, for an account that needs a new one. It reads the password only from standard
+  input or `VERITY_SET_PASSWORD_FILE`.
+- `import-eoserv` and `verify-import` read an etheos database on SQL Server from a folder of CSV files
+  (`--from csv:DIR`), exported with PowerShell 7 as the guide shows.
+- `import-eoserv --boards-to FILE` carries a REOSERV server's message boards into the original's `pub/dbb001.ebf`.
+  Staff-only admin board posts are not carried. The file is never written over existing posts or into a running
+  server's folder.
+
+### verity-dbtool
+
+- Every command ends with the line `exit N`: on success, on failure and on a usage error. With `import-eoserv
+  --report json` the line ends standard error, and standard output holds only the report.
+- A secret file that ends in a carriage return (a Windows line ending) is warned of, never printed: MariaDB would
+  read the password with it.
+
+### Server
+
+- A private server's game can run on port 8078, the original's port. The operator build, the desktop clients and
+  `verity-assets` refuse only the official Endless Online servers (endless-online.com and every name under it), on
+  any port.
+- The server reads the import's carried passwords only under `password_hash = argon2id`. A database without the
+  import tables starts as before.
+
+### Docker
+
+- New `server/docker/compose.yml`: the server on MariaDB 11.4, with `setup` run once to make the database and its
+  least-privilege user. The passwords are files in `docker/secrets/`, and the game's ports are published on 127.0.0.1
+  only (docs/server/DOCKER.md, "MariaDB with Compose").
+- New `Dockerfile.release` and `compose.release.yml`: the same stack from a release's Linux programs, nothing
+  compiled. The Linux server package holds them in `docker/`, and its QUICKSTART gives the commands.
+
+### Release packages
+
+- Desktop clients for Windows and Linux (32-bit x86, as the originals): `client-windows-x86.zip` and
+  `client-linux-x86.tar.gz`, each with the 0.0.28 and 0.3.29K programs. The Windows client needs nothing installed;
+  the Linux client needs the 32-bit libraries its QUICKSTART lists. On a Mac, play in the browser.
+- macOS server and tools packages for Apple Silicon (`server-macos-arm64.tar.gz`, `tools-macos-arm64.tar.gz`), signed
+  with a Developer ID and notarized by Apple.
+- An LXC container template, `lxc-amd64.tar.xz`, for Proxmox VE 9 or newer and Incus (Incus also takes the small
+  `lxc-incus-metadata.tar.xz`). It is Debian 13 with the Linux package's programs and a systemd unit that starts the
+  server. Like the Docker image it holds no game data: copy or mount your GameServer folder into `/srv/eo`
+  (docs/server/LXC.md).
+- Every server package and both tools packages hold `verity-worldtool` and the migration guide.
+- Building the packages downloads no licence text from another site: the fonts' LGPL text is part of the source,
+  every file the fonts folder copies from another project is checked against its pinned hash, and the macOS tools
+  package takes the music bank's licence from the verified Windows package.
+
+### Branding
+
+- The README banner, the social preview and the release header carry a Play / Host strip.
+
+### Tests and developer tools
+
+- The world tool's tests run on a made-up world, with seeded mutation runs over pubs, INI files, quests and REOSERV's
+  JSON pubs.
+- The database import's tests use EOSERV's, etheos's and REOSERV's own schema scripts. A live flow imports a source,
+  then logs its account in on a running server, on SQLite and on MariaDB.
+- Every translated fixture quest is loaded in the original's quest engine, with the states the world map gives it.
+- New tests/migration/: a scripted run follows the guide's own commands in a sandbox, then checks the sources are
+  unchanged, the expected losses, the verify, a login with a carried password, the characters, their quest progress
+  and each command's `exit N` line.
+- The macOS build and its tests run in CI, and the LXC template is booted and checked in CI on Proxmox VE, Incus and
+  LXC.
+- `verity-doctor` prints the exact install command for each missing tool on your system.
+- `verity-check` formats and tidies the asset tools' source (client/tools/assets) too.
+
 ## 1.2.1
 
 A small fix release. Upgrading needs no changes to your files.

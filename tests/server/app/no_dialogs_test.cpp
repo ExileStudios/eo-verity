@@ -20,6 +20,7 @@ TEST(NoDialogs, AHeapUnderwriteEndsWithExitCode3AndAReportOnStderr)
     EXPECT_EXIT(
         {
             char* volatile block = static_cast<char*>(std::malloc(16));
+            // NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): the underwrite is the point of the test
             block[-1] = 0x55; // the guard byte before the block, as A-NUL's X[-1] wrote
             std::free(block);
             std::exit(0);

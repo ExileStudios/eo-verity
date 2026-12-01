@@ -66,7 +66,11 @@ std::string ServerPacket(int multiple, int family, int action, std::string_view 
 // The account family's answer to a request (Packets.cpp OP_ACCOUNT, AC_REPLY).
 constexpr int kAccountReply = 4;
 
-const std::string kReply = Hex("0101020a030709df0572657374");
+const std::string& InitReply()
+{
+    static const std::string reply = Hex("0101020a030709df0572657374");
+    return reply;
+}
 
 std::string Framed(const std::string& raw)
 {
@@ -92,7 +96,7 @@ TEST(EoClient, ASessionOverTcpWritesTheRecordedBytes)
     std::thread server([&] {
         Socket peer = listener.Accept();
         init = ReadPacket(peer);
-        peer.SendAll(Framed(kReply));
+        peer.SendAll(Framed(InitReply()));
         accept = ReadPacket(peer);
         login = ReadPacket(peer);
         peer.SendAll(Hex("09fe83ef84ec83ece8e5") + Hex("06fe8895818278")); // a reply, then a ping
@@ -102,7 +106,7 @@ TEST(EoClient, ASessionOverTcpWritesTheRecordedBytes)
         }
     });
     Session s = Session::Tcp("127.0.0.1", listener.port());
-    EXPECT_EQ(s.Init(), kReply);
+    EXPECT_EQ(s.Init(), InitReply());
     EXPECT_EQ(s.serverMultiple, 7);
     EXPECT_EQ(s.clientMultiple, 9);
     EXPECT_EQ(s.playerId, 1234);
@@ -147,7 +151,7 @@ TEST(EoClient, NothingInTimeIsATimeoutAndAClosedServerIsAConnectionError)
     Listener listener = Listener::Loopback();
     Session s = Session::Tcp("127.0.0.1", listener.port());
     Socket peer = listener.Accept();
-    peer.SendAll(Framed(kReply));
+    peer.SendAll(Framed(InitReply()));
     s.Accept(s.Hello());
     EXPECT_THROW((void)s.Recv(Seconds(0.2)), TimeoutError);
     peer.Close();
@@ -161,7 +165,7 @@ TEST(EoClient, ARequestWithNoReplyIsSentAgainAndTheLateCopyIsDropped)
     std::thread server([&] {
         Socket peer = listener.Accept();
         (void)ReadPacket(peer);
-        peer.SendAll(Framed(kReply));
+        peer.SendAll(Framed(InitReply()));
         (void)ReadPacket(peer); // the accept
         (void)ReadPlain(peer, 9);
         ++requests; // the first one is not answered
@@ -187,7 +191,7 @@ TEST(EoClient, ANotYetReplyIsAskedAgain)
     std::thread server([&] {
         Socket peer = listener.Accept();
         (void)ReadPacket(peer);
-        peer.SendAll(Framed(kReply));
+        peer.SendAll(Framed(InitReply()));
         (void)ReadPacket(peer);
         (void)ReadPlain(peer, 9);
         peer.SendAll(ServerPacket(7, OP_ACCOUNT, kAccountReply, "\x05wait"));
@@ -220,9 +224,9 @@ TEST(EoClient, AWebSocketSessionFramesItsPacketsAndReadsTextAndTheClose)
         const std::string mask = ReadExact(peer, 4);
         const std::string masked = ReadExact(peer, n);
         for (std::size_t i = 0; i < n; ++i) {
-            init += static_cast<char>(masked[i] ^ mask[i % 4]);
+            init += static_cast<char>(static_cast<unsigned char>(masked[i]) ^ static_cast<unsigned char>(mask[i % 4]));
         }
-        const std::string reply = Framed(kReply);
+        const std::string reply = Framed(InitReply());
         peer.SendAll(std::string("\x82") + static_cast<char>(reply.size()) + reply);
         peer.SendAll(std::string("\x81\x05hello", 7));
         const std::string textHead = ReadExact(peer, 2); // the accept, then the text frame
@@ -231,7 +235,8 @@ TEST(EoClient, AWebSocketSessionFramesItsPacketsAndReadsTextAndTheClose)
         const std::string textMask = ReadExact(peer, 4);
         const std::string body = ReadExact(peer, static_cast<unsigned char>(frame[1]) & 0x7FU);
         for (std::size_t i = 0; i < body.size(); ++i) {
-            text += static_cast<char>(body[i] ^ textMask[i % 4]);
+            text +=
+                static_cast<char>(static_cast<unsigned char>(body[i]) ^ static_cast<unsigned char>(textMask[i % 4]));
         }
         text = std::string(1, static_cast<char>(static_cast<unsigned char>(frame[0]) & 0x0FU)) + text;
         peer.SendAll(std::string("\x88\x05\x03\xF0"

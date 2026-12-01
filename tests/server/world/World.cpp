@@ -162,7 +162,7 @@ void Client::send(int family, int action, const std::string& data)
     std::string plain;
     plain += static_cast<char>(action);
     plain += static_cast<char>(family);
-    plain += eo::EncodeNumber(static_cast<unsigned long>(seqStart_ + count_), 1);
+    plain += eo::EncodeNumber(static_cast<unsigned long>(seqStart_) + static_cast<unsigned long>(count_), 1);
     plain += data;
     const std::string payload = eo::Flip(eo::Interleave(clientMultiple_, plain));
     connection_->deliver(eo::EncodeNumber(payload.size(), 2) + payload);
@@ -237,7 +237,7 @@ std::vector<Packet> Client::during(int ticks)
 
 World::World() : World(Options{}) {}
 
-World::World(Options options) : loop_(std::make_unique<Loop>())
+World::World(const Options& options) : loop_(std::make_unique<Loop>())
 {
     static std::atomic<int> serial{0};
     const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
@@ -341,7 +341,8 @@ World::World(Options options) : loop_(std::make_unique<Loop>())
     }
 }
 
-World::~World()
+// gtest's failure message is a stringstream that never turns on exceptions(), so the ADD_FAILURE below cannot throw.
+World::~World() // NOLINT(bugprone-exception-escape): see above
 {
     loop_->stopping = true;
     if (GUI != nullptr && GUI->mysql_controls != nullptr && GUI->mysql_controls->worker_thread != nullptr) {
@@ -351,9 +352,13 @@ World::~World()
     if (GUI != nullptr) {
         GUI->server->Active = false;
     }
-    loop_->io.poll();
-    std::this_thread::sleep_for(std::chrono::milliseconds(60)); // the database thread sees Terminated and ends
-    loop_->io.poll();
+    try {
+        loop_->io.poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(60)); // the database thread sees Terminated and ends
+        loop_->io.poll();
+    } catch (const std::exception& e) {
+        ADD_FAILURE() << "the loop's last handlers: " << e.what();
+    }
     clients_.clear();
     if (GUI != nullptr && GUI->mysql != nullptr) {
         // The form is never freed, so its TDatabase stays registered: closed and unnamed, the next World's queries

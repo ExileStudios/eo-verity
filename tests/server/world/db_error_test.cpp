@@ -44,6 +44,7 @@ void install()
 template <typename E> void fail(int queryType, const E& e)
 {
     try {
+        // NOLINTNEXTLINE(bugprone-exception-copy-constructor-throws): the VCL exception types the thread catches
         throw e;
     } catch (...) {
         verity::port::DatabaseStatementFailed(queryType);
@@ -131,14 +132,16 @@ TEST(WorldDatabaseError, AFailedCharacterInsertIsLoggedAndTheReplyIsTheOriginals
         sqlite3_exec(
             db, "SELECT COUNT(*) FROM endl_characters",
             [](void* out, int, char** v, char**) {
-                *static_cast<int*>(out) = std::atoi(v[0]);
+                *static_cast<int*>(out) = static_cast<int>(std::strtol(v[0], nullptr, 10));
                 return 0;
             },
             &rows, nullptr);
         sqlite3_close(db);
         EXPECT_EQ(rows, 0);
     }
-    ASSERT_TRUE(made.reply.has_value());
+    if (!made.reply.has_value()) {
+        FAIL() << "no reply to the CREATE";
+    }
     // CharacterReply_Ok (5), no character (count 0), the list's 0 and break: the original's bytes exactly
     EXPECT_EQ(eo::Hex(made.reply->data), "06fe0101ff");
     EXPECT_FALSE(made.id.has_value());

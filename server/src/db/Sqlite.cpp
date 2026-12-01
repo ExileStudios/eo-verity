@@ -8,6 +8,7 @@
 #include "db/Database.h"
 #include "db/MysqlCrypt.h"
 #include "db/MysqlDialect.h"
+#include "verity/tools/OwnerOnlyFile.h"
 
 #include <sqlite3.h>
 
@@ -18,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <filesystem>
 #include <string_view>
 
 namespace verity::db {
@@ -265,6 +267,10 @@ private:
 class SqliteConnection final : public Connection {
 public:
     explicit SqliteConnection(std::string path) : path_(std::move(path)) {}
+    SqliteConnection(const SqliteConnection&) = delete;
+    SqliteConnection(SqliteConnection&&) = delete;
+    SqliteConnection& operator=(const SqliteConnection&) = delete;
+    SqliteConnection& operator=(SqliteConnection&&) = delete;
     ~SqliteConnection() override { close(); }
 
     void open() override
@@ -425,6 +431,9 @@ private:
     sqlite3* db_ = nullptr;
 };
 
+// The schema into a database just opened, with the MySQL functions it may call; closes it.
+void applySchema(sqlite3* db, const std::string& schemaSql);
+
 } // namespace
 
 std::unique_ptr<Connection> MakeSqliteConnection(const std::string& path)
@@ -445,10 +454,45 @@ void CreateSqliteDatabase(const std::string& path, const std::string& schemaSql)
             throw Error(path + " exists already");
         }
     }
-    if (sqlite3_open_v2(path.c_str(), &db, flags, nullptr) != SQLITE_OK) {
-        sqlite3_close(db);
-        throw Error("cannot create " + path);
+    // The accounts and their password values go in it: owner-only from the start (CONFIG.md, [database]). SQLite
+    // keeps an existing file's access rules, and gives its journal the database's own on POSIX.
+    try {
+        tools::CreateOwnerOnlyFile(path);
+    } catch (const std::exception& e) {
+        throw Error("cannot create " + path + ": " + e.what());
     }
+    try {
+        if (sqlite3_open_v2(path.c_str(), &db, flags, nullptr) != SQLITE_OK) {
+            sqlite3_close(db);
+            throw Error("cannot create " + path);
+        }
+        applySchema(db, schemaSql);
+    } catch (...) {
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+        throw;
+    }
+}
+
+void FillNewSqliteDatabase(const std::string& path, const std::string& schemaSql)
+{
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size != 0) {
+        throw Error(ec ? "cannot read " + path : path + " is not an empty file");
+    }
+    sqlite3* db = nullptr;
+    if (sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_EXRESCODE, nullptr) != SQLITE_OK) {
+        sqlite3_close(db);
+        throw Error("cannot open " + path);
+    }
+    applySchema(db, schemaSql);
+}
+
+namespace {
+
+void applySchema(sqlite3* db, const std::string& schemaSql)
+{
     registerMysqlFunctions(db);
     char* message = nullptr;
     const int rc = sqlite3_exec(db, schemaSql.c_str(), nullptr, nullptr, &message);
@@ -459,5 +503,7 @@ void CreateSqliteDatabase(const std::string& path, const std::string& schemaSql)
         throw Error("schema: " + text);
     }
 }
+
+} // namespace
 
 } // namespace verity::db

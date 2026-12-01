@@ -1,0 +1,13 @@
+{
+  "about": "What the database half of the fresh-agent test expects of the sample EOSERV database (verity-flow migration-sandbox, its rows from verity-flow import-source): the database import's losses by code. Written by verity-flow migration-scripted --write-expected; migration-accept checks every run against it.",
+  "losses": {
+    "ban_hdid_not_carried": 1,
+    "ban_timed_not_carried": 1,
+    "blob_overflow": 1,
+    "character_orphaned": 1,
+    "field_dropped": 3,
+    "level_clamped": 1,
+    "table_not_carried": 1,
+    "value_clamped": 2
+  }
+}

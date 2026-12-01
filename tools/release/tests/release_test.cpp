@@ -3,10 +3,11 @@
 // checks what came out; the packages verity-release last made (out/release/) are verified the same way.
 #include "Release.h"
 
+#include "tar_items.h"
 #include "test_folder.h"
 
+#include "verity/tools/Fingerprint.h"
 #include "verity/tools/Json.h"
-#include "verity/tools/Sha256.h"
 #include "verity/tools/Text.h"
 #include "verity/tools/TextLines.h"
 
@@ -23,7 +24,12 @@ namespace {
 using tools::test::Folder;
 using Problems = std::vector<std::string>;
 
-const std::string kVer = "1.2.3";
+const std::string& Ver()
+{
+    static const std::string ver = "1.2.3";
+    return ver;
+}
+
 constexpr std::int64_t kWhen = 1'700'000'000;
 
 const fs::path& Repo()
@@ -36,12 +42,12 @@ Files Common()
 {
     return {{"QUICKSTART.md", "# start\n"},
             {"CHANGELOG.md", "## 1.2.3\n"},
-            {"VERSION", kVer + "\n"},
+            {"VERSION", Ver() + "\n"},
             {"LICENSE", "licence text\n"},
             {"THIRD_PARTY_NOTICES.md", "# notices\n"}};
 }
 
-Files Server(const std::vector<std::string>& binaries)
+Files Server(const std::vector<std::string>& binaries, bool docker = false)
 {
     Files files = Common();
     files["config/verity.example.ini"] = "[server]\n";
@@ -57,6 +63,12 @@ Files Server(const std::vector<std::string>& binaries)
             files[path] = "; " + path + "\n";
         }
     }
+    files[kGuide] = "# guide\n";
+    if (docker) {
+        for (const auto& entry : DockerLayout()) {
+            files[entry.first] = "# " + entry.first + "\n";
+        }
+    }
     return files;
 }
 
@@ -70,10 +82,6 @@ Files Web()
         paths.insert(paths.end(), list->begin(), list->end());
     }
     paths.push_back(std::string(kSite0329k) + "/verity-present.js");
-    for (const std::string& icon : PageIcons()) {
-        paths.push_back("site/" + icon);
-        paths.push_back(std::string(kSite0329k) + "/" + icon);
-    }
     for (const std::string& path : paths) {
         files[path] = "// " + path + "\n";
     }
@@ -88,10 +96,8 @@ Files DrawnFonts()
 Files Tools(bool windows)
 {
     Files files = Common();
-    for (const auto* list : {&ToolsFiles(), &ToolsSince1_1()}) {
-        for (const std::string& path : *list) {
-            files[path] = "# " + path + "\n";
-        }
+    for (const std::string& path : ToolsFiles()) {
+        files[path] = "# " + path + "\n";
     }
     for (const std::string& program : ToolProgramFiles(windows)) {
         files[program] = (windows ? "MZ "
@@ -105,21 +111,111 @@ Files Tools(bool windows)
     return files;
 }
 
+// A Windows program's bytes as far as its imports go: the MZ and PE headers, one section and in it the import table
+// (`imports`) and the delay-load table (`delayed`), each DLL's name after them. `wide`: a 64-bit (PE32+) image.
+std::string PeImage(const std::vector<std::string>& imports, const std::vector<std::string>& delayed = {},
+                    bool wide = false)
+{
+    std::string image(0x400, '\0');
+    const auto put = [&](std::size_t at, std::uint32_t value, std::size_t size) {
+        if (image.size() < at + size) {
+            image.resize(at + size, '\0');
+        }
+        for (std::size_t i = 0; i < size; ++i) {
+            image[at + i] = static_cast<char>((value >> (8U * i)) & 0xFFU);
+        }
+    };
+    constexpr std::size_t kPe = 0x40;
+    constexpr std::size_t kOptional = kPe + 24;
+    constexpr std::uint32_t kSectionFile = 0x400;
+    constexpr std::uint32_t kSectionAddress = 0x1000;
+    constexpr std::size_t kDirectory = 8; // a data directory: RVA and size
+    const std::size_t directories = kOptional + (wide ? 112U : 96U);
+    const std::size_t optionalSize = directories - kOptional + (16 * kDirectory);
+    put(0, 0x5A4D, 2);
+    put(0x3C, kPe, 4);
+    put(kPe, 0x00004550, 4);
+    put(kPe + 4, wide ? 0x8664U : 0x14CU, 2);
+    put(kPe + 6, 1, 2);
+    put(kPe + 20, static_cast<std::uint32_t>(optionalSize), 2);
+    put(kOptional, wide ? 0x20BU : 0x10BU, 2);
+    put(directories - 4, 16, 4);
+    const auto importsAt = static_cast<std::uint32_t>(0);
+    const auto delayedAt = static_cast<std::uint32_t>((imports.size() + 1) * 20);
+    auto nameAt = static_cast<std::uint32_t>(delayedAt + ((delayed.size() + 1) * 32));
+    std::string data(nameAt, '\0');
+    const auto table = [&](const std::vector<std::string>& dlls, std::uint32_t at, std::size_t entrySize,
+                           std::size_t field) {
+        for (std::size_t i = 0; i < dlls.size(); ++i) {
+            const std::uint32_t rva = kSectionAddress + nameAt;
+            for (std::size_t b = 0; b < 4; ++b) {
+                data[at + (i * entrySize) + field + b] = static_cast<char>((rva >> (8U * b)) & 0xFFU);
+            }
+            data.append(dlls[i]).push_back('\0');
+            nameAt = static_cast<std::uint32_t>(data.size());
+        }
+    };
+    table(imports, importsAt, 20, 12);
+    table(delayed, delayedAt, 32, 4);
+    if (!imports.empty()) {
+        put(directories + 8, kSectionAddress + importsAt, 4);
+    }
+    if (!delayed.empty()) {
+        put(directories + (13 * kDirectory), kSectionAddress + delayedAt, 4);
+    }
+    const std::size_t section = kOptional + optionalSize;
+    image.replace(section, 8, ".idata\0\0", 8);
+    put(section + 8, static_cast<std::uint32_t>(data.size()), 4);
+    put(section + 12, kSectionAddress, 4);
+    put(section + 16, static_cast<std::uint32_t>(data.size()), 4);
+    put(section + 20, kSectionFile, 4);
+    image.resize(kSectionFile);
+    image += data;
+    return image;
+}
+
+Files Client(bool windows)
+{
+    Files files = Common();
+    files["examples/setup.ini"] = "[CONNECTION]\nHost=eo.example.org\nPort=8078\n";
+    files["presets/0.3.29k/setup.ini"] = "[CONNECTION]\n";
+    files["presets/0.3.29k/README.txt"] = "presets\n";
+    for (const std::string& program : ClientProgramFiles(windows)) {
+        files[program] = windows ? PeImage({"KERNEL32.dll", "USER32.dll"}) + program
+                                 : "\x7f"
+                                   "ELF " +
+                                       program;
+    }
+    if (!windows) {
+        files["verity-client.desktop"] = "[Desktop Entry]\n";
+        files["verity-client.png"] = "\x89PNG";
+    }
+    return files;
+}
+
 Files StandIn(const std::string& key)
 {
     if (key == "windows") {
-        return Server({"verity-server.exe", "verity-dbtool.exe"});
+        return Server({"verity-server.exe", "verity-dbtool.exe", "verity-worldtool.exe"});
     }
     if (key == "linux") {
-        return Server({"verity-server", "verity-dbtool"});
+        return Server({"verity-server", "verity-dbtool", "verity-worldtool"}, true);
     }
     if (key == "web") {
         return Web();
     }
+    if (key == "client-windows" || key == "client-linux") {
+        return Client(key == "client-windows");
+    }
     return Tools(key == "tools-windows");
 }
 
-const std::vector<std::string> kKeys = {"windows", "linux", "web", "tools-windows", "tools-linux"};
+const std::vector<std::string>& Keys()
+{
+    static const std::vector<std::string> keys = {"windows",     "linux",          "web",         "tools-windows",
+                                                  "tools-linux", "client-windows", "client-linux"};
+    return keys;
+}
 
 // CheckFiles on a package's files as packed (Pack adds the manifest).
 Problems Checked(const Package& package, Files files, const std::string& version)
@@ -190,7 +286,7 @@ std::string ReleaseErrorOf(const std::function<void()>& run)
     return {};
 }
 
-fs::path PackInto(const Folder& folder, const std::string& key, const Files& files, const std::string& version = kVer)
+fs::path PackInto(const Folder& folder, const std::string& key, const Files& files, const std::string& version = Ver())
 {
     return Pack(folder.path(), version, key, files, kWhen, DrawnFonts(), nullptr);
 }
@@ -210,15 +306,15 @@ std::vector<std::string> Packed(const fs::path& out)
 TEST(ReleasePack, EachPackageUnpacksToItsManifest)
 {
     Folder folder;
-    for (const std::string& key : kKeys) {
+    for (const std::string& key : Keys()) {
         SCOPED_TRACE(key);
         const Files files = StandIn(key);
         const Package& package = PackageOf(key);
         const fs::path target = PackInto(folder, key, files);
         EXPECT_EQ(tools::AsUtf8(target.filename().string()),
-                  "eo-verity-" + kVer + "-" + package.name + "." + package.archive);
-        EXPECT_EQ(Verify(target, package, kVer), Problems{});
-        const Files got = ReadArchive(target, PackageStem(kVer, package));
+                  "eo-verity-" + Ver() + "-" + package.name + "." + package.archive);
+        EXPECT_EQ(Verify(target, package, Ver()), Problems{});
+        const Files got = ReadArchive(target, PackageStem(Ver(), package));
         EXPECT_EQ(got.size(), files.size() + 1);
         std::map<std::string, std::string> listed;
         for (const std::string& line : tools::SplitLines(got.at(kManifest))) {
@@ -236,7 +332,7 @@ TEST(ReleasePack, TheSameFilesMakeTheSameBytes)
 {
     Folder first;
     Folder second;
-    for (const std::string& key : kKeys) {
+    for (const std::string& key : Keys()) {
         SCOPED_TRACE(key);
         const std::string a = tools::ReadFile(PackInto(first, key, StandIn(key)));
         const std::string b = tools::ReadFile(PackInto(second, key, StandIn(key)));
@@ -342,8 +438,10 @@ TEST(ReleasePack, MissingRequiredFilesStopThePacking)
         ReleaseErrorOf([&] { PackInto(folder, "web", files); }).find("site/verity_client.wasm: required and missing"),
         std::string::npos);
     for (const std::string notice : {"LICENSE", "THIRD_PARTY_NOTICES.md"}) {
-        for (const std::string& key : kKeys) {
-            SCOPED_TRACE(key + " " + notice);
+        for (const std::string& key : Keys()) {
+            std::string trace = key;
+            trace.append(" ").append(notice);
+            SCOPED_TRACE(trace);
             files = StandIn(key);
             files.erase(notice);
             EXPECT_NE(ReleaseErrorOf([&] { PackInto(folder, key, files); }).find(notice + ": required and missing"),
@@ -356,7 +454,7 @@ TEST(ReleasePack, VerifyFindsAChangedOrAddedFile)
 {
     Folder folder;
     const fs::path target = PackInto(folder, "web", StandIn("web"));
-    const std::string stem = PackageStem(kVer, PackageOf("web"));
+    const std::string stem = PackageStem(Ver(), PackageOf("web"));
     Files copy;
     for (const Entry& entry : ReadZip(tools::ReadFile(target))) {
         copy[entry.name.substr(stem.size() + 1)] =
@@ -366,7 +464,7 @@ TEST(ReleasePack, VerifyFindsAChangedOrAddedFile)
     fs::create_directories(folder.path() / "tampered");
     const fs::path tampered = folder.path() / "tampered" / target.filename();
     tools::WriteFile(tampered, WriteZip(stem, copy, kWhen));
-    const Problems problems = Verify(tampered, PackageOf("web"), kVer);
+    const Problems problems = Verify(tampered, PackageOf("web"), Ver());
     const std::string name = tools::AsUtf8(target.filename().string());
     EXPECT_TRUE(Contains(problems, name + ": site/index.html: its SHA-256 differs from MANIFEST.txt"));
     EXPECT_TRUE(Contains(problems, name + ": site/extra.js: not on the web allow-list"));
@@ -376,16 +474,16 @@ TEST(ReleasePack, VerifyFindsAChangedOrAddedFile)
 TEST(ReleasePack, VerifyRefusesEntriesOutsideThePackageFolder)
 {
     Folder folder;
-    const fs::path target = folder.path() / ("eo-verity-" + kVer + "-web.zip");
+    const fs::path target = folder.path() / ("eo-verity-" + Ver() + "-web.zip");
     tools::WriteFile(target, WriteZip("..", {{"escape.txt", "x"}}, kWhen));
-    EXPECT_FALSE(ReleaseErrorOf([&] { Verify(target, PackageOf("web"), kVer); }).empty());
+    EXPECT_FALSE(ReleaseErrorOf([&] { Verify(target, PackageOf("web"), Ver()); }).empty());
     EXPECT_FALSE(ReleaseErrorOf([&] { CheckEntry("/eo-verity/x", "eo-verity"); }).empty());
     EXPECT_FALSE(ReleaseErrorOf([&] { CheckEntry("eo-verity/../x", "eo-verity"); }).empty());
     EXPECT_FALSE(ReleaseErrorOf([&] { CheckEntry("other/x", "eo-verity"); }).empty());
     CheckEntry("./eo-verity//x", "eo-verity");
 }
 
-TEST(ReleasePack, NamesMatchAsFnmatchcase)
+TEST(ReleasePack, NamesMatchAsGlobPatterns)
 {
     EXPECT_TRUE(NameMatches("site/verity-a.js", "site/verity-*.js"));
     EXPECT_TRUE(NameMatches("site/verity-a/b.js", "site/verity-*.js")); // '*' crosses '/'
@@ -415,7 +513,7 @@ TEST(ReleasePresets, SiteFilesGoInTheWebPackageAndServerFilesInTheServerPackages
     EXPECT_EQ(got, expected);
     const Package web = PackageOf("web");
     const Package windows = PackageOf("windows");
-    EXPECT_EQ(Checked(web, Merged(WithoutPresets(Web()), site), kVer), Problems{});
+    EXPECT_EQ(Checked(web, Merged(WithoutPresets(Web()), site), Ver()), Problems{});
     const Files fragment = PresetFiles(layout, {"verity.ini.fragment", "README.txt"});
     std::vector<std::string> serverPresets = ServerPresets();
     serverPresets.insert(serverPresets.end(), ServerPresets1_2().begin(), ServerPresets1_2().end());
@@ -427,11 +525,11 @@ TEST(ReleasePresets, SiteFilesGoInTheWebPackageAndServerFilesInTheServerPackages
     std::sort(sortedServer.begin(), sortedServer.end());
     EXPECT_EQ(got, sortedServer);
     const Files serverFiles = WithoutPresets(Server({"verity-server.exe", "verity-dbtool.exe"}));
-    EXPECT_EQ(Checked(windows, Merged(serverFiles, fragment), kVer), Problems{});
-    EXPECT_EQ(Checked(windows, serverFiles, kVer), MissingAll(serverPresets));
-    EXPECT_TRUE(Contains(Checked(web, Merged(Web(), fragment), kVer),
+    EXPECT_EQ(Checked(windows, Merged(serverFiles, fragment), Ver()), Problems{});
+    EXPECT_EQ(Checked(windows, serverFiles, Ver()), MissingAll(serverPresets));
+    EXPECT_TRUE(Contains(Checked(web, Merged(Web(), fragment), Ver()),
                          "presets/0.3.29k/verity.ini.fragment: not on the web allow-list"));
-    EXPECT_TRUE(Contains(Checked(windows, Merged(serverFiles, site), kVer),
+    EXPECT_TRUE(Contains(Checked(windows, Merged(serverFiles, site), Ver()),
                          "presets/0.0.28/setup.ini: not on the server-windows-x64 allow-list"));
 }
 
@@ -443,7 +541,7 @@ TEST(ReleasePresets, BothServerPackagesShipEachPresetsReadmeFrom110)
         EXPECT_TRUE(fs::is_regular_file(Repo() / "presets" / v / "README.txt")) << v;
         readmes.insert("presets/" + v + "/README.txt");
     }
-    const Files packed = ServerFiles(layout, kVer, {});
+    const Files packed = ServerFiles(layout, Ver(), {});
     for (const std::string& path : readmes) {
         ASSERT_TRUE(packed.contains(path)) << path;
         EXPECT_EQ(packed.at(path), tools::ReadFile(Repo() / path));
@@ -497,14 +595,17 @@ TEST(ReleasePresets, EveryFileAPresetsReadmeNamesIsInTheFolderAndThePackageItNam
         }
         std::sort(onDisk.begin(), onDisk.end());
         std::vector<std::string> names;
+        names.reserve(named.size());
         for (const auto& entry : named) {
             names.push_back(entry.first);
         }
         EXPECT_EQ(names, onDisk);
         for (const auto& [name, where] : named) {
+            std::string path = "presets/";
+            path.append(v).append("/").append(name);
             for (const std::string& key : shippedBy.at(where)) {
                 const std::vector<std::string> required = PackageOf(key).RequiredFor(std::nullopt);
-                EXPECT_NE(std::find(required.begin(), required.end(), "presets/" + v + "/" + name), required.end())
+                EXPECT_NE(std::find(required.begin(), required.end(), path), required.end())
                     << name << ": the README says the " << where << " package";
             }
         }
@@ -574,42 +675,271 @@ TEST(ReleasePresets, A100PackageIsCompleteWithoutThe110Files)
     }
 }
 
+TEST(ReleasePresets, TheToolsAndServerPackagesShipTheMigrationGuideFrom130)
+{
+    const Layout layout(Repo());
+    const std::string guide = tools::ReadFile(Repo() / "docs" / kGuide);
+    EXPECT_EQ(ToolsPackageFiles(layout, "1.3.0", {}, DrawnFonts(), "licence").at(kGuide), guide);
+    EXPECT_EQ(ServerFiles(layout, "1.3.0", {}).at(kGuide), guide);
+    for (const std::string key : {"windows", "linux"}) {
+        SCOPED_TRACE(key);
+        const Files files = StandIn(key);
+        EXPECT_EQ(Checked(PackageOf(key), files, "1.3.0"), Problems{});
+        const Files without = Without(files, [](const std::string& path) { return path == kGuide; });
+        EXPECT_EQ(Checked(PackageOf(key), without, "1.2.0"), Problems{});
+        EXPECT_EQ(Checked(PackageOf(key), without, "1.3.0"), Problems{std::string(kGuide) + ": required and missing"});
+    }
+    for (const std::string key : {"tools-windows", "tools-linux"}) { // packages that start at 1.3.0
+        SCOPED_TRACE(key);
+        const Files without = Without(StandIn(key), [](const std::string& path) { return path == kGuide; });
+        EXPECT_EQ(Checked(PackageOf(key), without, "1.3.0"), Problems{std::string(kGuide) + ": required and missing"});
+    }
+    EXPECT_TRUE(Contains(Checked(PackageOf("web"), Merged(Web(), {{kGuide, guide}}), "1.3.0"),
+                         std::string(kGuide) + ": not on the web allow-list"));
+}
+
 TEST(ReleaseTools, EachToolsPackageHoldsItsOwnOSsPrograms)
 {
-    EXPECT_EQ(ToolProgramFiles(true),
-              (std::vector<std::string>{"verity-assets.exe", "verity-soundfont.exe", "verity-egfpatch.exe"}));
+    EXPECT_EQ(ToolProgramFiles(true), (std::vector<std::string>{"verity-worldtool.exe", "verity-assets.exe",
+                                                                "verity-soundfont.exe", "verity-egfpatch.exe"}));
     EXPECT_EQ(ToolProgramFiles(false),
-              (std::vector<std::string>{"verity-assets", "verity-soundfont", "verity-egfpatch"}));
-    EXPECT_EQ(PackageFile(kVer, PackageOf("tools-windows")), "eo-verity-" + kVer + "-tools-windows-x64.zip");
-    EXPECT_EQ(PackageFile(kVer, PackageOf("tools-linux")), "eo-verity-" + kVer + "-tools-linux-x64.tar.gz");
+              (std::vector<std::string>{"verity-worldtool", "verity-assets", "verity-soundfont", "verity-egfpatch"}));
+    EXPECT_EQ(PackageFile("1.3.0", PackageOf("tools-windows")), "eo-verity-1.3.0-tools-windows-x64.zip");
+    EXPECT_EQ(PackageFile("1.3.0", PackageOf("tools-linux")), "eo-verity-1.3.0-tools-linux-x64.tar.gz");
     for (const bool windows : {true, false}) {
         const std::string key = windows ? "tools-windows" : "tools-linux";
         SCOPED_TRACE(key);
         const Package& package = PackageOf(key);
-        EXPECT_EQ(Checked(package, StandIn(key), kVer), Problems{});
+        EXPECT_EQ(Checked(package, StandIn(key), "1.3.0"), Problems{});
         for (const std::string& program : ToolProgramFiles(windows)) {
-            EXPECT_EQ(Checked(package, Without(StandIn(key), [&](const std::string& p) { return p == program; }), kVer),
-                      Problems{program + ": required and missing"});
+            EXPECT_EQ(
+                Checked(package, Without(StandIn(key), [&](const std::string& p) { return p == program; }), "1.3.0"),
+                Problems{program + ": required and missing"});
         }
-        // the other OS's programs have no place
+        // the other OS's programs, and scripts of any name, have no place
         for (const std::string& other : ToolProgramFiles(!windows)) {
-            EXPECT_TRUE(Contains(Checked(package, Merged(StandIn(key), {{other, "x"}}), kVer),
+            EXPECT_TRUE(Contains(Checked(package, Merged(StandIn(key), {{other, "x"}}), "1.3.0"),
                                  other + ": not on the " + package.name + " allow-list"));
         }
-        // a 1.0.0 package is complete without 1.1.0's program and start-up list
-        const std::string egfpatch = windows ? "verity-egfpatch.exe" : "verity-egfpatch";
-        const Files as100 = Without(
-            StandIn(key), [&](const std::string& p) { return p == egfpatch || p == "startup-assets-0.3.29k.json"; });
-        EXPECT_EQ(Checked(package, as100, "1.0.0"), Problems{});
-        EXPECT_EQ(Sorted(Checked(package, as100, "1.1.0")),
-                  Sorted(MissingAll({egfpatch, "startup-assets-0.3.29k.json"})));
+        for (const std::string script : {"script.py", "sub/script.py", "script.sh", "script.bat"}) {
+            EXPECT_TRUE(Contains(Checked(package, Merged(StandIn(key), {{script, "# py"}}), "1.3.0"),
+                                 script + ": not on the " + package.name + " allow-list"));
+        }
     }
-    const Files packed = ToolsPackageFiles(Layout(Repo()), kVer, {}, DrawnFonts(), "licence");
+    const Files packed = ToolsPackageFiles(Layout(Repo()), "1.3.0", {}, DrawnFonts(), "licence");
     for (const std::string name : {"startup-assets.json", "startup-assets-0.3.29k.json"}) {
         EXPECT_EQ(packed.at(name), tools::ReadFile(Repo() / "client" / "tools" / name));
         EXPECT_NE(tools::ParseJson(packed.at(name)).find("stages"), nullptr);
     }
     EXPECT_EQ(packed.at("LICENSE-GeneralUser-GS.txt"), "licence");
+}
+
+TEST(ReleaseClient, EachClientPackageHoldsBothGameVersionsForItsOSAndNoData)
+{
+    EXPECT_EQ(ClientProgramFiles(true), (std::vector<std::string>{"verity_client.exe", "verity_client-0.3.29k.exe"}));
+    EXPECT_EQ(ClientProgramFiles(false), (std::vector<std::string>{"verity_client", "verity_client-0.3.29k"}));
+    EXPECT_EQ(PackageFile("1.3.0", PackageOf("client-windows")), "eo-verity-1.3.0-client-windows-x86.zip");
+    EXPECT_EQ(PackageFile("1.3.0", PackageOf("client-linux")), "eo-verity-1.3.0-client-linux-x86.tar.gz");
+    for (const bool windows : {true, false}) {
+        const std::string key = windows ? "client-windows" : "client-linux";
+        SCOPED_TRACE(key);
+        const Package& package = PackageOf(key);
+        EXPECT_EQ(Checked(package, StandIn(key), "1.3.0"), Problems{});
+        for (const std::string& program : ClientProgramFiles(windows)) {
+            EXPECT_EQ(
+                Checked(package, Without(StandIn(key), [&](const std::string& p) { return p == program; }), "1.3.0"),
+                Problems{program + ": required and missing"});
+        }
+        for (const std::string& other : ClientProgramFiles(!windows)) {
+            EXPECT_TRUE(Contains(Checked(package, Merged(StandIn(key), {{other, "x"}}), "1.3.0"),
+                                 other + ": not on the " + package.name + " allow-list"));
+        }
+        // never the player's data, fonts, music bank or the TDx library, wherever they sit
+        for (const std::string denied : {"data-0.0.28/gfx/gfx001.egf", "data-0.0.28/verity/fonts/Arial-7.eofont",
+                                         "data-0.0.28/verity/music/GeneralUser-GS.sf2", "gm.dls", "pub/dat001.eif",
+                                         "TDx_Draw_Library.lib", "fonts/Arial-7.eofont"}) {
+            EXPECT_FALSE(Checked(package, Merged(StandIn(key), {{denied, "x"}}), "1.3.0").empty()) << denied;
+        }
+    }
+    // the files as staged: the setup.ini a player fills in, each version's preset, and the Linux desktop entry
+    const Layout layout(Repo());
+    const Files windowsFiles = ClientFiles(layout, "1.3.0", true, {});
+    EXPECT_EQ(windowsFiles.at("examples/setup.ini"),
+              tools::ReadFile(Repo() / "tools" / "release" / "client" / "setup.ini"));
+    EXPECT_EQ(windowsFiles.at("presets/0.3.29k/setup.ini"),
+              tools::ReadFile(Repo() / "presets" / "0.3.29k" / "setup.ini"));
+    EXPECT_EQ(windowsFiles.count("verity-client.desktop"), 0U);
+    const Files linuxFiles = ClientFiles(layout, "1.3.0", false, {});
+    EXPECT_NE(linuxFiles.at("verity-client.desktop").find("Exec="), std::string::npos);
+    EXPECT_EQ(linuxFiles.at("verity-client.png").substr(1, 3), "PNG");
+}
+
+TEST(ReleaseClient, AWindowsProgramsImportsAreRead)
+{
+    EXPECT_EQ(ImportedDlls(PeImage({"KERNEL32.dll", "USER32.dll"}, {"WINMM.dll"})),
+              (std::vector<std::string>{"KERNEL32.dll", "USER32.dll", "WINMM.dll"}));
+    EXPECT_EQ(ImportedDlls(PeImage({"KERNEL32.dll"}, {}, true)), (std::vector<std::string>{"KERNEL32.dll"}));
+    EXPECT_EQ(ImportedDlls(PeImage({})), (std::vector<std::string>{}));
+    for (const std::string& notPe : {std::string("MZ verity_client.exe"),
+                                     std::string("\x7f"
+                                                 "ELF"),
+                                     PeImage({"KERNEL32.dll"}).substr(0, 0x410)}) {
+        EXPECT_FALSE(ReleaseErrorOf([&] { ImportedDlls(notPe); }).empty());
+    }
+    for (const std::string dll : {"MSVCP140.dll", "VCRUNTIME140.dll", "vcruntime140_1.dll", "msvcp140_atomic_wait.dll",
+                                  "api-ms-win-crt-runtime-l1-1-0.dll", "API-MS-WIN-CRT-HEAP-L1-1-0.DLL"}) {
+        EXPECT_TRUE(IsRuntimeDll(dll)) << dll;
+    }
+    for (const std::string dll : {"KERNEL32.dll", "USER32.dll", "api-ms-win-core-synch-l1-2-0.dll", "msvcrt.dll"}) {
+        EXPECT_FALSE(IsRuntimeDll(dll)) << dll;
+    }
+}
+
+TEST(ReleaseClient, AWindowsClientThatImportsTheVisualCppRuntimeIsRefused)
+{
+    EXPECT_EQ(CheckClientImports(StandIn("client-windows")), Problems{});
+    // the dynamic CRT's imports, in the import table or delay-loaded, and bytes that are no program at all
+    const Files dynamic =
+        Merged(StandIn("client-windows"),
+               {{"verity_client.exe",
+                 PeImage({"KERNEL32.dll", "MSVCP140.dll", "VCRUNTIME140.dll", "api-ms-win-crt-runtime-l1-1-0.dll"})},
+                {"verity_client-0.3.29k.exe", PeImage({"KERNEL32.dll"}, {"VCRUNTIME140.dll"})}});
+    EXPECT_EQ(CheckClientImports(dynamic),
+              (Problems{"verity_client.exe: imports MSVCP140.dll, VCRUNTIME140.dll, api-ms-win-crt-runtime-l1-1-0.dll, "
+                        "the Visual C++ runtime a player would have to install: build it with the static CRT",
+                        "verity_client-0.3.29k.exe: imports VCRUNTIME140.dll, the Visual C++ runtime a player would "
+                        "have to install: build it with the static CRT"}));
+    EXPECT_EQ(CheckClientImports(Merged(StandIn("client-windows"), {{"verity_client.exe", "MZ"}})).size(), 1U);
+    // such a package is not packed, and one made anyway does not verify; the Linux one holds no Windows client
+    Folder folder;
+    EXPECT_NE(ReleaseErrorOf([&] {
+                  PackInto(folder, "client-windows", dynamic);
+              }).find("verity_client.exe: imports MSVCP140.dll"),
+              std::string::npos);
+    const Package package = PackageOf("client-windows");
+    Files made = dynamic;
+    made[kManifest] = ManifestText(made);
+    const fs::path target = folder.path() / PackageFile(Ver(), package);
+    WriteArchive(target, PackageStem(Ver(), package), package.archive, made, kWhen);
+    const Problems problems = Verify(target, package, Ver());
+    const std::string name = tools::AsUtf8(target.filename().string());
+    EXPECT_EQ(std::count_if(problems.begin(), problems.end(),
+                            [&](const std::string& p) { return p.rfind(name + ": verity_client", 0) == 0; }),
+              2);
+    EXPECT_EQ(CheckClientImports(StandIn("client-linux")), Problems{});
+}
+
+TEST(ReleaseClient, TheLinuxClientProgramsAreExecutable)
+{
+    Folder folder;
+    const fs::path target = PackInto(folder, "client-linux", StandIn("client-linux"));
+    const std::string tar = Gunzip(tools::ReadFile(target));
+    std::map<std::string, std::string> modes;
+    for (std::size_t at = 0; at + 512 <= tar.size(); at += 512) {
+        const std::string block = tar.substr(at, 512);
+        if (block.find_first_not_of('\0') == std::string::npos) {
+            break;
+        }
+        const std::string name = block.substr(0, block.find('\0'));
+        if (block[156] == '0') {
+            modes[name.substr(name.find('/') + 1)] = block.substr(100, 7);
+        }
+        at += static_cast<std::size_t>((std::stoull(block.substr(124, 11), nullptr, 8) + 511) / 512 * 512);
+    }
+    for (const std::string& program : ClientProgramFiles(false)) {
+        EXPECT_EQ(modes.at(program), "0000755") << program;
+    }
+    EXPECT_EQ(modes.at("verity-client.desktop"), "0000644");
+}
+
+TEST(ReleaseMacos, ThePackagesAreTheLinuxOnesWithoutDocker)
+{
+    EXPECT_EQ(PackageFile("1.3.0", PackageOf("macos")), "eo-verity-1.3.0-server-macos-arm64.tar.gz");
+    EXPECT_EQ(PackageFile("1.3.0", PackageOf("tools-macos")), "eo-verity-1.3.0-tools-macos-arm64.tar.gz");
+    const Files server = Server({"verity-server", "verity-dbtool", "verity-worldtool"});
+    EXPECT_EQ(Checked(PackageOf("macos"), server, "1.3.0"), Problems{});
+    for (const std::string program : {"verity-server", "verity-dbtool", "verity-worldtool"}) {
+        EXPECT_EQ(
+            Checked(PackageOf("macos"), Without(server, [&](const std::string& p) { return p == program; }), "1.3.0"),
+            Problems{program + ": required and missing"});
+    }
+    // the Compose stack runs the Linux programs: not in the macOS tarball
+    const Problems docker = Checked(PackageOf("macos"), StandIn("linux"), "1.3.0");
+    EXPECT_FALSE(docker.empty());
+    for (const std::string& problem : docker) {
+        EXPECT_NE(problem.find("not on the server-macos-arm64 allow-list"), std::string::npos) << problem;
+    }
+    EXPECT_EQ(Checked(PackageOf("tools-macos"), Tools(false), "1.3.0"), Problems{});
+    EXPECT_TRUE(
+        Contains(Checked(PackageOf("tools-macos"), Merged(Tools(false), {{"verity-assets.exe", "MZ"}}), "1.3.0"),
+                 "verity-assets.exe: not on the tools-macos-arm64 allow-list"));
+    // the Windows run packs what it packed before: the macOS packages come last, after the clients and the LXC
+    // template
+    std::vector<std::string> keys;
+    for (const Package& package : Packages()) {
+        keys.push_back(package.key);
+    }
+    EXPECT_EQ(keys,
+              (std::vector<std::string>{"windows", "linux", "web", "tools-windows", "tools-linux", "client-windows",
+                                        "client-linux", "lxc", "lxc-incus", "macos", "tools-macos"}));
+}
+
+TEST(ReleaseMacos, TheFacesComeFromAVerifiedToolsPackage)
+{
+    Folder folder;
+    const fs::path tools = PackInto(folder, "tools-linux", StandIn("tools-linux"));
+    const Files faces = Without(StandIn("tools-linux"), [](const std::string& p) { return p.rfind("fonts/", 0) != 0; });
+    EXPECT_EQ(FacesFrom(tools), faces);
+    EXPECT_EQ(faces.count("fonts/Arial-7.eofont"), 1U);
+    const fs::path server = PackInto(folder, "linux", StandIn("linux"));
+    EXPECT_NE(ReleaseErrorOf([&] { FacesFrom(server); }).find("not a tools package"), std::string::npos);
+    EXPECT_NE(ReleaseErrorOf([&] { FacesFrom(folder.path() / "fonts.tar.gz"); }).find("not a eo-verity"),
+              std::string::npos);
+
+    EXPECT_TRUE(ParseOptions({"--macos"}).macos);
+    const Options o =
+        ParseOptions({"--macos", "--fonts-from", "a/eo-verity-1.3.0-tools-linux-x64.tar.gz", "--no-build"});
+    EXPECT_EQ(o.fontsFrom, fs::path("a/eo-verity-1.3.0-tools-linux-x64.tar.gz"));
+    EXPECT_TRUE(o.noBuild);
+    EXPECT_EQ(ParseOptions({"--macos", "--fonts-from=x.tar.gz"}).fontsFrom, fs::path("x.tar.gz"));
+    EXPECT_THROW((void)ParseOptions({"--fonts-from", "x.tar.gz"}), std::invalid_argument);
+    EXPECT_THROW((void)ParseOptions({"--macos", "--fonts-from"}), std::invalid_argument);
+}
+
+TEST(ReleaseMacos, TheFacesComeFromTheFolderTheWindowsJobDrew)
+{
+    Folder folder;
+    const fs::path faces = folder.path() / "faces";
+    const Files expected =
+        Without(StandIn("tools-linux"), [](const std::string& p) { return p.rfind("fonts/", 0) != 0; });
+    for (const auto& [path, data] : expected) {
+        const fs::path file = faces / fs::path(path.substr(6));
+        fs::create_directories(file.parent_path());
+        tools::WriteFile(file, data);
+    }
+    EXPECT_EQ(FacesIn(faces), expected);
+    EXPECT_EQ(FaceCount(expected), 2U); // fonts/source/ holds no face
+    EXPECT_NE(ReleaseErrorOf([&] { FacesIn(folder.path() / "none"); }).find("no such folder"), std::string::npos);
+    fs::create_directories(folder.path() / "empty" / "source");
+    tools::WriteFile(folder.path() / "empty" / "README.txt", "x");
+    EXPECT_NE(ReleaseErrorOf([&] { FacesIn(folder.path() / "empty"); }).find("no .eofont faces"), std::string::npos);
+
+    EXPECT_EQ(ParseOptions({"--macos", "--faces-from", "out/faces"}).facesFrom, fs::path("out/faces"));
+    EXPECT_EQ(ParseOptions({"--macos", "--faces-from=f"}).facesFrom, fs::path("f"));
+    EXPECT_THROW((void)ParseOptions({"--faces-from", "f"}), std::invalid_argument);
+    EXPECT_THROW((void)ParseOptions({"--macos", "--faces-from", "f", "--fonts-from", "x.tar.gz"}),
+                 std::invalid_argument);
+}
+
+TEST(ReleaseTools, TheServerPackagesShipTheWorldToolFrom130)
+{
+    for (const auto& [key, program] : std::vector<std::pair<std::string, std::string>>{
+             {"windows", "verity-worldtool.exe"}, {"linux", "verity-worldtool"}}) {
+        SCOPED_TRACE(key);
+        const Files without = Without(StandIn(key), [&](const std::string& path) { return path == program; });
+        EXPECT_EQ(Checked(PackageOf(key), without, "1.2.0"), Problems{});
+        EXPECT_EQ(Checked(PackageOf(key), without, "1.3.0"), Problems{program + ": required and missing"});
+    }
 }
 
 TEST(ReleaseTools, TheLinuxProgramsAreExecutable)
@@ -639,20 +969,75 @@ TEST(ReleaseTools, AProgramNotBuiltIsNamed)
 {
     Folder root;
     const Layout layout(root.path());
-    root.write("build/windows-clang-release/client/tools/assets/verity-soundfont.exe", "MZ");
+    root.write("build/windows-clang-release/server/src/tools/world/verity-worldtool.exe", "MZ");
     root.write("build/windows-clang-release/CMakeFiles/verity-assets.exe", "not a build output");
-    root.write("out/release-linux-bin/verity-soundfont", "ELF");
-    const auto found = BuiltPrograms(layout, true, {"verity-soundfont.exe"});
-    EXPECT_EQ(found.at("verity-soundfont.exe"),
-              root.path() / "build/windows-clang-release/client/tools/assets/verity-soundfont.exe");
+    root.write("out/release-linux-bin/verity-worldtool", "ELF");
+    const auto found = BuiltPrograms(layout, true, {"verity-worldtool.exe"});
+    EXPECT_EQ(found.at("verity-worldtool.exe"),
+              root.path() / "build/windows-clang-release/server/src/tools/world/verity-worldtool.exe");
     const std::string windows = ReleaseErrorOf([&] { BuiltPrograms(layout, true, ToolProgramFiles(true)); });
-    EXPECT_NE(windows.find("not built: verity-assets.exe, verity-egfpatch.exe ("), std::string::npos) << windows;
+    EXPECT_NE(windows.find("not built: verity-assets.exe, verity-soundfont.exe, verity-egfpatch.exe ("),
+              std::string::npos)
+        << windows;
     const std::string linux = ReleaseErrorOf([&] { BuiltPrograms(layout, false, ToolProgramFiles(false)); });
-    EXPECT_NE(linux.find("not built: verity-assets, verity-egfpatch ("), std::string::npos) << linux;
-    root.write("build/windows-clang-release/tests/verity-soundfont.exe", "MZ again");
+    EXPECT_NE(linux.find("not built: verity-assets, verity-soundfont, verity-egfpatch ("), std::string::npos) << linux;
+    root.write("build/windows-clang-release/tests/verity-worldtool.exe", "MZ again");
     EXPECT_NE(
-        ReleaseErrorOf([&] { BuiltPrograms(layout, true, {"verity-soundfont.exe"}); }).find("built more than once"),
+        ReleaseErrorOf([&] { BuiltPrograms(layout, true, {"verity-worldtool.exe"}); }).find("built more than once"),
         std::string::npos);
+}
+
+TEST(ReleasePresets, TheLinuxTarballShipsTheDockerFilesAndTheWindowsZipDoesNot)
+{
+    const std::vector<std::string> docker = {".dockerignore", "docker/compose.yml", "docker/compose.release.yml",
+                                             "docker/Dockerfile.release", "docker/Dockerfile.release.dockerignore"};
+    std::vector<std::string> layoutPaths;
+    for (const auto& entry : DockerLayout()) {
+        layoutPaths.push_back(entry.first);
+    }
+    EXPECT_EQ(layoutPaths, docker);
+    Folder scratch;
+    Layout layout(Repo());
+    layout.dockerSource = scratch.path() / "server-docker";
+    for (const auto& entry : DockerLayout()) {
+        scratch.write("server-docker/" + entry.second, "# " + entry.second + "\n");
+    }
+    const Files linux = ServerFiles(layout, "1.3.0", {}, true);
+    const Files windows = ServerFiles(layout, "1.3.0", {});
+    const Files older = ServerFiles(layout, "1.2.0", {}, true);
+    for (const auto& [packed, name] : DockerLayout()) {
+        EXPECT_EQ(linux.at(packed), tools::ReadFile(layout.dockerSource / name)); // copied unchanged
+    }
+    EXPECT_EQ(linux.at(".dockerignore"), "# release-root.dockerignore\n");
+    for (const std::string& path : docker) {
+        EXPECT_FALSE(windows.contains(path)) << path;
+        EXPECT_FALSE(older.contains(path)) << path;
+    }
+    fs::remove(layout.dockerSource / "compose.yml");
+    EXPECT_FALSE(ReleaseErrorOf([&] { ServerFiles(layout, "1.3.0", {}, true); }).empty());
+
+    Folder out;
+    const Files at13 = {{"VERSION", "1.3.0\n"}};
+    const fs::path tarball = PackInto(out, "linux", Merged(StandIn("linux"), at13), "1.3.0");
+    const fs::path zipped = PackInto(out, "windows", Merged(StandIn("windows"), at13), "1.3.0");
+    const Files inTarball = ReadArchive(tarball, PackageStem("1.3.0", PackageOf("linux")));
+    const Files inZip = ReadArchive(zipped, PackageStem("1.3.0", PackageOf("windows")));
+    for (const std::string& path : docker) {
+        EXPECT_TRUE(inTarball.contains(path)) << path;
+        EXPECT_FALSE(inZip.contains(path)) << path;
+    }
+    Files dockerFiles;
+    for (const std::string& path : docker) {
+        dockerFiles[path] = "# x\n";
+    }
+    const Files without =
+        Without(StandIn("linux"), [&](const std::string& path) { return dockerFiles.contains(path); });
+    EXPECT_EQ(Checked(PackageOf("linux"), without, "1.3.0"), MissingAll(docker));
+    EXPECT_EQ(Checked(PackageOf("linux"), without, "1.2.0"), Problems{});
+    const Problems refused = Checked(PackageOf("windows"), Merged(StandIn("windows"), dockerFiles), "1.3.0");
+    for (const std::string& path : docker) {
+        EXPECT_TRUE(Contains(refused, path + ": not on the server-windows-x64 allow-list")) << path;
+    }
 }
 
 TEST(ReleasePresets, TheWebPackageHolds0329ksPageFrom110)
@@ -664,40 +1049,22 @@ TEST(ReleasePresets, TheWebPackageHolds0329ksPageFrom110)
                   Problems{path + ": required and missing"});
     }
     EXPECT_EQ(Checked(web, Web(), "1.1.0"), Problems{});
-    const std::string icon = std::string(kSite0329k) + "/icons/favicon.svg";
-    EXPECT_EQ(Checked(web, Without(Web(), [&](const std::string& p) { return p == icon; }), "1.1.0"),
-              Problems{icon + ": required and missing"});
     const std::string wasm = std::string(kSite0329k) + "/verity_client.wasm";
     EXPECT_TRUE(Contains(Checked(web, Merged(Web(), {{wasm, std::string("\0asm", 4)}}), "1.1.0"),
                          wasm + ": not on the web allow-list"));
 }
 
-TEST(ReleasePresets, EachPageShipsItsIconsAndManifest)
-{
-    const Package web = PackageOf("web");
-    for (const std::string& icon : PageIcons()) {
-        SCOPED_TRACE(icon);
-        const std::string path = "site/" + icon;
-        EXPECT_EQ(Checked(web, Without(As100(Web()), [&](const std::string& p) { return p == path; }), "1.0.0"),
-                  Problems{path + ": required and missing"});
-        EXPECT_TRUE(fs::is_regular_file(Repo() / "client" / "web" / icon)) << "client/web holds no " << icon;
-    }
-}
-
 TEST(ReleasePresets, ThePacked0329kPageIsItsOperatorBuild)
 {
     Folder build;
-    Files page = {{"index.html", "<html>"},
-                  {"verity_client-0.3.29k.js", "// K"},
-                  {"verity_client-0.3.29k.wasm", std::string("\0asm", 4)},
-                  {"verity-loader.js", "// loader"},
-                  {"verity-present.js", "// present"},
-                  {"verity-build.js", "self.verityTestHooks = false;\n"},
-                  {"verity-site.json", R"({"client": {"version": "0.3.29k"}})"},
-                  {"verity-version.json", R"({"build": "0123456789abcdef", "version": "1.1.0"})"}};
-    for (const std::string& icon : PageIcons()) {
-        page[icon] = "icon " + icon;
-    }
+    const Files page = {{"index.html", "<html>"},
+                        {"verity_client-0.3.29k.js", "// K"},
+                        {"verity_client-0.3.29k.wasm", std::string("\0asm", 4)},
+                        {"verity-loader.js", "// loader"},
+                        {"verity-present.js", "// present"},
+                        {"verity-build.js", "self.verityTestHooks = false;\n"},
+                        {"verity-site.json", R"({"client": {"version": "0.3.29k"}})"},
+                        {"verity-version.json", R"({"build": "0123456789abcdef", "version": "1.1.0"})"}};
     for (const auto& [name, data] : page) {
         build.write(name, data);
     }
@@ -780,6 +1147,246 @@ TEST(ReleaseBuilt, BuiltPackages)
     }
     std::sort(summed.begin(), summed.end());
     EXPECT_EQ(summed, names);
+}
+
+// --- the LXC template (1.3.0) -----------------------------------------------------------------------------------
+
+using test::TarItem;
+
+// A stand-in root file system as server/lxc/Dockerfile writes one: Debian's links and files the checks read, EO
+// Verity's files with their manifest, the server folder; `change` edits the items before they are written.
+std::string StandInRootfs(const std::function<void(std::vector<TarItem>&)>& change = nullptr)
+{
+    Files ours;
+    for (const std::string& path : LxcFiles()) {
+        ours[path] = "# " + path + "\n";
+    }
+    const std::string share = std::string(kLxcShare) + "/";
+    ours[share + "VERSION"] = Ver() + "\n";
+    ours.erase(share + kManifest);
+    Files listed = ours;
+    listed[kManifest] = "";
+    ours[share + kManifest] = ManifestText(listed);
+    std::vector<TarItem> items = {
+        {"./", '5', 0755, 0, "", ""},
+        {"./dev", '5', 0755, 0, "", ""},
+        {"./sbin", '2', 0777, 0, "", "usr/sbin"},
+        {"./srv/eo", '5', 0750, 10001, "", ""},
+        {"./usr/sbin/init", '2', 0777, 0, "", "../lib/systemd/systemd"},
+        {"./etc/os-release", '2', 0777, 0, "", "../usr/lib/os-release"},
+        {"./etc/systemd/system/multi-user.target.wants/verity-server.service", '2', 0777, 0, "",
+         "/usr/lib/systemd/system/verity-server.service"},
+        {"./etc/systemd/system/systemd-networkd.service", '2', 0777, 0, "", "/dev/null"},
+        {"./etc/systemd/system/systemd-networkd.socket", '2', 0777, 0, "", "/dev/null"},
+        {"./usr/lib/os-release", '0', 0644, 0, "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\n", ""},
+        {"./etc/debian_version", '0', 0644, 0, "13.2\n", ""},
+        {"./etc/passwd", '0', 0644, 0, "root:x:0:0:root:/root:/bin/bash\nverity:x:10001:10001::/srv/eo:/x\n", ""},
+        {"./etc/network/interfaces", '0', 0644, 0, "auto eth0\niface eth0 inet dhcp\n", ""},
+        {"./etc/hostname", '0', 0644, 0, "eo-verity\n", ""},
+        {"./etc/hosts", '0', 0644, 0, "127.0.0.1 localhost\n", ""},
+        {"./usr/lib/systemd/systemd", '0', 0755, 0, "ELF systemd", ""},
+    };
+    for (const auto& [path, data] : ours) {
+        items.push_back({"./" + path, '0', path.starts_with("usr/local/bin/") ? 0755U : 0644U, 0, data, ""});
+    }
+    if (change) {
+        change(items);
+    }
+    return test::TarOf(items);
+}
+
+fs::path WriteLxc(const Folder& folder, const std::string& tar, const std::string& version = Ver())
+{
+    const fs::path target = folder.path() / PackageFile(version, PackageOf("lxc"));
+    tools::WriteFile(target, Xz(tar));
+    return target;
+}
+
+TarItem& ItemNamed(std::vector<TarItem>& items, const std::string& name)
+{
+    for (TarItem& item : items) {
+        if (item.name == name) {
+            return item;
+        }
+    }
+    throw std::out_of_range(name);
+}
+
+TEST(ReleaseLxc, TheTemplateAndItsIncusMetadataAreListedPackages)
+{
+    const Package lxc = PackageOf("lxc");
+    const Package incus = PackageOf("lxc-incus");
+    EXPECT_TRUE(lxc.rootfs);
+    EXPECT_TRUE(incus.rootfs);
+    EXPECT_EQ(PackageFile("1.3.0", lxc), "eo-verity-1.3.0-lxc-amd64.tar.xz");
+    EXPECT_EQ(PackageFile("1.3.0", incus), "eo-verity-1.3.0-lxc-incus-metadata.tar.xz");
+    EXPECT_EQ(PackageFor("eo-verity-1.3.0-lxc-amd64.tar.xz", "1.3.0").key, lxc.key);
+    // EO Verity's files at the Docker image's places
+    EXPECT_EQ(LxcPath("verity-server"), "usr/local/bin/verity-server");
+    EXPECT_EQ(LxcPath("verity-worldtool"), "usr/local/bin/verity-worldtool");
+    EXPECT_EQ(LxcPath("config/verity.example.ini"), "usr/share/verity/verity.example.ini");
+    EXPECT_EQ(LxcPath("sql/schema.sqlite.sql"), "usr/share/verity/sql/schema.sqlite.sql");
+    const std::vector<std::string> required = lxc.RequiredFor("1.3.0");
+    for (const std::string path : {"usr/local/bin/verity-dbtool", "usr/share/verity/MANIFEST.txt",
+                                   "usr/share/verity/LICENSE", "usr/share/verity/presets/0.3.29k/verity.ini.fragment",
+                                   kLxcUnit, "usr/lib/os-release", "usr/lib/systemd/systemd"}) {
+        EXPECT_NE(std::find(required.begin(), required.end(), path), required.end()) << path;
+    }
+}
+
+TEST(ReleaseLxc, AStandInRootfsVerifies)
+{
+    Folder folder;
+    EXPECT_EQ(Verify(WriteLxc(folder, StandInRootfs()), PackageOf("lxc"), Ver()), Problems{});
+}
+
+TEST(ReleaseLxc, WhatAContainerMustNotShareOrMissStopsIt)
+{
+    struct Case {
+        std::string problem;
+        std::function<void(std::vector<TarItem>&)> change;
+    };
+    const std::string bin = "./usr/local/bin/verity-server";
+    const std::vector<Case> cases = {
+        {"etc/machine-id: set", [](auto& items) { items.push_back({"./etc/machine-id", '0', 0444, 0, "abc\n", ""}); }},
+        {"etc/ssh/ssh_host_ed25519_key: an ssh host key",
+         [](auto& items) { items.push_back({"./etc/ssh/ssh_host_ed25519_key", '0', 0600, 0, "k", ""}); }},
+        {"run/lock: in run/", [](auto& items) { items.push_back({"./run/lock", '5', 0755, 0, "", ""}); }},
+        {"usr/local/bin/verity-server: not root's with permissions 0755",
+         [&](auto& items) { ItemNamed(items, bin).mode = 0644; }},
+        {"srv/eo: not a folder of uid 10001", [](auto& items) { ItemNamed(items, "./srv/eo").uid = 0; }},
+        {"usr/sbin/init: not a link to /systemd",
+         [](auto& items) { ItemNamed(items, "./usr/sbin/init").target = "/bin/sh"; }},
+        {"etc/systemd/system/multi-user.target.wants/verity-server.service: not a link",
+         [](auto& items) {
+             std::erase_if(items,
+                           [](const TarItem& item) { return item.name.ends_with("wants/verity-server.service"); });
+         }},
+        {"etc/systemd/system/systemd-networkd.service: not a link to /dev/null (masked: ifupdown manages the network)",
+         [](auto& items) {
+             std::erase_if(items, [](const TarItem& item) { return item.name.ends_with("/systemd-networkd.service"); });
+         }},
+        {"usr/share/verity/maps/00001.emf: denied",
+         [](auto& items) { items.push_back({"./usr/share/verity/maps/00001.emf", '0', 0644, 0, "EMF", ""}); }},
+        {"srv/eo/config/server.ini: denied",
+         [](auto& items) { items.push_back({"./srv/eo/config/server.ini", '0', 0644, 0, "port=8078\n", ""}); }},
+        {"root/notes.txt: denied: it contains PRIVATE KEY-----",
+         [](auto& items) {
+             items.push_back({"./root/notes.txt", '0', 0600, 0, "-----BEGIN OPENSSH PRIVATE KEY-----\n", ""});
+         }},
+        {"opt/extra: not on the lxc-amd64 allow-list",
+         [](auto& items) { items.push_back({"./opt/extra", '0', 0644, 0, "x", ""}); }},
+        {"usr/share/verity/VERSION: its SHA-256 differs from MANIFEST.txt",
+         [](auto& items) { ItemNamed(items, "./usr/share/verity/VERSION").data = "9.9.9\n"; }},
+        {"usr/local/bin/verity-extra: in the package, not in MANIFEST.txt",
+         [](auto& items) { items.push_back({"./usr/local/bin/verity-extra", '0', 0755, 0, "ELF", ""}); }},
+        {"usr/lib/os-release: required and missing",
+         [](auto& items) {
+             std::erase_if(items, [](const TarItem& item) { return item.name == "./usr/lib/os-release"; });
+         }},
+    };
+    Folder folder;
+    for (const Case& test : cases) {
+        SCOPED_TRACE(test.problem);
+        const Problems problems = Verify(WriteLxc(folder, StandInRootfs(test.change)), PackageOf("lxc"), Ver());
+        EXPECT_TRUE(std::any_of(problems.begin(), problems.end(), [&](const std::string& problem) {
+            return problem.find(": " + test.problem) != std::string::npos;
+        })) << ::testing::PrintToString(problems);
+    }
+}
+
+TEST(ReleaseLxc, ADeviceOrAnEntryOutsideTheRootStopsTheReading)
+{
+    Folder folder;
+    for (const TarItem& item : {TarItem{"./dev/null", '3', 0666, 0, "", ""}, TarItem{"../etc/x", '0', 0644, 0, "", ""},
+                                TarItem{"/etc/x", '0', 0644, 0, "", ""}}) {
+        SCOPED_TRACE(item.name);
+        const fs::path target = WriteLxc(folder, StandInRootfs([&](auto& items) { items.push_back(item); }));
+        EXPECT_FALSE(ReleaseErrorOf([&] { Verify(target, PackageOf("lxc"), Ver()); }).empty());
+    }
+}
+
+TEST(ReleaseLxc, TheIncusMetadataNamesTheVersion)
+{
+    Folder folder;
+    const Package incus = PackageOf("lxc-incus");
+    const Files metadata = IncusMetadata(Ver(), kWhen);
+    EXPECT_NE(metadata.at("metadata.yaml").find("creation_date: 1700000000\n"), std::string::npos);
+    EXPECT_NE(metadata.at("metadata.yaml").find("  os: debian\n"), std::string::npos);
+    const fs::path target = folder.path() / PackageFile(Ver(), incus);
+    auto write = [&](const Files& files) {
+        tools::WriteFile(target, Xz(WriteTar("", files, kWhen, [](const std::string&) { return false; })));
+    };
+    write(metadata);
+    EXPECT_EQ(Verify(target, incus, Ver()), Problems{});
+    Files other = metadata;
+    other["metadata.yaml"] = IncusMetadata("1.0.0", kWhen).at("metadata.yaml");
+    write(other);
+    EXPECT_FALSE(Verify(target, incus, Ver()).empty());
+}
+
+TEST(ReleaseLxc, ThePayloadIsTheLinuxPackagesFilesWithTheUnitAndAManifest)
+{
+    Folder folder;
+    std::map<std::string, fs::path> binaries;
+    for (const std::string name : {"verity-server", "verity-dbtool", "verity-worldtool"}) {
+        tools::WriteFile(folder.path() / name, "ELF " + name);
+        binaries[name] = folder.path() / name;
+    }
+    const Layout layout(Repo());
+    const Files payload = LxcPayload(layout, Ver(), binaries);
+    for (const std::string& path : LxcFiles()) {
+        EXPECT_TRUE(payload.contains(path)) << path;
+    }
+    EXPECT_EQ(payload.at(kLxcUnit), tools::ReadFile(Repo() / "server" / "lxc" / "verity-server.service"));
+    EXPECT_EQ(payload.at("usr/share/verity/QUICKSTART.md"),
+              tools::ReadFile(Repo() / "tools" / "release" / "lxc" / "QUICKSTART.md"));
+    EXPECT_EQ(payload.at("usr/local/bin/verity-server"), "ELF verity-server");
+    for (const auto& [path, data] : payload) {
+        EXPECT_EQ(DeniedReason(path, &data), std::nullopt) << path;
+        EXPECT_FALSE(path.starts_with("usr/share/verity/docker/")) << path; // the Docker files stay in the tarball
+    }
+    Files ours = payload;
+    ours[kManifest] = ours.at("usr/share/verity/MANIFEST.txt");
+    ours.erase("usr/share/verity/MANIFEST.txt");
+    EXPECT_EQ(CheckManifest(ours), Problems{});
+}
+
+TEST(ReleaseLxc, TheUnitStartsTheServerAsItsUserOnTheComposePorts)
+{
+    const std::string unit = tools::ReadFile(Repo() / "server" / "lxc" / "verity-server.service");
+    for (const std::string line :
+         {"ConditionPathExists=/srv/eo/config/server.ini\n", "User=verity\n", "WorkingDirectory=/srv/eo\n",
+          "Environment=VERITY_NETWORK_TCP_PORT=8078\n", "Environment=VERITY_NETWORK_WS_PORT=8079\n",
+          "ExecStart=/usr/local/bin/verity-server --root /srv/eo\n", "WantedBy=multi-user.target\n"}) {
+        EXPECT_NE(unit.find("\n" + line), std::string::npos) << line;
+    }
+    // the ports compose.yml's server listens on inside its container
+    const std::string compose = tools::ReadFile(Repo() / "server" / "docker" / "compose.yml");
+    EXPECT_NE(compose.find("VERITY_NETWORK_TCP_PORT: \"8078\""), std::string::npos);
+    EXPECT_NE(compose.find("VERITY_NETWORK_WS_PORT: \"8079\""), std::string::npos);
+}
+
+TEST(ReleaseLxc, TheUnitIsOrderedAfterTheNetworkButDoesNotWaitForItToBeOnline)
+{
+    // A host without DHCP must not hold the server back: network.target for the order (and the save at shutdown),
+    // never network-online.target, which waits for an address.
+    const std::string unit = tools::ReadFile(Repo() / "server" / "lxc" / "verity-server.service");
+    EXPECT_NE(unit.find("\nAfter=network.target\n"), std::string::npos);
+    EXPECT_EQ(unit.find("\nWants=network-online.target"), std::string::npos);
+    EXPECT_EQ(unit.find("\nAfter=network-online.target"), std::string::npos);
+    EXPECT_EQ(unit.find("\nRequires="), std::string::npos);
+}
+
+TEST(ReleaseLxc, TheLxcCommandTakesOnlyOutAndNoBuild)
+{
+    const Options options = ParseOptions({"lxc", "--no-build", "--out", "x"});
+    EXPECT_TRUE(options.lxcOnly);
+    EXPECT_TRUE(options.noBuild);
+    EXPECT_EQ(options.out, fs::path("x"));
+    EXPECT_FALSE(ParseOptions({"--no-build"}).lxcOnly);
+    EXPECT_THROW(ParseOptions({"lxc", "--no-linux"}), std::invalid_argument);
+    EXPECT_THROW(ParseOptions({"lxc", "--verify", "a"}), std::invalid_argument);
 }
 
 } // namespace

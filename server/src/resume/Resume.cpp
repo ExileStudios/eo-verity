@@ -176,8 +176,8 @@ void Service::start()
     if (!db_->isOpen()) {
         db_->open();
     }
-    // A MariaDB user that holds only SELECT, INSERT, UPDATE and DELETE fails a CREATE TABLE IF NOT EXISTS even when the
-    // table is there: MariaDB checks the CREATE right first. The table is made only when it is missing.
+    // A database made by verity-dbtool setup --mysql has the table, and its user lacks the CREATE right, which MariaDB
+    // checks before it sees that the table is there (EOSERV_IMPORT.md 9.1): the table is made only when it is missing.
     if (!tableThere(*db_)) {
         db_->exec(kTokensSchema);
     }
@@ -206,7 +206,7 @@ std::vector<std::string> Service::onText(Key connection, const std::string& line
                     (settings_.enabled ? "on" : "off") + " window=" + std::to_string(settings_.windowSeconds)};
         }
         if (message->verb == "resume") {
-            return {resume(session, connection, line)};
+            return {resume(session, connection, *message)};
         }
         if (message->verb == "logout") {
             if (!session.live.empty()) {
@@ -223,7 +223,7 @@ std::vector<std::string> Service::onText(Key connection, const std::string& line
     return {"error reason=bad_message"};
 }
 
-std::string Service::resume(Session& session, Key connection, const std::string& line)
+std::string Service::resume(Session& session, Key connection, const Message& m)
 {
     if (!settings_.enabled) {
         return refused("disabled");
@@ -231,7 +231,6 @@ std::string Service::resume(Session& session, Key connection, const std::string&
     if (shuttingDown_) {
         return refused("shutting_down");
     }
-    const Message m = *ParseMessage(line);
     const auto token = m.fields.find("token");
     const auto compat = m.fields.find("compat");
     const auto item = pubField(m, "item");
@@ -251,11 +250,16 @@ std::string Service::resume(Session& session, Key connection, const std::string&
     const auto rows = db_->query("SELECT ident_account, ident_character, expires FROM endl_resume_tokens WHERE "
                                  "token_hash = " +
                                  quoted(hash));
-    if (rows->rows.empty() || !rows->rows[0][0] || !rows->rows[0][1]) {
+    if (rows->rows.empty()) {
         return refused("invalid");
     }
-    const int account = toInt(*rows->rows[0][0]).value_or(-1);
-    const int character = toInt(*rows->rows[0][1]).value_or(-1);
+    const auto& accountCell = rows->rows[0][0];
+    const auto& characterCell = rows->rows[0][1];
+    if (!accountCell || !characterCell) {
+        return refused("invalid");
+    }
+    const int account = toInt(*accountCell).value_or(-1);
+    const int character = toInt(*characterCell).value_or(-1);
     if (const auto& expires = rows->rows[0][2]; expires) {
         long long until = 0;
         const auto [ptr, ec] = std::from_chars(expires->data(), expires->data() + expires->size(), until);
@@ -275,10 +279,14 @@ std::string Service::resume(Session& session, Key connection, const std::string&
     // the map the character is saved on, as this server has it
     const auto saved = db_->query("SELECT nav_map FROM endl_characters WHERE ident = " + std::to_string(character) +
                                   " AND ident_account = " + std::to_string(account));
-    if (saved->rows.empty() || !saved->rows[0][0]) {
+    if (saved->rows.empty()) {
         return refused("invalid");
     }
-    const int mapId = toInt(*saved->rows[0][0]).value_or(-1);
+    const auto& savedMap = saved->rows[0][0];
+    if (!savedMap) {
+        return refused("invalid");
+    }
+    const int mapId = toInt(*savedMap).value_or(-1);
     const auto serverMap = content_.map(mapId);
     if (!serverMap || (*map)[0] != mapId || MapIds{(*map)[1], (*map)[2], (*map)[3]} != *serverMap) {
         return refused("content_changed");
@@ -287,14 +295,18 @@ std::string Service::resume(Session& session, Key connection, const std::string&
         return refused("in_use");
     }
     const auto name = db_->query("SELECT account FROM endl_accounts WHERE ident = " + std::to_string(account));
-    if (name->rows.empty() || !name->rows[0][0]) {
+    if (name->rows.empty()) {
+        return refused("invalid");
+    }
+    const auto& accountName = name->rows[0][0];
+    if (!accountName) {
         return refused("invalid");
     }
     session.claimed = hash;
     session.grantAccount = account;
     session.grantAt = now_();
     session.grantUsed = false;
-    return "resume-result ok account=" + *name->rows[0][0] + " character=" + std::to_string(character);
+    return "resume-result ok account=" + *accountName + " character=" + std::to_string(character);
 }
 
 bool Service::claimedElsewhere(Key connection, const std::string& hash) const
@@ -356,7 +368,7 @@ std::optional<std::string> Service::ended(Key connection)
     if (it == sessions_.end()) {
         return std::nullopt;
     }
-    const std::string live = it->second.live;
+    std::string live = it->second.live;
     sessions_.erase(it);
     if (live.empty()) {
         return std::nullopt;

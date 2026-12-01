@@ -10,7 +10,10 @@
 TEST(LegacyStdio, ALogInAMissingFolderRaisesAnAccessViolationAsBcb5Did)
 {
     FILE* fp = fopen("verity_stdio_test_no_such_folder/chat01.log", "a");
-    ASSERT_EQ(fp, nullptr);
+    if (fp != nullptr) {
+        fclose(fp);
+        FAIL() << "the folder should not exist";
+    }
     EXPECT_THROW(fprintf(fp, "%s", "a chat line\n"), Sysutils::EAccessViolation);
     EXPECT_EQ(fclose(fp), EOF);
 }
@@ -20,11 +23,15 @@ TEST(LegacyStdio, AnOpenStreamIsWrittenAndClosedAsBefore)
     const char* path = "verity_stdio_test_written.log";
     remove(path);
     FILE* fp = fopen(path, "a");
-    ASSERT_NE(fp, nullptr);
+    if (fp == nullptr) {
+        FAIL() << "cannot create " << path;
+    }
     EXPECT_EQ(fprintf(fp, "%s", "line"), 4); // no newline: text mode writes the same bytes everywhere
     EXPECT_EQ(fclose(fp), 0);
     fp = fopen(path, "rb");
-    ASSERT_NE(fp, nullptr);
+    if (fp == nullptr) {
+        FAIL() << "cannot open " << path;
+    }
     char text[16] = {};
     EXPECT_EQ(std::fread(text, 1, sizeof text, fp), 4u);
     EXPECT_STREQ(text, "line");

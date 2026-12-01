@@ -33,14 +33,15 @@ protected:
     verity::app::Settings load(const std::string& text, std::map<std::string, std::string> env = {})
     {
         std::ofstream(path_) << text;
-        return verity::app::LoadSettings(path_.string(),
-                                         [env = std::move(env)](const std::string& name) -> std::optional<std::string> {
-                                             const auto it = env.find(name);
-                                             if (it == env.end()) {
-                                                 return std::nullopt;
-                                             }
-                                             return it->second;
-                                         });
+        // NOLINTNEXTLINE(bugprone-exception-escape): only MSVC's noexcept std::map moves, allocating their proxy, throw
+        auto lookup = [env = std::move(env)](const std::string& name) -> std::optional<std::string> {
+            const auto it = env.find(name);
+            if (it == env.end()) {
+                return std::nullopt;
+            }
+            return it->second;
+        };
+        return verity::app::LoadSettings(path_.string(), std::move(lookup));
     }
 
     // The message LoadSettings throws for `text`.

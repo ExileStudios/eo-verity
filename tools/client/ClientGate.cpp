@@ -66,8 +66,12 @@ struct Inputs {
 
 // The unit test programs of each game tree's build (tests/client/CMakeLists.txt): the platform's, then the game
 // units' own. The 0.3.29K tree is its own build (build --client 0.3.29k), with its own game-unit tests.
-const std::vector<std::pair<std::string, std::vector<std::string>>> kTestPrograms = {
-    {"0.0.28", {"client_tests", "client_game_tests"}}, {"0.3.29k", {"client_game_tests_0329k"}}};
+const std::vector<std::pair<std::string, std::vector<std::string>>>& TestPrograms()
+{
+    static const std::vector<std::pair<std::string, std::vector<std::string>>> programs = {
+        {"0.0.28", {"client_tests", "client_game_tests"}}, {"0.3.29k", {"client_game_tests_0329k"}}};
+    return programs;
+}
 
 class Gate {
 public:
@@ -277,7 +281,7 @@ private:
 
     int buildAndTest(const std::string& platform, bool sanitize) const
     {
-        for (const auto& [client, programs] : kTestPrograms) {
+        for (const auto& [client, programs] : TestPrograms()) {
             std::vector<std::string> args = {platform, "--client", client};
             if (sanitize) {
                 args.emplace_back("--sanitize");
@@ -285,8 +289,13 @@ private:
             if (const int code = buildClient(args)) {
                 return code;
             }
-            const std::string suffix = std::string(sanitize ? "-san" : "") + (client == "0.0.28" ? "" : "-" + client);
-            const fs::path buildDir = repo_ / "build" / ("client-" + platform + "-debug" + suffix);
+            std::string suffix = sanitize ? "-san" : "";
+            if (client != "0.0.28") {
+                suffix.append("-").append(client);
+            }
+            std::string buildName = "client-";
+            buildName.append(platform).append("-debug").append(suffix);
+            const fs::path buildDir = repo_ / "build" / buildName;
             // The game-unit tests write the folders the game writes (pub/, data/) where they run: a folder of their
             // own, so nothing lands in the repository, and what they leave is named.
             const fs::path work = NewWorkFolder();
@@ -443,10 +452,10 @@ int Command(const std::vector<std::string>& args, const fs::path& repo)
     if (!archiveDefault && !gameData.empty()) {
         archiveDefault = Text(FromText(gameData) / "GameClient" / "src");
     }
-    inputs.archive = parsed.has("--archive") ? NonEmpty(*parsed.value("--archive")) : archiveDefault;
-    inputs.archive03 =
-        parsed.has("--archive-03") ? NonEmpty(*parsed.value("--archive-03")) : NonEmpty(Env(env, "VERITY_ARCHIVE_03"));
-    inputs.release = parsed.has("--release-1.0.0") ? NonEmpty(*parsed.value("--release-1.0.0"))
+    inputs.archive = parsed.has("--archive") ? NonEmpty(parsed.value("--archive").value_or("")) : archiveDefault;
+    inputs.archive03 = parsed.has("--archive-03") ? NonEmpty(parsed.value("--archive-03").value_or(""))
+                                                  : NonEmpty(Env(env, "VERITY_ARCHIVE_03"));
+    inputs.release = parsed.has("--release-1.0.0") ? NonEmpty(parsed.value("--release-1.0.0").value_or(""))
                                                    : NonEmpty(Env(env, "VERITY_RELEASE_1_0_0"));
     const std::vector<std::string> only = List(parsed.value("--only").value_or(""));
     const std::vector<std::string> skip = List(parsed.value("--skip").value_or(""));
@@ -456,9 +465,12 @@ int Command(const std::vector<std::string>& args, const fs::path& repo)
             if (std::find(Stages().begin(), Stages().end(), name) == Stages().end()) {
                 std::string known;
                 for (const std::string& stage : Stages()) {
-                    known += (known.empty() ? "" : ", ") + stage;
+                    known += known.empty() ? "" : ", ";
+                    known += stage;
                 }
-                throw UsageError(option + ": no stage " + name + " (the stages: " + known + ")");
+                std::string message = option;
+                message.append(": no stage ").append(name).append(" (the stages: ").append(known).append(")");
+                throw UsageError(message);
             }
         }
     };

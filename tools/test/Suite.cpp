@@ -21,6 +21,14 @@ constexpr bool kWindows = true;
 #else
 constexpr bool kWindows = false;
 #endif
+// The system's primary server preset (CMakePresets.json): clang on each.
+#if defined(_WIN32)
+constexpr const char* kPrimary = "windows-clang";
+#elif defined(__APPLE__)
+constexpr const char* kPrimary = "macos-clang";
+#else
+constexpr const char* kPrimary = "linux-clang";
+#endif
 
 std::string Native(const fs::path& path)
 {
@@ -143,7 +151,7 @@ std::vector<std::string> BuildsOf(const std::string& half)
 {
     // the server's preset (ServerHalf.h) and the client's test builds (ClientHalf.h)
     if (half == "server") {
-        return {kWindows ? "windows-clang" : "linux-clang"};
+        return {kPrimary};
     }
     return {"client-native-debug-both-tests", "client-web-debug-both-tests"};
 }
@@ -199,6 +207,7 @@ int RunSuite(const Options& options, const std::vector<Half>& halves, const doct
         }
     }
     std::vector<std::string> names;
+    names.reserve(chosen.size());
     for (const Half* half : chosen) {
         names.push_back(half->name);
     }

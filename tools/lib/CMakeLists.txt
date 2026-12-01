@@ -1,9 +1,11 @@
-# The host tools' shared code (namespace verity::tools):
+# The host tools' shared code (namespace verity::tools), in two libraries:
 # - verity_toollib_core: the standard library and the system only. Child processes, text and the client's code page,
-#   JSON, SHA-256, the tools' main and its exit line, the original's numbers (base 253) and packet scramble, and
-#   difflib's matcher. The bootstrap preset builds
+#   JSON, SHA-256 and the fingerprint, the issue codes and the accepted losses (docs/server/accept-loss.schema.json),
+#   the report's JSON envelope (docs/server/import-report.schema.json), owner-only files, the tools' main and its exit
+#   line, the original's numbers (base 253) and packet scramble, and difflib's matcher. The bootstrap preset builds
 #   verity-doctor, verity-test and verity-clientdev on it alone, before vcpkg is set up.
-# - verity_toollib: the name the tools link, the core today.
+# - verity_toollib: the core, and what needs vcpkg's libraries: the source servers' settings (EOSERV's INI; REOSERV's
+#   TOML, through toml++).
 # Neither uses server or client code, so tools of both sides link them.
 find_package(Threads REQUIRED)
 add_library(verity_toollib_core STATIC
@@ -11,9 +13,14 @@ add_library(verity_toollib_core STATIC
     src/Diff.cpp
     src/EoNumber.cpp
     src/EoPacket.cpp
+    src/Fingerprint.cpp
+    src/Issues.cpp
     src/Json.cpp
+    src/OwnerOnlyFile.cpp
     src/Process.cpp
+    src/ReportEnvelope.cpp
     src/Sha256.cpp
+    src/Terminal.cpp
     src/Text.cpp
     src/TextLines.cpp
     src/ToolMain.cpp)
@@ -34,8 +41,18 @@ if(VERITY_TOOLS_BOOTSTRAP)
     return()
 endif()
 
-add_library(verity_toollib INTERFACE)
-target_link_libraries(verity_toollib INTERFACE verity_toollib_core)
+find_package(tomlplusplus CONFIG REQUIRED)
+
+add_library(verity_toollib STATIC
+    src/Config.cpp)
+target_link_libraries(verity_toollib PUBLIC verity_toollib_core)
+target_link_libraries(verity_toollib PRIVATE tomlplusplus::tomlplusplus)
+verity_strict_warnings(verity_toollib)
+verity_semantics(verity_toollib)
+
+# Reproducible Windows builds: the libraries found above, by a path relative to the build folder
+# (cmake/VerityReproducible.cmake).
+verity_reproducible_imports()
 
 if(VERITY_BUILD_TESTS)
     find_package(GTest CONFIG REQUIRED)
@@ -45,11 +62,16 @@ if(VERITY_BUILD_TESTS)
     verity_strict_warnings(child_echo)
     add_executable(toollib_tests
         tests/child_test.cpp
+        tests/config_test.cpp
         tests/diff_test.cpp
         tests/eonumber_test.cpp
         tests/eopacket_test.cpp
+        tests/fingerprint_test.cpp
+        tests/issues_test.cpp
         tests/json_test.cpp
+        tests/owneronly_test.cpp
         tests/process_test.cpp
+        tests/report_test.cpp
         tests/text_test.cpp
         tests/textlines_test.cpp
         tests/toolmain_test.cpp)

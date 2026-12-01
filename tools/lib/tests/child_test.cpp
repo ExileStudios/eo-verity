@@ -16,7 +16,7 @@ using Status = ChildProcess::Read::Status;
 using Stream = ChildProcess::Stream;
 using Seconds = std::chrono::duration<double>;
 
-const std::string kEcho = VERITY_CHILD_ECHO;
+constexpr const char* kEcho = VERITY_CHILD_ECHO;
 
 TEST(Child, EachStreamIsReadLineByLine)
 {
@@ -72,23 +72,41 @@ TEST(Child, AProgramThatIsNotThereIsAnError)
     EXPECT_THROW(ChildProcess({"verity-no-such-program-here"}, ChildOptions{}), std::runtime_error);
 }
 
+// The systems whose child CPU time ChildProcess::CpuTime reads.
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+constexpr bool kGivesCpuTime = true;
+#else
+constexpr bool kGivesCpuTime = false;
+#endif
+
 TEST(Child, ItsCpuTimeGrowsWhileItWorksAndNotWhileItWaits)
 {
     ChildProcess child({kEcho}, ChildOptions{{}, nullptr, ChildPriority::BelowNormal});
     ASSERT_TRUE(child.Write("sleep 300\n"));
     ASSERT_EQ(child.ReadLine(Stream::Out, Seconds(30)).line, "out: sleep 300");
     const auto rested = child.CpuTime();
-#if defined(_WIN32) || defined(__linux__)
-    ASSERT_TRUE(rested.has_value());
+    if (!kGivesCpuTime) {
+        ASSERT_TRUE(child.Write("exit 0\n"));
+        EXPECT_EQ(child.Wait(Seconds(10)), 0);
+        GTEST_SKIP() << "this system gives no child's CPU time (Windows, Linux and macOS do)";
+    }
+    if (!rested.has_value()) {
+        FAIL() << "no CPU time while it rests";
+    }
     ASSERT_TRUE(child.Write("spin 600\n"));
     ASSERT_EQ(child.ReadLine(Stream::Out, Seconds(30)).line, "out: spin 600");
     const auto worked = child.CpuTime();
-    ASSERT_TRUE(worked.has_value());
+    if (!worked.has_value()) {
+        FAIL() << "no CPU time after it worked";
+    }
     EXPECT_GE((*worked - *rested).count(), 0.3);
     ASSERT_TRUE(child.Write("sleep 600\n"));
     ASSERT_EQ(child.ReadLine(Stream::Out, Seconds(30)).line, "out: sleep 600");
-    EXPECT_LT((*child.CpuTime() - *worked).count(), 0.1);
-#endif
+    const auto waited = child.CpuTime();
+    if (!waited.has_value()) {
+        FAIL() << "no CPU time after it waited";
+    }
+    EXPECT_LT((*waited - *worked).count(), 0.1);
     ASSERT_TRUE(child.Write("exit 0\n"));
     EXPECT_EQ(child.Wait(Seconds(10)), 0);
 }

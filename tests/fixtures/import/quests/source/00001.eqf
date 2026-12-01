@@ -1,0 +1,44 @@
+// Made up for the world import's tests: a fetch quest that translates exactly.
+main
+{
+	questname "Fetch"
+	version 2
+}
+
+state Begin
+{
+	desc "Talk to the old man"
+	action AddNpcText(1, "My dog lost his bones in the field.");
+	action AddNpcText(1, "Will you bring me three of them?");
+	action AddNpcInput(1, 1, "Yes, I will");
+	action AddNpcInput(1, 2, "Not now");
+
+	rule InputNpc(1) goto Fetch
+	rule InputNpc(2) Reset()
+}
+
+state Fetch
+{
+	desc "Bring 3 bones"
+	action ShowHint("Bring the old man 3 bones")
+
+	goal GotItems(5, 3) goto Back
+}
+
+state Back
+{
+	desc "Talk to the old man"
+	action AddNpcText(1, "You found them, thank you!");
+
+	rule LostItems(5, 3) goto Fetch
+	rule TalkedToNpc(1) goto Reward
+}
+
+state Reward
+{
+	action RemoveItem(5, 3);
+	action GiveExp(100);
+	action GiveItem(1, 50);
+	action PlaySound(17);
+	action End();
+}

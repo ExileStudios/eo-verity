@@ -45,6 +45,7 @@ struct Options {
     std::vector<std::string> targets;
     bool playLan = false;
     bool operatorBuild = false;
+    bool desktop = false; // native Release: the desktop client (VERITY_DESKTOP_CLIENT), the operator guard
     std::string client = "0.0.28";
     bool testsOnly = false;
     int jobs = 0;
@@ -56,8 +57,8 @@ struct Options {
 // The options of a command line; throws UsageError. `env` gives VERITY_BUILD_JOBS's default for --jobs.
 Options ParseOptions(const std::vector<std::string>& args, const tools::Environment& env);
 
-// The build folder's name under build/: client-<platform>-<config>[-san][-play][-operator][-o3|-os|-oz][-probe...]
-// [-<client>][-tests].
+// The build folder's name under build/: client-<platform>-<config>[-san][-play][-operator][-desktop][-o3|-os|-oz]
+// [-probe...][-<client>][-tests].
 std::string FolderName(const Options& options);
 
 // The configure command for `repo`, the client's CMake given `tool` as VERITY_CLIENT_TOOL.

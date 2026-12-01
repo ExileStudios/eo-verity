@@ -53,6 +53,7 @@ void WriteFile(const std::filesystem::path& path, std::string_view bytes)
     const fs::path fresh = detail::NewFileBeside(target);
     bool ok = false;
     {
+        // NOLINTNEXTLINE(bugprone-signed-bitwise): MSVC's std::ios::openmode is a plain int; the flags are positive
         std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
         if (out) {
             out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));

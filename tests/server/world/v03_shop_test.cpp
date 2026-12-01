@@ -36,8 +36,12 @@ World::Options BarberShop()
     return o;
 }
 
-const std::map<std::string, std::string> kCustomer{
-    {"nav_x", "3"}, {"nav_y", "2"}, {"level", "3"}, {"invblob", "1:5000:EOF"}};
+const std::map<std::string, std::string>& Customer()
+{
+    static const std::map<std::string, std::string> fields{
+        {"nav_x", "3"}, {"nav_y", "2"}, {"level", "3"}, {"invblob", "1:5000:EOF"}};
+    return fields;
+}
 
 struct Cut {
     std::string opened;
@@ -60,7 +64,7 @@ TEST(WorldV03Barber, AZeroThreePlayerIsSentTheFieldsAndPaysTheLevelTimesThePrice
 {
     World world(BarberShop());
     world.tick(3 * kTicksPerSecond);
-    InGame p = Join(world, "cut", kCustomer, 0, 3, 29);
+    InGame p = Join(world, "cut", Customer(), 0, 3, 29);
     const Cut cut = Haircut(world, p);
     ASSERT_EQ(cut.opened.size(), 10U);
     EXPECT_EQ(at(cut.opened, 4, 2), 20) << "styles";
@@ -73,7 +77,7 @@ TEST(WorldV03Barber, AZeroZeroPlayerGetsTheSessionAloneAndPaysTheOriginals200ALe
 {
     World world(BarberShop());
     world.tick(3 * kTicksPerSecond);
-    InGame p = Join(world, "oldcut", kCustomer);
+    InGame p = Join(world, "oldcut", Customer());
     const Cut cut = Haircut(world, p);
     EXPECT_EQ(cut.opened.size(), 4U);
     EXPECT_EQ(cut.paid, 3 * 200);

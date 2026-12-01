@@ -22,148 +22,202 @@ namespace {
 
 using Names = std::set<std::string, std::less<>>;
 
-const Names kBorlandExtensions = {"__fastcall", "__property", "__closure", "__published", "__classid", "__finally",
-                                  "__stdcall", "PACKAGE", "WINAPI", "USEUNIT", "USEOBJ", "USERES", "USEFORM", "USELIB",
-                                  "hdrstop", "smart_init", "package",
-                                  // 0.3.29K: the form's message map (Sysmenu: the system menu's commands)
-                                  "BEGIN_MESSAGE_MAP", "END_MESSAGE_MAP"};
+const Names& BorlandExtensions()
+{
+    static const Names borlandExtensions = {"__fastcall", "__property", "__closure", "__published", "__classid",
+                                            "__finally", "__stdcall", "PACKAGE", "WINAPI", "USEUNIT", "USEOBJ",
+                                            "USERES", "USEFORM", "USELIB", "hdrstop", "smart_init", "package",
+                                            // 0.3.29K: the form's message map (Sysmenu: the system menu's commands)
+                                            "BEGIN_MESSAGE_MAP", "END_MESSAGE_MAP"};
+    return borlandExtensions;
+}
 
-const Names kVclTypes = {// forms, application, components
-                         "TForm", "TMainForm", "TComponent", "TObject", "TApplicationEvents", "TTimer", "TCloseAction",
-                         "TCursor", "TMsgDlgButtons", "TShiftState", "TMouseButton", "TFontStyles", "TColor", "TRect",
-                         "TPoint", "TCanvas", "TBitmap", "TStringList", "TList", "TRegIniFile", "TClientSocket",
-                         "TCustomWinSocket", "TErrorEvent", "TDateTime", "TTimeStamp", "Exception", "String",
-                         "AnsiString",
-                         // namespaces the VCL headers declare
-                         "System", "Classes", "Controls", "Forms", "Graphics", "Windows", "Sysutils", "SysUtils",
-                         "Scktcomp", "ScktComp", "Registry", "Clipbrd", "AppEvnts", "ExtCtrls", "DBTables",
-                         // 0.3.29K
-                         "TAbstractSocket", "TCustomForm", "TWMSysCommand", "Dialogs"};
+const Names& VclTypes()
+{
+    static const Names vclTypes = {
+        // forms, application, components
+        "TForm", "TMainForm", "TComponent", "TObject", "TApplicationEvents", "TTimer", "TCloseAction", "TCursor",
+        "TMsgDlgButtons", "TShiftState", "TMouseButton", "TFontStyles", "TColor", "TRect", "TPoint", "TCanvas",
+        "TBitmap", "TStringList", "TList", "TRegIniFile", "TClientSocket", "TCustomWinSocket", "TErrorEvent",
+        "TDateTime", "TTimeStamp", "Exception", "String", "AnsiString",
+        // namespaces the VCL headers declare
+        "System", "Classes", "Controls", "Forms", "Graphics", "Windows", "Sysutils", "SysUtils", "Scktcomp", "ScktComp",
+        "Registry", "Clipbrd", "AppEvnts", "ExtCtrls", "DBTables",
+        // 0.3.29K
+        "TAbstractSocket", "TCustomForm", "TWMSysCommand", "Dialogs"};
+    return vclTypes;
+}
 
-const Names kVclGlobals = {"Application", "Screen", "Mouse", "Clipboard"};
+const Names& VclGlobals()
+{
+    static const Names vclGlobals = {"Application", "Screen", "Mouse", "Clipboard"};
+    return vclGlobals;
+}
 
-const Names kVclConstants = {"clBlack", "clWhite", "clGray", "clGreen", "bsClear", "bsSolid", "bsNone", "bsSizeable",
-                             "bsSingle", "psSolid", "psClear", "fsUnderline", "fsBold", "fsNormal", "poScreenCenter",
-                             "crDefault", "ssAlt", "biMaximize", "fmOpenRead", "mtError", "mbOK", "mrOk",
-                             // 0.3.29K
-                             "mtWarning", "mtInformation", "mbAbort", "mbIgnore", "mrAbort", "mbLeft",
-                             "poDesktopCenter", "poDesigned", "crNone"};
+const Names& VclConstants()
+{
+    static const Names vclConstants = {"clBlack", "clWhite", "clGray", "clGreen", "bsClear", "bsSolid", "bsNone",
+                                       "bsSizeable", "bsSingle", "psSolid", "psClear", "fsUnderline", "fsBold",
+                                       "fsNormal", "poScreenCenter", "crDefault", "ssAlt", "biMaximize", "fmOpenRead",
+                                       "mtError", "mbOK", "mrOk",
+                                       // 0.3.29K
+                                       "mtWarning", "mtInformation", "mbAbort", "mbIgnore", "mrAbort", "mbLeft",
+                                       "poDesktopCenter", "poDesigned", "crNone"};
+    return vclConstants;
+}
 
 // TForm members used without `this->` inside TMainForm's own methods
-const Names kFormImplicitMembers = {"Height", "Width",     "ClientHeight", "ClientWidth", "BorderStyle", "Position",
-                                    "Handle", "FormStyle", "BorderIcons",  "BoundsRect",  "Left",        "Top"};
+const Names& FormImplicitMembers()
+{
+    static const Names formImplicitMembers = {"Height",      "Width",      "ClientHeight", "ClientWidth",
+                                              "BorderStyle", "Position",   "Handle",       "FormStyle",
+                                              "BorderIcons", "BoundsRect", "Left",         "Top"};
+    return formImplicitMembers;
+}
 
-const Names kSysutilsFunctions = {"UpperCase", "IntToStr", "StrToInt",  "LowerCase", "IntToHex",
-                                  "FileOpen",  "FileRead", "FileSeek",  "FileClose", "Now",
-                                  "Date",      "Time",     "DateToStr", "TimeToStr", "DateTimeToTimeStamp",
-                                  "MessageDlg"};
+const Names& SysutilsFunctions()
+{
+    static const Names sysutilsFunctions = {"UpperCase", "IntToStr", "StrToInt",  "LowerCase", "IntToHex",
+                                            "FileOpen",  "FileRead", "FileSeek",  "FileClose", "Now",
+                                            "Date",      "Time",     "DateToStr", "TimeToStr", "DateTimeToTimeStamp",
+                                            "MessageDlg"};
+    return sysutilsFunctions;
+}
 
 // Borland C runtime with Borland-specific behaviour (random/randomize/filelength/access are not ISO C)
-const Names kBorlandCrt = {"random", "randomize", "access", "filelength"};
+const Names& BorlandCrt()
+{
+    static const Names borlandCrt = {"random", "randomize", "access", "filelength"};
+    return borlandCrt;
+}
 
-const Names kIsoCrt = {"fopen", "fprintf", "fclose", "abs", "memset", "wcscpy", "FILE", "MAX_PATH"};
+const Names& IsoCrt()
+{
+    static const Names isoCrt = {"fopen", "fprintf", "fclose", "abs", "memset", "wcscpy", "FILE", "MAX_PATH"};
+    return isoCrt;
+}
 
-const Names kOldStl = {"list",   "stack",  "queue",   "deque",    "vector", "iterator", "reverse_iterator",
-                       "std",    "string", "fstream", "ofstream", "ios",    "binary",   "stdio",
-                       "stdlib", "io",     "mem"};
+const Names& OldStl()
+{
+    static const Names oldStl = {"list",   "stack",  "queue",   "deque",    "vector", "iterator", "reverse_iterator",
+                                 "std",    "string", "fstream", "ofstream", "ios",    "binary",   "stdio",
+                                 "stdlib", "io",     "mem"};
+    return oldStl;
+}
 
 // The Win32 calls and the library each comes from.
-const std::map<std::string, std::string, std::less<>> kWin32Functions = {
-    {"LoadLibraryA", "kernel32"},
-    {"FreeLibrary", "kernel32"},
-    {"Sleep", "kernel32"},
-    {"CloseHandle", "kernel32"},
-    {"CreateMutexA", "kernel32"},
-    {"GetLastError", "kernel32"},
-    {"ReleaseMutex", "kernel32"},
-    {"GetVolumeInformationA", "kernel32"},
-    {"GetComputerNameA", "kernel32"},
-    {"GetCurrentDirectoryA", "kernel32"},
-    {"MultiByteToWideChar", "kernel32"},
-    {"GlobalLock", "kernel32"},
-    {"GlobalUnlock", "kernel32"},
-    {"SetCursorPos", "user32"},
-    {"GetAsyncKeyState", "user32"},
-    {"ShellExecuteA", "shell32"},
-    {"TransparentBlt", "msimg32"},
-    {"BitBlt", "gdi32"},
-    {"RGB", "gdi32 macro"},
-    {"GetRValue", "gdi32 macro"},
-    {"GetGValue", "gdi32 macro"},
-    {"GetBValue", "gdi32 macro"},
-    {"SelectObject", "gdi32"},
-    {"CreateCompatibleDC", "gdi32"},
-    {"DeleteDC", "gdi32"},
-    {"timeSetEvent", "winmm"},
-    {"timeKillEvent", "winmm"},
-    {"CoInitialize", "ole32"},
-    {"CoUninitialize", "ole32"},
-    {"CoCreateInstance", "ole32"},
-    // 0.3.29K
-    {"LoadLibraryExA", "kernel32"},
-    {"GetSystemMenu", "user32"},
-    {"CreatePopupMenu", "user32"},
-    {"InsertMenuA", "user32"},
-    {"CheckMenuItem", "user32"},
-    {"CheckMenuRadioItem", "user32"},
-    {"GetDC", "user32"},
-    {"ReleaseDC", "user32"},
-    {"SetPixel", "gdi32"},
-    {"SetStretchBltMode", "gdi32"},
-    {"StretchBlt", "gdi32"},
-    {"xMonitorFromWindow", "multimon.h"},
-    {"xGetMonitorInfo", "multimon.h"},
-};
+const std::map<std::string, std::string, std::less<>>& Win32Functions()
+{
+    static const std::map<std::string, std::string, std::less<>> win32Functions = {
+        {"LoadLibraryA", "kernel32"},
+        {"FreeLibrary", "kernel32"},
+        {"Sleep", "kernel32"},
+        {"CloseHandle", "kernel32"},
+        {"CreateMutexA", "kernel32"},
+        {"GetLastError", "kernel32"},
+        {"ReleaseMutex", "kernel32"},
+        {"GetVolumeInformationA", "kernel32"},
+        {"GetComputerNameA", "kernel32"},
+        {"GetCurrentDirectoryA", "kernel32"},
+        {"MultiByteToWideChar", "kernel32"},
+        {"GlobalLock", "kernel32"},
+        {"GlobalUnlock", "kernel32"},
+        {"SetCursorPos", "user32"},
+        {"GetAsyncKeyState", "user32"},
+        {"ShellExecuteA", "shell32"},
+        {"TransparentBlt", "msimg32"},
+        {"BitBlt", "gdi32"},
+        {"RGB", "gdi32 macro"},
+        {"GetRValue", "gdi32 macro"},
+        {"GetGValue", "gdi32 macro"},
+        {"GetBValue", "gdi32 macro"},
+        {"SelectObject", "gdi32"},
+        {"CreateCompatibleDC", "gdi32"},
+        {"DeleteDC", "gdi32"},
+        {"timeSetEvent", "winmm"},
+        {"timeKillEvent", "winmm"},
+        {"CoInitialize", "ole32"},
+        {"CoUninitialize", "ole32"},
+        {"CoCreateInstance", "ole32"},
+        // 0.3.29K
+        {"LoadLibraryExA", "kernel32"},
+        {"GetSystemMenu", "user32"},
+        {"CreatePopupMenu", "user32"},
+        {"InsertMenuA", "user32"},
+        {"CheckMenuItem", "user32"},
+        {"CheckMenuRadioItem", "user32"},
+        {"GetDC", "user32"},
+        {"ReleaseDC", "user32"},
+        {"SetPixel", "gdi32"},
+        {"SetStretchBltMode", "gdi32"},
+        {"StretchBlt", "gdi32"},
+        {"xMonitorFromWindow", "multimon.h"},
+        {"xGetMonitorInfo", "multimon.h"},
+    };
+    return win32Functions;
+}
 
-const Names kWin32TypesConstants = {"HDC", "HMODULE", "HINSTANCE", "HANDLE", "HWND", "DWORD", "DWORD_PTR", "WORD",
-                                    "Word", "BYTE", "UINT", "LPCSTR", "LPSTR", "LPVOID", "WCHAR", "GUID", "SRCCOPY",
-                                    "CP_ACP", "MB_PRECOMPOSED", "HKEY_CURRENT_USER", "SW_SHOWMAXIMIZED", "VK_F4",
-                                    "VK_SNAPSHOT", "TIME_PERIODIC", "CLSCTX_INPROC",
-                                    // 0.3.29K
-                                    "_GUID", "HMENU", "MF_BYPOSITION", "MF_BYCOMMAND", "MF_CHECKED", "MF_UNCHECKED",
-                                    "MF_SEPARATOR", "MF_POPUP", "CF_TEXT", "VK_F10", "COLORONCOLOR", "WM_SYSCOMMAND",
-                                    "tagMONITORINFO", "MONITOR_DEFAULTTONEAREST", "MONITORINFOF_PRIMARY"};
+const Names& Win32TypesConstants()
+{
+    static const Names win32TypesConstants = {
+        "HDC", "HMODULE", "HINSTANCE", "HANDLE", "HWND", "DWORD", "DWORD_PTR", "WORD", "Word", "BYTE", "UINT", "LPCSTR",
+        "LPSTR", "LPVOID", "WCHAR", "GUID", "SRCCOPY", "CP_ACP", "MB_PRECOMPOSED", "HKEY_CURRENT_USER",
+        "SW_SHOWMAXIMIZED", "VK_F4", "VK_SNAPSHOT", "TIME_PERIODIC", "CLSCTX_INPROC",
+        // 0.3.29K
+        "_GUID", "HMENU", "MF_BYPOSITION", "MF_BYCOMMAND", "MF_CHECKED", "MF_UNCHECKED", "MF_SEPARATOR", "MF_POPUP",
+        "CF_TEXT", "VK_F10", "COLORONCOLOR", "WM_SYSCOMMAND", "tagMONITORINFO", "MONITOR_DEFAULTTONEAREST",
+        "MONITORINFOF_PRIMARY"};
+    return win32TypesConstants;
+}
 
-const Names kDirectMusic = {"dmusici",
-                            "IDirectMusicPerformance",
-                            "IDirectMusicSegment",
-                            "IDirectMusicLoader",
-                            "CLSID_DirectMusicPerformance",
-                            "IID_IDirectMusicPerformance",
-                            "CLSID_DirectMusicLoader",
-                            "IID_IDirectMusicLoader",
-                            "GUID_Unload",
-                            "DMUS_OBJECTDESC",
-                            "GUID_DirectMusicAllTypes",
-                            "CLSID_DirectMusicSegment",
-                            "IID_IDirectMusicSegment",
-                            "GUID_StandardMIDIFile",
-                            "GUID_Download",
-                            "GUID_PerfMasterVolume"};
+const Names& DirectMusicNames()
+{
+    static const Names directMusicNames = {"dmusici",
+                                           "IDirectMusicPerformance",
+                                           "IDirectMusicSegment",
+                                           "IDirectMusicLoader",
+                                           "CLSID_DirectMusicPerformance",
+                                           "IID_IDirectMusicPerformance",
+                                           "CLSID_DirectMusicLoader",
+                                           "IID_IDirectMusicLoader",
+                                           "GUID_Unload",
+                                           "DMUS_OBJECTDESC",
+                                           "GUID_DirectMusicAllTypes",
+                                           "CLSID_DirectMusicSegment",
+                                           "IID_IDirectMusicSegment",
+                                           "GUID_StandardMIDIFile",
+                                           "GUID_Download",
+                                           "GUID_PerfMasterVolume"};
+    return directMusicNames;
+}
 
-const Names kTdxTypes = {"TDx_Draw",
-                         "TDx_DrawClipper",
-                         "TDx_DrawSurface",
-                         "TDDSurfaceDesc",
-                         "TDDSCaps",
-                         "TDDPixelFormat",
-                         "TDDColorKey",
-                         "TDDBltFX",
-                         "TDx_Sound",
-                         "TDx_SoundBuffer",
-                         "TDSBufferDesc",
-                         "TDx_Input",
-                         "TDx_InputDevice",
-                         "TDIDevCaps",
-                         "TDIKeyboardState",
-                         "TDx_Draw_Library_Install",
-                         "TDx_Input_Library_Install",
-                         "TDx_Sound_Library_Install",
-                         "TDx_Input_Library_Defns",
-                         "TDx_Draw_Library_Icons",
-                         "TDx_Sound_Library_Icons",
-                         "TDx_Input_Library_Icons",
-                         "TDIData"};
+const Names& TdxTypes()
+{
+    static const Names tdxTypes = {"TDx_Draw",
+                                   "TDx_DrawClipper",
+                                   "TDx_DrawSurface",
+                                   "TDDSurfaceDesc",
+                                   "TDDSCaps",
+                                   "TDDPixelFormat",
+                                   "TDDColorKey",
+                                   "TDDBltFX",
+                                   "TDx_Sound",
+                                   "TDx_SoundBuffer",
+                                   "TDSBufferDesc",
+                                   "TDx_Input",
+                                   "TDx_InputDevice",
+                                   "TDIDevCaps",
+                                   "TDIKeyboardState",
+                                   "TDx_Draw_Library_Install",
+                                   "TDx_Input_Library_Install",
+                                   "TDx_Sound_Library_Install",
+                                   "TDx_Input_Library_Defns",
+                                   "TDx_Draw_Library_Icons",
+                                   "TDx_Sound_Library_Icons",
+                                   "TDx_Input_Library_Icons",
+                                   "TDIData"};
+    return tdxTypes;
+}
 
 constexpr std::string_view kDxConstantPrefixes[] = {"DDBLTFAST_", "DDBLT_",  "DDCKEY_", "DDSD_",    "DDSCAPS_",
                                                     "DDERR_",     "DDLOCK_", "DDFLIP_", "DDSCL_",   "DDWAITVB_",
@@ -171,60 +225,89 @@ constexpr std::string_view kDxConstantPrefixes[] = {"DDBLTFAST_", "DDBLT_",  "DD
 
 constexpr std::string_view kWin32Category = "Win32/GDI/COM calls";
 
-const std::vector<std::string> kCategoryOrder = {"Borland language extensions",
-                                                 "VCL types and namespaces",
-                                                 "VCL globals",
-                                                 "VCL constants",
-                                                 "TForm members (implicit this)",
-                                                 "SysUtils functions",
-                                                 "Borland C runtime",
-                                                 "ISO C runtime",
-                                                 "Old STL and stream headers",
-                                                 std::string(kWin32Category),
-                                                 "Win32 types and constants",
-                                                 "DirectMusic (COM)",
-                                                 "TDx component types",
-                                                 "DirectX constants"};
+const std::vector<std::string>& CategoryOrder()
+{
+    static const std::vector<std::string> categoryOrder = {"Borland language extensions",
+                                                           "VCL types and namespaces",
+                                                           "VCL globals",
+                                                           "VCL constants",
+                                                           "TForm members (implicit this)",
+                                                           "SysUtils functions",
+                                                           "Borland C runtime",
+                                                           "ISO C runtime",
+                                                           "Old STL and stream headers",
+                                                           std::string(kWin32Category),
+                                                           "Win32 types and constants",
+                                                           "DirectMusic (COM)",
+                                                           "TDx component types",
+                                                           "DirectX constants"};
+    return categoryOrder;
+}
 
 // Members the platform types expose, by type: `x->Member` and `x.Member` are counted for the type that must provide
 // them, and a member of a platform type (TCanvas::Font is a TFont) lets `canvas->Font->Name` resolve.
-const std::map<std::pair<std::string, std::string>, std::string> kMemberTypes = {
-    {{"TCanvas", "Font"}, "TFont"},
-    {{"TCanvas", "Brush"}, "TBrush"},
-    {{"TCanvas", "Pen"}, "TPen"},
-    {{"TBitmap", "Canvas"}, "TCanvas"},
-    {{"TMainForm", "Canvas"}, "TCanvas"},
-    {{"TDDSurfaceDesc", "SCaps"}, "TDDSCaps"},
-    {{"TDDSurfaceDesc", "PixelFormat"}, "TDDPixelFormat"},
-    {{"TClientSocket", "Socket"}, "TCustomWinSocket"},
-    {{"TDIKeyboardState", "Keys"}, "TDIKeyboardState"},
-    {{"TFont", "Style"}, "TFontStyles"},
-    {{"TDDSurfaceDesc", "Internal_DDSURFACEDESC2_Ptr"}, "DDSURFACEDESC2"},
-    {{"DDSURFACEDESC2", "ddpfPixelFormat"}, "DDPIXELFORMAT"},
-    {{"TStringList", "Strings"}, "String"},
-};
+const std::map<std::pair<std::string, std::string>, std::string>& MemberTypes()
+{
+    static const std::map<std::pair<std::string, std::string>, std::string> memberTypes = {
+        {{"TCanvas", "Font"}, "TFont"},
+        {{"TCanvas", "Brush"}, "TBrush"},
+        {{"TCanvas", "Pen"}, "TPen"},
+        {{"TBitmap", "Canvas"}, "TCanvas"},
+        {{"TMainForm", "Canvas"}, "TCanvas"},
+        {{"TDDSurfaceDesc", "SCaps"}, "TDDSCaps"},
+        {{"TDDSurfaceDesc", "PixelFormat"}, "TDDPixelFormat"},
+        {{"TClientSocket", "Socket"}, "TCustomWinSocket"},
+        {{"TDIKeyboardState", "Keys"}, "TDIKeyboardState"},
+        {{"TFont", "Style"}, "TFontStyles"},
+        {{"TDDSurfaceDesc", "Internal_DDSURFACEDESC2_Ptr"}, "DDSURFACEDESC2"},
+        {{"DDSURFACEDESC2", "ddpfPixelFormat"}, "DDPIXELFORMAT"},
+        {{"TStringList", "Strings"}, "String"},
+    };
+    return memberTypes;
+}
 
-const Names kStringMembers = {"SubString", "Length", "Delete",  "Insert", "c_str",     "SetLength",
-                              "Pos",       "Trim",   "IsEmpty", "ToInt",  "UpperCase", "LowerCase"};
+const Names& StringMembers()
+{
+    static const Names stringMembers = {"SubString", "Length", "Delete",  "Insert", "c_str",     "SetLength",
+                                        "Pos",       "Trim",   "IsEmpty", "ToInt",  "UpperCase", "LowerCase"};
+    return stringMembers;
+}
 
-const Names kCStructTypes = {"TRect", "TPoint", "DDSURFACEDESC2", "DDPIXELFORMAT"};
+const Names& CStructTypes()
+{
+    static const Names cStructTypes = {"TRect", "TPoint", "DDSURFACEDESC2", "DDPIXELFORMAT"};
+    return cStructTypes;
+}
 
-const std::map<std::string, std::string, std::less<>> kGlobalTypes = {
-    {"Application", "TApplication"}, {"Screen", "TScreen"}, {"Mouse", "TMouse"}, {"Clipboard", "TClipboard"}};
+const std::map<std::string, std::string, std::less<>>& GlobalTypes()
+{
+    static const std::map<std::string, std::string, std::less<>> globalTypes = {
+        {"Application", "TApplication"}, {"Screen", "TScreen"}, {"Mouse", "TMouse"}, {"Clipboard", "TClipboard"}};
+    return globalTypes;
+}
 
-const Names kKeywords = {
-    "if",       "else",     "for",       "while",   "do",       "switch",   "case",     "default", "break",
-    "continue", "return",   "goto",      "sizeof",  "new",      "delete",   "this",     "true",    "false",
-    "int",      "char",     "short",     "long",    "float",    "double",   "void",     "bool",    "unsigned",
-    "signed",   "const",    "static",    "extern",  "struct",   "class",    "enum",     "union",   "typedef",
-    "public",   "private",  "protected", "virtual", "operator", "try",      "catch",    "throw",   "namespace",
-    "using",    "template", "typename",  "inline",  "friend",   "volatile", "register", "auto",    "NULL",
-    "include",  "define",   "pragma",    "ifndef",  "ifdef",    "endif",    "undef",    "elif",    "link",
-    "resource", "vcl"};
+const Names& Keywords()
+{
+    static const Names keywords = {
+        "if",       "else",     "for",       "while",   "do",       "switch",   "case",     "default", "break",
+        "continue", "return",   "goto",      "sizeof",  "new",      "delete",   "this",     "true",    "false",
+        "int",      "char",     "short",     "long",    "float",    "double",   "void",     "bool",    "unsigned",
+        "signed",   "const",    "static",    "extern",  "struct",   "class",    "enum",     "union",   "typedef",
+        "public",   "private",  "protected", "virtual", "operator", "try",      "catch",    "throw",   "namespace",
+        "using",    "template", "typename",  "inline",  "friend",   "volatile", "register", "auto",    "NULL",
+        "include",  "define",   "pragma",    "ifndef",  "ifdef",    "endif",    "undef",    "elif",    "link",
+        "resource", "vcl"};
+    return keywords;
+}
 
 // The keywords a declaration's first word may be: a type's.
-const Names kTypeKeywords = {"int",    "char",  "short",  "long",   "float", "double", "void",    "bool",  "unsigned",
-                             "signed", "const", "static", "struct", "class", "enum",   "virtual", "inline"};
+const Names& TypeKeywords()
+{
+    static const Names typeKeywords = {"int",    "char",  "short",    "long",    "float", "double",
+                                       "void",   "bool",  "unsigned", "signed",  "const", "static",
+                                       "struct", "class", "enum",     "virtual", "inline"};
+    return typeKeywords;
+}
 
 bool StartsWith(std::string_view text, std::size_t at, std::string_view head)
 {
@@ -544,7 +627,7 @@ Names ProjectNames(const std::vector<std::pair<std::string, std::string>>& units
              it != std::sregex_iterator(); ++it) {
             const std::string type = (*it)[1].str();
             const std::string name = (*it)[2].str();
-            if ((kKeywords.contains(type) && !kTypeKeywords.contains(type)) || kKeywords.contains(name)) {
+            if ((Keywords().contains(type) && !TypeKeywords().contains(type)) || Keywords().contains(name)) {
                 continue;
             }
             names.insert(name);
@@ -566,7 +649,7 @@ std::map<std::string, std::string> DeclaredTypes(const std::string& code)
     std::map<std::string, std::string> types;
     for (auto it = std::sregex_iterator(code.begin(), code.end(), declaration); it != std::sregex_iterator(); ++it) {
         const std::string name = (*it)[3].str();
-        if (!kKeywords.contains(name)) {
+        if (!Keywords().contains(name)) {
             types[name] = (*it)[1].str();
         }
     }
@@ -641,31 +724,31 @@ std::string PathText(const fs::path& path)
 std::optional<std::string> Classify(const std::string& name)
 {
     const std::pair<const Names*, const char*> tables[] = {
-        {&kBorlandExtensions, "Borland language extensions"},
-        {&kVclTypes, "VCL types and namespaces"},
-        {&kVclGlobals, "VCL globals"},
-        {&kVclConstants, "VCL constants"},
-        {&kFormImplicitMembers, "TForm members (implicit this)"},
-        {&kSysutilsFunctions, "SysUtils functions"},
-        {&kBorlandCrt, "Borland C runtime"},
-        {&kIsoCrt, "ISO C runtime"},
-        {&kOldStl, "Old STL and stream headers"},
+        {&BorlandExtensions(), "Borland language extensions"},
+        {&VclTypes(), "VCL types and namespaces"},
+        {&VclGlobals(), "VCL globals"},
+        {&VclConstants(), "VCL constants"},
+        {&FormImplicitMembers(), "TForm members (implicit this)"},
+        {&SysutilsFunctions(), "SysUtils functions"},
+        {&BorlandCrt(), "Borland C runtime"},
+        {&IsoCrt(), "ISO C runtime"},
+        {&OldStl(), "Old STL and stream headers"},
     };
     for (const auto& [table, category] : tables) {
         if (table->contains(name)) {
             return category;
         }
     }
-    if (kWin32Functions.contains(name)) {
+    if (Win32Functions().contains(name)) {
         return std::string(kWin32Category);
     }
-    if (kWin32TypesConstants.contains(name)) {
+    if (Win32TypesConstants().contains(name)) {
         return "Win32 types and constants";
     }
-    if (kDirectMusic.contains(name)) {
+    if (DirectMusicNames().contains(name)) {
         return "DirectMusic (COM)";
     }
-    if (kTdxTypes.contains(name)) {
+    if (TdxTypes().contains(name)) {
         return "TDx component types";
     }
     for (const std::string_view prefix : kDxConstantPrefixes) {
@@ -753,8 +836,8 @@ Result Scan(const fs::path& src)
             const std::size_t end = WordEnd(text, at);
             const std::string name(text.substr(at, end - at));
             const std::string_view before = text.substr(at >= 2 ? at - 2 : 0, at >= 2 ? 2 : at);
-            const bool afterMember = before.ends_with("->") || before.ends_with(".");
-            if (IsAsciiLetterOrUnderscore(text[at]) && !afterMember && !kKeywords.contains(name)) {
+            const bool afterMember = before.ends_with("->") || before.ends_with('.');
+            if (IsAsciiLetterOrUnderscore(text[at]) && !afterMember && !Keywords().contains(name)) {
                 if (const auto category = Classify(name)) {
                     result.idents.add(Key(*category, name), unit);
                 } else if (!(own.contains(name) || IsLowerCase(name) ||
@@ -788,6 +871,7 @@ Result Scan(const fs::path& src)
                 continue;
             }
             std::vector<std::string> chain;
+            chain.reserve(steps.size() + 1);
             for (const Step& step : steps) {
                 chain.emplace_back(text.substr(step.word, step.wordEnd - step.word));
             }
@@ -796,7 +880,7 @@ Result Scan(const fs::path& src)
             std::optional<std::string> type;
             if (const auto local = localTypes.find(chain[0]); local != localTypes.end()) {
                 type = local->second;
-            } else if (const auto global = kGlobalTypes.find(chain[0]); global != kGlobalTypes.end()) {
+            } else if (const auto global = GlobalTypes().find(chain[0]); global != GlobalTypes().end()) {
                 type = global->second;
             }
             if (chain[0] == "MainForm" || chain[0] == "this") {
@@ -806,18 +890,18 @@ Result Scan(const fs::path& src)
                 const std::string& member = chain[i];
                 // A game field that shares a name with a String or VCL variable elsewhere is the game's, not the
                 // platform's: platform members are CamelCase, except the plain C struct fields.
-                if (*type == "String" && !kStringMembers.contains(member)) {
+                if (*type == "String" && !StringMembers().contains(member)) {
                     break;
                 }
-                if (!kCStructTypes.contains(*type) && *type != "TMainForm" && !IsUpperChar(member[0]) &&
+                if (!CStructTypes().contains(*type) && *type != "TMainForm" && !IsUpperChar(member[0]) &&
                     member != "c_str") {
                     break;
                 }
                 if ((IsExternalType(*type) && *type != "TMainForm") ||
                     (*type == "TMainForm" && !own.contains(member) && IsUpperChar(member[0]))) {
                     result.members.add(Key(*type, member), unit);
-                    const auto next = kMemberTypes.find({*type, member});
-                    type = next == kMemberTypes.end() ? std::nullopt : std::optional(next->second);
+                    const auto next = MemberTypes().find({*type, member});
+                    type = next == MemberTypes().end() ? std::nullopt : std::optional(next->second);
                 } else if (*type == "TMainForm") {
                     const auto next = headerTypes.find(member);
                     type = next == headerTypes.end() ? std::nullopt : std::optional(next->second);
@@ -856,7 +940,7 @@ std::string Render(const Result& result, const std::string& source)
         }
         return total;
     };
-    for (const std::string& category : kCategoryOrder) {
+    for (const std::string& category : CategoryOrder()) {
         const std::vector<Row>& rows = byCategory[category];
         lines.push_back("| " + category + " | " + std::to_string(rows.size()) + " | " + std::to_string(sum(rows)) +
                         " |");
@@ -884,7 +968,7 @@ std::string Render(const Result& result, const std::string& source)
                   [](const Row& a, const Row& b) { return a.count != b.count ? a.count > b.count : a.name < b.name; });
         return rows;
     };
-    for (const std::string& category : kCategoryOrder) {
+    for (const std::string& category : CategoryOrder()) {
         const std::vector<Row> rows = ranked(byCategory[category]);
         if (rows.empty()) {
             continue;
@@ -897,7 +981,7 @@ std::string Render(const Result& result, const std::string& source)
         for (const Row& row : rows) {
             const std::size_t files = result.idents.files(Key(category, row.name));
             lines.push_back("| `" + Utf8(row.name) + "` | " + std::to_string(row.count) + " | " +
-                            std::to_string(files) + " |" + (win32 ? " " + kWin32Functions.at(row.name) + " |" : ""));
+                            std::to_string(files) + " |" + (win32 ? " " + Win32Functions().at(row.name) + " |" : ""));
         }
         lines.emplace_back();
     }
@@ -914,6 +998,7 @@ std::string Render(const Result& result, const std::string& source)
                         std::to_string(sum(rows)) + " uses");
         lines.emplace_back();
         std::vector<std::string> parts;
+        parts.reserve(rows.size());
         for (const Row& row : rows) {
             parts.push_back("`" + Utf8(row.name) + "` " + std::to_string(row.count));
         }

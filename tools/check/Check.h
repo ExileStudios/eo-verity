@@ -1,13 +1,15 @@
 // verity-check: the gate every commit passes (docs/server/BUILD.md, "The check gate"). The steps, in order; the first
 // failure stops the run with exit code 1:
-//   1. clang-format --dry-run -Werror over the new code (compat/, server/ outside src/game, tests/ outside
-//      tests/server/golden, tools/).
+//   1. clang-format --dry-run -Werror over the new code (client/tools/assets, the asset tools the server presets build;
+//      compat/; server/ outside src/game; tests/ outside tests/server/golden; tools/).
 //   2. the source ledger (tools/ledger): the ported units differ from the archive only by the hunks in
 //      docs/server/adaptations.ledger.
 //   3. for each preset: cmake configure, build, ctest. By default every compiler of this OS (windows-clang,
 //      windows-msvc, windows-mingw-gcc; linux-clang, linux-gcc), each in Debug and as its -release preset; --quick the
 //      primary compiler only; --sanitizers adds the primary compiler's asan and ubsan presets.
-//   4. --tidy: clang-tidy over the new code with the primary preset's compile_commands.json.
+//   4. --tidy: clang-tidy over the new code the primary preset's compile_commands.json compiles; the new-code sources
+//      it does not compile (the client's tests, built in the client's own tree; x87_proof.cpp, MinGW's only) are
+//      named, with their count, and not tidied: clang-tidy would guess their flags.
 //   5. --root SERVER_FOLDER: the live flows against the primary preset's server (the password flows, the dbtool round
 //      trip, the SQL, folder, packet, resume, walk and 0.3.29K flows), then the packet fuzzer's short run (--no-fuzz
 //      leaves it out; with --sanitizers it fuzzes the asan build).
@@ -63,6 +65,15 @@ std::vector<std::string> PresetsOf(const Options& options);
 
 // The new code clang-format checks, under `repo`, in order.
 std::vector<std::filesystem::path> NewCodeFiles(const std::filesystem::path& repo);
+
+// The sources --tidy gives clang-tidy: of `files` (NewCodeFiles), the .cpp, .cc and .c files the compile database
+// (compile_commands.json's text) compiles, in order, and those it does not. Throws std::runtime_error when the text is
+// not a JSON array.
+struct TidySources {
+    std::vector<std::filesystem::path> tidied;
+    std::vector<std::filesystem::path> skipped;
+};
+TidySources SplitTidySources(const std::vector<std::filesystem::path>& files, const std::string& compileCommands);
 
 // Runs the gate in `repo`; returns 0, or throws std::runtime_error with the failing step.
 int RunGate(const Options& options, const std::filesystem::path& repo, tools::Environment env);

@@ -130,7 +130,7 @@ Session Session::WebSocket(const std::string& host, int port, const std::string&
         "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + Base64(RandomBytes(16)) +
         "\r\nSec-WebSocket-Version: 13\r\n";
     for (const auto& [name, value] : headers) {
-        request += name + ": " + value + "\r\n";
+        request.append(name).append(": ").append(value).append("\r\n");
     }
     socket.SendAll(request + "\r\n");
     // Byte by byte, so nothing after the handshake is read here.
@@ -160,16 +160,16 @@ void Session::Write(std::string_view data, int opcode)
         socket_.SendAll(data);
         return;
     }
-    std::string frame(1, static_cast<char>(0x80 | opcode));
+    std::string frame(1, static_cast<char>(0x80U | static_cast<unsigned>(opcode)));
     const std::size_t n = data.size();
     if (n < 126) {
-        frame += static_cast<char>(0x80 | n);
+        frame += static_cast<char>(0x80U | n);
     } else if (n <= 0xFFFF) {
-        frame += static_cast<char>(0x80 | 126);
+        frame += static_cast<char>(0x80U | 126U);
         frame += static_cast<char>(n >> 8U);
         frame += static_cast<char>(n & 0xFFU);
     } else {
-        frame += static_cast<char>(0x80 | 127);
+        frame += static_cast<char>(0x80U | 127U);
         for (int shift = 56; shift >= 0; shift -= 8) {
             frame += static_cast<char>((static_cast<unsigned long long>(n) >> static_cast<unsigned>(shift)) & 0xFFU);
         }
@@ -177,7 +177,7 @@ void Session::Write(std::string_view data, int opcode)
     const std::string mask = RandomBytes(4);
     frame += mask;
     for (std::size_t i = 0; i < n; ++i) {
-        frame += static_cast<char>(data[i] ^ mask[i % 4]);
+        frame += static_cast<char>(static_cast<unsigned char>(data[i]) ^ static_cast<unsigned char>(mask[i % 4]));
     }
     socket_.SendAll(frame);
 }
@@ -219,7 +219,8 @@ bool Session::Fill(Seconds timeout)
     const unsigned opcode = static_cast<unsigned char>(head[0]) & 0x0FU;
     if (opcode == 0x8) {
         if (payload.size() >= 2) {
-            closeCode = Byte(payload, 0) << 8 | Byte(payload, 1);
+            closeCode = static_cast<int>(static_cast<unsigned>(Byte(payload, 0)) << 8U |
+                                         static_cast<unsigned>(Byte(payload, 1)));
             closeReason = payload.substr(2);
         }
         throw ConnectionError("closed by the server");

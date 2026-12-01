@@ -104,14 +104,25 @@ TEST(ServerHalf, ListPrintsWhatWouldRun)
                    "ctest --preset p -E '^(Listeners|Proxies|SocketFixture|ConsoleDeathTest)\\.'\n");
 }
 
-TEST(ClientHalf, DoctestSkipsReachTheSummary)
+TEST(ClientHalf, VerboseAndDoctestSkipsReachTheSummary)
 {
     const Lines found = client::SkipsIn(
-        {"+ C:/b/tests/client_tests.exe", "[doctest] test cases:   71 |   71 passed | 0 failed | 1 skipped",
-         "+ C:/b/tests/client_game_tests.exe", "[doctest] test cases:   29 |   29 passed | 0 failed | 0 skipped"});
-    ASSERT_EQ(found.size(), 1U);
-    EXPECT_EQ(found[0], "SKIPPED: 1 case(s) in client_tests: each needs an input from outside the repository, such as "
+        {"+ C:/b/tests/release_tests.exe -v", "test_a (test_release.T.test_a) ... ok",
+         "test_b (test_release.T.test_b) ... skipped 'no packages in out/release'", "test_c (test_release.T.test_c)",
+         "The description ... skipped 'needs Docker'", "+ C:/b/tests/client_tests.exe",
+         "[doctest] test cases:   71 |   71 passed | 0 failed | 1 skipped", "+ C:/b/tests/client_game_tests.exe",
+         "[doctest] test cases:   29 |   29 passed | 0 failed | 0 skipped"});
+    ASSERT_EQ(found.size(), 3U);
+    EXPECT_EQ(found[0], "SKIPPED: test_release.T.test_b: no packages in out/release");
+    EXPECT_EQ(found[1], "SKIPPED: test_release.T.test_c: needs Docker");
+    EXPECT_EQ(found[2], "SKIPPED: 1 case(s) in client_tests: each needs an input from outside the repository, such as "
                         "VERITY_ASSETS (a folder with your own 0.0.28 data)");
+}
+
+TEST(ClientHalf, ASkipWithNoNameIsAnUnnamedTest)
+{
+    EXPECT_EQ(client::SkipsIn({"", "plain ... skipped 'why (it is) so'"}),
+              (Lines{"SKIPPED: an unnamed test: why (it is) so"}));
 }
 
 TEST(ClientHalf, ThePrivateFolderIsRemovedAndItsLeftoversNamed)

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "accepted losses (--accept-loss-file)",
+  "description": "The losses an operator accepts for one run of verity-dbtool import-eoserv or the world tool, so an unattended run can go on. The run goes on only when every loss it finds is covered: an entry with only a code covers every instance of it, one with file, table, key or field only the instances whose report fields equal them. Otherwise it stops with exit code 3 and lists what is not covered. Any other member, or a code that is not a loss, is a usage error (exit code 2).",
+  "type": "object",
+  "required": [
+    "format",
+    "accept"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "tool": {
+      "type": "string",
+      "description": "when given, the report's tool: a file for one tool is never used by another"
+    },
+    "accept": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "arenas_not_carried",
+              "ban_hdid_not_carried",
+              "ban_timed_not_carried",
+              "blob_overflow",
+              "board_post_dropped",
+              "character_orphaned",
+              "config_not_carried",
+              "drop_odds_changed",
+              "field_dropped",
+              "formulas_not_carried",
+              "guild_missing",
+              "inn_index_conflict",
+              "level_clamped",
+              "level_tiers_not_carried",
+              "quest_counter_reset",
+              "quest_not_carried",
+              "quest_progress_dropped",
+              "race_spawns_not_carried",
+              "source_empty",
+              "source_missing",
+              "speech_frequency_not_carried",
+              "table_not_carried",
+              "text_truncated",
+              "text_unmappable",
+              "value_clamped"
+            ]
+          },
+          "file": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "table": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "field": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

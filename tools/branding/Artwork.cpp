@@ -1,12 +1,16 @@
 #include "Artwork.h"
 
+#include "Face.h"
 #include "Geometry.h"
 #include "Number.h"
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace verity::branding {
@@ -57,7 +61,10 @@ std::string Join(const Lines& lines)
 {
     std::string out;
     for (std::size_t i = 0; i < lines.size(); ++i) {
-        out += (i ? "\n" : "") + lines[i];
+        if (i != 0) {
+            out += '\n';
+        }
+        out += lines[i];
     }
     return out;
 }
@@ -101,13 +108,13 @@ Lines MarkDefs(const std::string& p, Box box, const MarkPaths& mark, const Schem
 {
     Lines out;
     const auto [x0, y0, x1, y1] = box;
-    if (scheme) {
+    if (scheme != nullptr) {
         const auto& g = scheme->moon;
-        const std::string stops = g[2] ? std::string("<stop offset=\"0\" stop-color=\"") + g[0] +
-                                             "\"/><stop offset=\".55\" stop-color=\"" + g[1] +
-                                             "\"/><stop offset=\"1\" stop-color=\"" + g[2] + "\"/>"
-                                       : std::string("<stop offset=\"0\" stop-color=\"") + g[0] +
-                                             "\"/><stop offset=\"1\" stop-color=\"" + g[1] + "\"/>";
+        const std::string stops = g[2] != nullptr ? std::string("<stop offset=\"0\" stop-color=\"") + g[0] +
+                                                        "\"/><stop offset=\".55\" stop-color=\"" + g[1] +
+                                                        "\"/><stop offset=\"1\" stop-color=\"" + g[2] + "\"/>"
+                                                  : std::string("<stop offset=\"0\" stop-color=\"") + g[0] +
+                                                        "\"/><stop offset=\"1\" stop-color=\"" + g[1] + "\"/>";
         out.push_back("    <linearGradient id=\"" + p + "gold\" " + Attr("x1", x0) + " " + Attr("y1", y0) + " " +
                       Attr("x2", x1) + " " + Attr("y2", y1) + " gradientUnits=\"userSpaceOnUse\">" + stops +
                       "</linearGradient>");
@@ -234,8 +241,8 @@ std::string FaviconSvg(const Tile& tile = kNavyTile, const std::string& title = 
 struct Block {
     Lines defs;
     Lines body;
-    double width;
-    double height;
+    double width = 0;
+    double height = 0;
 };
 
 // The ENDLESS ONLINE line over VERITY, its top-left at (x, y), VERITY's cap height `cap`.
@@ -347,34 +354,11 @@ void Starfield(Lines& body, double w, double h, double scale)
     }
 }
 
-std::string Banner()
-{
-    const int w = 1200;
-    const int h = 300;
-    const Lockup lockup = Horizontal(kDark, 78, 0.0);
-    const double ox = (w - lockup.width) / 2;
-    const double oy = (h - lockup.height) / 2;
-    const std::string p = "bn-";
-    Lines defs{"    <radialGradient id=\"" + p + "sky\" cx=\"" + Shortest(w / 2.0) + "\" cy=\"" + Shortest(h * 0.2) +
-               "\" r=\"" + Shortest(w * 0.62) + "\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"" +
-               kNavy700 + "\"/><stop offset=\".55\" stop-color=\"" + kNavy900 + "\"/><stop offset=\"1\" stop-color=\"" +
-               kNavy950 + "\"/></radialGradient>"};
-    Append(defs, lockup.defs);
-    Lines body{"  <rect width=\"" + std::to_string(w) + "\" height=\"" + std::to_string(h) +
-                   "\" rx=\"20\" fill=\"url(#" + p + "sky)\"/>",
-               "  <rect x=\".75\" y=\".75\" width=\"" + Shortest(w - 1.5) + "\" height=\"" + Shortest(h - 1.5) +
-                   "\" rx=\"19.25\" fill=\"none\" stroke=\"" + kGold100 +
-                   "\" stroke-opacity=\".16\" stroke-width=\"1.5\"/>"};
-    Starfield(body, w, h, 1.0);
-    PlaceLockup(body, lockup, ox, oy);
-    return Document(w, h, "EO Verity", defs, body);
-}
-
 // ---------------------------------------------------------------- the product icon family
 // The mark stays; each tool changes the tile's night and adds an accent badge (bottom right). 32 px and up: the
 // badge with its glyph. 16-24 px: a plain accent dot.
 
-enum class Glyph { Server, Database, Globe, Image };
+enum class Glyph : std::uint8_t { Server, Database, Globe, Image };
 
 struct ToolIcon {
     const char* name;
@@ -447,6 +431,140 @@ Lines SmallBadge(const ToolIcon& tool, double n, bool glyph)
     return Badge(tool, 24.6 * k, r, 1.4 * k, glyph ? std::optional(RoundTo(r / 31, 3)) : std::nullopt);
 }
 
+// ---------------------------------------------------------------- the Play / Host strip
+// A band under the wordmark (the README banner, the social preview, the release header) saying where the game runs:
+// two pitches side by side, each an icon-family badge and its label over two lines, set in Inter as paths (Face.h).
+
+struct Pitch {
+    Glyph glyph;
+    const char* accent; // the badge: the program's accent and its tile's edge (brand.md, "Product icon family")
+    const char* ink;
+    std::string_view label;
+    std::array<std::string_view, 2> lines;
+};
+
+// Play: the client's gold, a globe (the browser). Host: verity-server's jade and its server rack.
+const std::array<Pitch, 2> kPitches{{
+    {Glyph::Globe, kGold400, kNavy950, "PLAY", {"In your browser on any device,", "or download for Windows or Linux"}},
+    {Glyph::Server,
+     kTools[0].accent,
+     kTools[0].tile.edge,
+     "HOST A SERVER",
+     {"Windows \xC2\xB7 macOS \xC2\xB7 Linux", "Docker \xC2\xB7 LXC"}},
+}};
+
+// The strip's measures at scale 1 (the README banner): the badge's radius and the gap after it; the label's cap
+// height (Inter SemiBold, tracked by a fraction of it) and the lines' (Inter Medium); the gap from the label's
+// baseline to the first line's cap line, and the lines' baseline-to-baseline step.
+constexpr double kStripHeight = 128.0;
+constexpr double kBadgeRadius = 25.0;
+constexpr double kBadgeGap = 20.0;
+constexpr double kLabelCap = 11.5;
+constexpr double kLabelTracking = 0.16;
+constexpr double kLineCap = 17.0;
+constexpr double kLabelToLine = 13.0;
+constexpr double kLineStep = 30.0;
+
+// A line of set text with its cap line at (x, y), filled with `colour`.
+std::string TextPath(const SetLine& text, double x, double y, const char* colour)
+{
+    return "  <path transform=\"translate(" + Num(x) + " " + Num(y) + ")\" d=\"" + text.d + "\" fill=\"" + colour +
+           "\"/>";
+}
+
+// The strip across (x, y), `w` wide and kStripHeight x `k` high. `p` is the ids' prefix.
+Part Strip(const std::string& p, double x, double y, double w, double k)
+{
+    const double h = kStripHeight * k;
+    Part out;
+    out.defs.push_back("    <linearGradient id=\"" + p + "rule\" " + Attr("x1", x) + " y1=\"0\" " + Attr("x2", x + w) +
+                       " y2=\"0\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"" + kGold400 +
+                       "\" stop-opacity=\"0\"/><stop offset=\".5\" stop-color=\"" + kGold400 +
+                       "\" stop-opacity=\".6\"/><stop offset=\"1\" stop-color=\"" + kGold400 +
+                       "\" stop-opacity=\"0\"/></linearGradient>");
+    // the band: the night deepened, a gold hairline fading out at both ends along its top, and a divider
+    out.body.push_back("  <rect " + Attr("x", x) + " " + Attr("y", y) + " " + Attr("width", w) + " " +
+                       Attr("height", h) + " fill=\"" + kNavy950 + "\" fill-opacity=\".55\"/>");
+    out.body.push_back("  <path d=\"M" + Num(x) + " " + Num(y) + "H" + Num(x + w) + "\" stroke=\"url(#" + p +
+                       "rule)\" " + Attr("stroke-width", 1.5 * k) + "/>");
+    const double mid = x + w / 2;
+    out.body.push_back("  <path d=\"M" + Num(mid) + " " + Num(y + h * 0.24) + "V" + Num(y + h * 0.76) + "\" stroke=\"" +
+                       kGold100 + "\" stroke-opacity=\".18\" " + Attr("stroke-width", 1.5 * k) + "/>");
+    const double r = kBadgeRadius * k;
+    const double labelCap = kLabelCap * k;
+    const double lineCap = kLineCap * k;
+    const double block = labelCap + kLabelToLine * k + lineCap + kLineStep * k;
+    const double top = y + (h - block) / 2;
+    const double cy = y + h / 2;
+    for (std::size_t i = 0; i < kPitches.size(); ++i) {
+        const Pitch& pitch = kPitches[i];
+        const SetLine label = Typeset(InterSemiBold(), pitch.label, labelCap, kLabelTracking);
+        const SetLine first = Typeset(InterMedium(), pitch.lines[0], lineCap);
+        const SetLine second = Typeset(InterMedium(), pitch.lines[1], lineCap);
+        const double textWidth = std::max({label.width, first.width, second.width});
+        const double cx = x + w * (2.0 * static_cast<double>(i) + 1) / 4;
+        const double left = cx - (2 * r + kBadgeGap * k + textWidth) / 2;
+        // the badge: the accent disc and its glyph (as the icon family's), in a faint ring of the accent
+        const double bx = left + r;
+        out.body.push_back("  <circle " + Attr("cx", bx) + " " + Attr("cy", cy) + " " + Attr("r", r + 6 * k) +
+                           " fill=\"none\" stroke=\"" + pitch.accent + "\" stroke-opacity=\".28\" " +
+                           Attr("stroke-width", 1.5 * k) + "/>");
+        out.body.push_back("  <circle " + Attr("cx", bx) + " " + Attr("cy", cy) + " " + Attr("r", r) + " fill=\"" +
+                           pitch.accent + "\"/>");
+        out.body.push_back("  <g transform=\"translate(" + Num(bx) + " " + Num(cy) + ") scale(" +
+                           Shortest(RoundTo(r / 34, 3)) + ")\">" + GlyphSvg(pitch.glyph, pitch.ink, pitch.accent) +
+                           "</g>");
+        const double tx = bx + r + kBadgeGap * k;
+        const double ly = top + labelCap + kLabelToLine * k;
+        out.body.push_back(TextPath(label, tx, top, kGold400));
+        out.body.push_back(TextPath(first, tx, ly, kSilver));
+        out.body.push_back(TextPath(second, tx, ly + kLineStep * k, kSilver));
+    }
+    return out;
+}
+
+// The README banner: the night card with its stars and the horizontal wordmark, and the strip along its foot.
+std::string Banner()
+{
+    const int w = 1200;
+    const double top = 284;
+    const double h = top + kStripHeight;
+    const Lockup lockup = Horizontal(kDark, 78, 0.0);
+    const double ox = (w - lockup.width) / 2;
+    const double oy = (top - lockup.height) / 2 + 4;
+    const std::string p = "bn-";
+    Lines defs{"    <radialGradient id=\"" + p + "sky\" cx=\"" + Shortest(w / 2.0) + "\" cy=\"" + Shortest(top * 0.2) +
+                   "\" r=\"" + Shortest(w * 0.62) +
+                   "\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"" + kNavy700 +
+                   "\"/><stop offset=\".55\" stop-color=\"" + kNavy900 + "\"/><stop offset=\"1\" stop-color=\"" +
+                   kNavy950 + "\"/></radialGradient>",
+               "    <clipPath id=\"" + p + "card\"><rect width=\"" + std::to_string(w) + "\" " + Attr("height", h) +
+                   " rx=\"20\"/></clipPath>"};
+    Append(defs, lockup.defs);
+    const Part strip = Strip(p, 0, top, w, 1.0);
+    Append(defs, strip.defs);
+    Lines body{"  <rect width=\"" + std::to_string(w) + "\" " + Attr("height", h) + " rx=\"20\" fill=\"url(#" + p +
+               "sky)\"/>"};
+    Starfield(body, w, top, 1.0);
+    PlaceLockup(body, lockup, ox, oy);
+    body.push_back("  <g clip-path=\"url(#" + p + "card)\">");
+    Append(body, strip.body);
+    body.push_back("  </g>");
+    body.push_back("  <rect x=\".75\" y=\".75\" width=\"" + Shortest(w - 1.5) + "\" " + Attr("height", h - 1.5) +
+                   " rx=\"19.25\" fill=\"none\" stroke=\"" + kGold100 +
+                   "\" stroke-opacity=\".16\" stroke-width=\"1.5\"/>");
+    return Document(w, h, "EO Verity", defs, body);
+}
+
+// The strip alone on a transparent ground, 1280 wide at scale 1.125: the social preview's foot (tools/social.html).
+std::string StripSvg()
+{
+    const int w = 1280;
+    const double k = 1.125;
+    const Part strip = Strip("ps-", 0, 0, w, k);
+    return Document(w, kStripHeight * k, "EO Verity: play and host", strip.defs, strip.body);
+}
+
 } // namespace
 
 std::vector<GeneratedFile> Artwork()
@@ -485,6 +603,7 @@ std::vector<GeneratedFile> Artwork()
     }
 
     add("readme-banner.svg", Banner());
+    add("play-host-strip.svg", StripSvg());
 
     // the product icons
     for (const ToolIcon& tool : kTools) {
@@ -496,7 +615,8 @@ std::vector<GeneratedFile> Artwork()
         art.title = title;
         art.tile = tool.tile;
         art.badge = LargeBadge(tool, 256);
-        const std::string folder = "icons/" + name + "/" + name;
+        std::string folder = "icons/";
+        folder.append(name).append("/").append(name);
         add(folder + ".svg", TileSvg(art));
         add(folder + "-32.svg", FaviconSvg(tool.tile, title, SmallBadge(tool, 32, true)));
         add(folder + "-16.svg", FaviconSvg(tool.tile, title, SmallBadge(tool, 32, false)));
@@ -581,10 +701,11 @@ std::string Header(std::string_view version)
                kNavy950 + "\"/></radialGradient>"};
     Lines body{"  <rect width=\"" + std::to_string(w) + "\" height=\"" + std::to_string(h) + "\" fill=\"url(#" + p +
                "sky)\"/>"};
-    Starfield(body, w, h, 1.6);
+    const double k = 1.35; // the Play / Host strip's scale; the stars stay above it
+    Starfield(body, w, h - kStripHeight * k, 1.6);
     const Lockup lockup = Horizontal(kDark, 96, 0.0);
     const double ox = (w - lockup.width) / 2;
-    const double oy = 196;
+    const double oy = 136;
     Append(defs, lockup.defs);
     PlaceLockup(body, lockup, ox, oy);
     // the rule and the label
@@ -612,10 +733,24 @@ std::string Header(std::string_view version)
         "silver-v\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"120\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" "
         "stop-color=\"" +
         kSilver + "\"/><stop offset=\"1\" stop-color=\"" + kBlue300 + "\"/></linearGradient>");
+    // the Play / Host strip along the foot
+    const Part strip = Strip(p, 0, h - kStripHeight * k, w, k);
+    Append(defs, strip.defs);
+    Append(body, strip.body);
     return Document(w, h, "EO Verity " + std::string(version), defs, body);
 }
 
 } // namespace
+
+std::vector<std::string_view> StripTexts()
+{
+    std::vector<std::string_view> out;
+    for (const Pitch& pitch : kPitches) {
+        out.push_back(pitch.label);
+        out.insert(out.end(), pitch.lines.begin(), pitch.lines.end());
+    }
+    return out;
+}
 
 bool DrawableVersion(std::string_view version)
 {

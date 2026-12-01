@@ -2,16 +2,16 @@
 
 #include "Fonts.h"
 
+#include "verity/tools/Fingerprint.h"
 #include "verity/tools/Json.h"
-#include "verity/tools/Sha256.h"
 #include "verity/tools/Text.h"
 #include "verity/tools/TextLines.h"
 
 #include <algorithm>
 #include <cstdio>
-#include <iterator>
 #include <set>
 #include <sstream>
+#include <utility>
 
 namespace verity::release {
 
@@ -49,155 +49,321 @@ Names Under(const std::string& folder, const Names& names)
 {
     Names out;
     for (const std::string& name : names) {
-        out.push_back(folder + "/" + name);
+        std::string path = folder;
+        path.append("/").append(name);
+        out.push_back(std::move(path));
     }
     return out;
 }
 
 // Nothing licensed or private ever goes in a package, wherever it sits. Extensions: the 0.0.28 data files (graphics,
 // maps, pub files, quests, sounds, music), fonts, sound banks, databases, certificates and keys, debug files.
-const std::set<std::string> kDeniedSuffixes = {
-    ".egf",     ".emf", ".eif", ".enf", ".esf", ".ecf", ".edf", ".eqf", ".ems", ".mid",  ".midi",  ".wav", ".mp3",
-    ".ogg",     ".dls", ".sf2", ".sf3", ".ttf", ".otf", ".ttc", ".fon", ".fnt", ".woff", ".woff2", ".bmp", ".sqlite",
-    ".sqlite3", ".db",  ".pem", ".key", ".crt", ".p12", ".pfx", ".pdb", ".ilk", ".idb",  ".map",   ".pw",
-};
+const std::set<std::string>& DeniedSuffixes()
+{
+    static const std::set<std::string> deniedSuffixes = {
+        ".egf",  ".emf", ".eif",  ".enf",   ".esf", ".ecf",    ".edf",     ".eqf", ".ems", ".mid",
+        ".midi", ".wav", ".mp3",  ".ogg",   ".dls", ".sf2",    ".sf3",     ".ttf", ".otf", ".ttc",
+        ".fon",  ".fnt", ".woff", ".woff2", ".bmp", ".sqlite", ".sqlite3", ".db",  ".pem", ".key",
+        ".crt",  ".p12", ".pfx",  ".pdb",   ".ilk", ".idb",    ".map",     ".pw",
+    };
+    return deniedSuffixes;
+}
 // Folder names the game data and the asset step use, and the TDx library's.
-const std::set<std::string> kDeniedFolders = {"assets", "gfx",    "sfx",  "mfx",   "jbox", "maps",    "pub",  "quests",
-                                              "help",   "screen", "data", "music", "egf",  "startup", "logs", "tdx"};
+const std::set<std::string>& DeniedFolders()
+{
+    static const std::set<std::string> deniedFolders = {"assets", "gfx",     "sfx",  "mfx",    "jbox", "maps",
+                                                        "pub",    "quests",  "help", "screen", "data", "music",
+                                                        "egf",    "startup", "logs", "tdx"};
+    return deniedFolders;
+}
 // File names, matched without case: the music bank and anything derived from it, the TDx library, a live server
 // config (it can hold a database password), environment files.
-const Names kDeniedNames = {"*gm.dls*", "gm-*",     "tdx*",       "verity.ini", "server.ini",
-                            ".env*",    "*.sqlite", "*.sqlite-*", "*.db-*"};
+const Names& DeniedNames()
+{
+    static const Names deniedNames = {"*gm.dls*", "gm-*",     "tdx*",       "verity.ini", "server.ini",
+                                      ".env*",    "*.sqlite", "*.sqlite-*", "*.db-*"};
+    return deniedNames;
+}
 // Text that has no business in a package.
-const Names kDeniedText = {"PRIVATE KEY-----"};
+const Names& DeniedText()
+{
+    static const Names deniedText = {"PRIVATE KEY-----"};
+    return deniedText;
+}
 // The root files copied into every package when they exist (the licence and the notices).
-const Names kRootNotices = {"LICENSE*", "NOTICE*", "THIRD_PARTY_NOTICES*", "COPYING*"};
+const Names& RootNotices()
+{
+    static const Names rootNotices = {"LICENSE*", "NOTICE*", "THIRD_PARTY_NOTICES*", "COPYING*"};
+    return rootNotices;
+}
 
-const Names kCommonAllowed = {kManifest,  "QUICKSTART.md", "CHANGELOG.md",         "VERSION",
-                              "LICENSE*", "NOTICE*",       "THIRD_PARTY_NOTICES*", "COPYING*"};
+const Names& CommonAllowed()
+{
+    static const Names commonAllowed = {kManifest,  "QUICKSTART.md", "CHANGELOG.md",         "VERSION",
+                                        "LICENSE*", "NOTICE*",       "THIRD_PARTY_NOTICES*", "COPYING*"};
+    return commonAllowed;
+}
 // The licence and the third-party notices at the repository's root: a package without them is not packed.
-const Names kCommonRequired = {kManifest, "QUICKSTART.md", "CHANGELOG.md",
-                               "VERSION", "LICENSE",       "THIRD_PARTY_NOTICES.md"};
-const Names kServerExtras = {"config/verity.example.ini", "sql/schema.sqlite.sql", "sql/schema.mysql.sql"};
+const Names& CommonRequired()
+{
+    static const Names commonRequired = {kManifest, "QUICKSTART.md", "CHANGELOG.md",
+                                         "VERSION", "LICENSE",       "THIRD_PARTY_NOTICES.md"};
+    return commonRequired;
+}
+const Names& ServerExtras()
+{
+    static const Names serverExtras = {"config/verity.example.ini", "sql/schema.sqlite.sql", "sql/schema.mysql.sql"};
+    return serverExtras;
+}
 // The Wine face's corresponding source (LGPL 2.1 section 4) and the conversion programs (Fonts.h).
-const Names kFontSource = Under("fonts/source", {"README.txt", "ms_sans_serif.sfd", "debian-fstype.patch", "genttf.ff",
-                                                 "sfnt2fon.c", "sfnt2fon-Makefile.in", "Wine-LICENSE", "Wine-AUTHORS",
-                                                 "verity-Fonts.cpp", "verity-FontGen.cpp"});
-// The asset step's data and the faces' licences and sources, in both tools packages.
-const Names kToolsFiles = Joined({Names{"startup-assets.json", "LICENSE-GeneralUser-GS.txt", "fonts/README.txt",
-                                        "fonts/LICENSE-Wine-fonts.txt", "fonts/LICENSE-Liberation.txt"},
-                                  kFontSource});
-// The programs each tools package holds, built for its OS (".exe" on Windows): the asset step with its music bank and
-// its 0.3 graphics updates.
-const Names kToolPrograms = {"verity-assets", "verity-soundfont", "verity-egfpatch"};
-// 1.1.0 (docs/VERSIONS_PLAN.md): the 0.3 graphics updates' program and 0.3.29K's start-up list.
-const Names kToolProgramsSince1_1 = {"verity-egfpatch"};
-const Names kToolsSince1_1 = {"startup-assets-0.3.29k.json"};
-const Names kWebSite = {"site/index.html",         "site/verity_client.js", "site/verity_client.wasm",
-                        "site/verity-loader.js",   "site/verity-build.js",  "site/verity-site.json",
-                        "site/verity-version.json"};
-// 1.1.0: the 0.3.29K client's page beside the 0.0.28 one (VERSIONS_PLAN 4.3), a whole page of its own: one page serves
-// one client (3.3), and each page's verity-version.json is its own build's.
-const Names kWebSite0329k =
-    Under(kSite0329k, {"index.html", "verity_client-0.3.29k.js", "verity_client-0.3.29k.wasm", "verity-loader.js",
-                       "verity-build.js", "verity-site.json", "verity-version.json"});
-// Each page's icons and web app manifest (branding/README.md), as client/web holds them.
-const Names kPageIcons = {"verity.webmanifest",
-                          "icons/favicon.svg",
-                          "icons/favicon-16.png",
-                          "icons/favicon-32.png",
-                          "icons/apple-touch-icon-180.png",
-                          "icons/icon-192.png",
-                          "icons/icon-512.png",
-                          "icons/icon-maskable-512.png"};
-const Names kWebIcons = Joined({Names(Under("site", kPageIcons)), Names(Under(kSite0329k, kPageIcons))});
-const Names kPresetVersions = {"0.0.28", "0.3.29k", "0.3.29k-extended"};
+const Names& FontSource()
+{
+    static const Names fontSource =
+        Under("fonts/source",
+              {"README.txt", "ms_sans_serif.sfd", "debian-fstype.patch", "genttf.ff", "sfnt2fon.c",
+               "sfnt2fon-Makefile.in", "Wine-LICENSE", "Wine-AUTHORS", "verity-Fonts.cpp", "verity-FontGen.cpp"});
+    return fontSource;
+}
+// The programs each tools package holds, built for its OS (".exe" on Windows): the world tool
+// (docs/server/EOSERV_IMPORT.md), and the asset step with its music bank and its 0.3 graphics updates.
+const Names& ToolProgramNames()
+{
+    static const Names toolProgramNames = {"verity-worldtool", "verity-assets", "verity-soundfont", "verity-egfpatch"};
+    return toolProgramNames;
+}
+// The desktop clients, from 1.3.0 (".exe" on Windows): both game versions, 32-bit x86 (docs/client/ADAPTATIONS.md,
+// "The desktop client"), with the setup.ini a player fills in and each version's preset.
+const Names& ClientProgramNames()
+{
+    static const Names clientProgramNames = {"verity_client", "verity_client-0.3.29k"};
+    return clientProgramNames;
+}
+const Names& ClientExtras()
+{
+    static const Names clientExtras = {"examples/setup.ini", "presets/*/setup.ini", "presets/*/README.txt"};
+    return clientExtras;
+}
+// The Linux package's desktop entry and its icon.
+const Names& ClientLinuxDesktop()
+{
+    static const Names clientLinuxDesktop = {"verity-client.desktop", "verity-client.png"};
+    return clientLinuxDesktop;
+}
+// The program both server packages hold beside the server and the dbtool, from 1.3.0: an operator moving a server
+// starts from either package.
+constexpr const char* kWorldTool = "verity-worldtool";
+// 1.3.0: the migration guide (docs/MIGRATING_FROM_EOSERV.md), in the tools package and in both server packages: an
+// operator moving a server starts from either.
+const Names& GuideSince1_3()
+{
+    static const Names guideSince1_3 = {kGuide};
+    return guideSince1_3;
+}
+Names DockerSince1_3()
+{
+    Names out;
+    for (const auto& entry : DockerLayout()) {
+        out.push_back(entry.first);
+    }
+    return out;
+}
+const Names& WebIconsSince1_3()
+{
+    static const Names webIconsSince1_3 =
+        Joined({Names(Under("site", PageIcons())), Names(Under(kSite0329k, PageIcons()))});
+    return webIconsSince1_3;
+}
 // 1.2.0: the 0.3.29K client with its fixes on and the server's 0.3 extras (presets/0.3.29k-extended/README.txt).
-const std::set<std::string> kPresetsSince1_2 = {"0.3.29k-extended"};
-const Names kPresetSite = {"setup.ini", "verity-site.json"};
-const Names kPresetServer = {"verity.ini.fragment"};
+const std::set<std::string>& PresetsSince1_2()
+{
+    static const std::set<std::string> presetsSince1_2 = {"0.3.29k-extended"};
+    return presetsSince1_2;
+}
+const Names& PresetSite()
+{
+    static const Names presetSite = {"setup.ini", "verity-site.json"};
+    return presetSite;
+}
+const Names& PresetServer()
+{
+    static const Names presetServer = {"verity.ini.fragment"};
+    return presetServer;
+}
 // Each preset's README (what the preset is and how to use it) goes in every package that ships the preset.
 constexpr const char* kPresetReadme = "README.txt";
 
 Names PresetPaths(bool since1_2, const Names& names)
 {
     Names out;
-    for (const std::string& version : kPresetVersions) {
-        if (kPresetsSince1_2.contains(version) != since1_2) {
+    for (const std::string& version : PresetVersions()) {
+        if (PresetsSince1_2().contains(version) != since1_2) {
             continue;
         }
         for (const std::string& name : names) {
-            out.push_back("presets/" + version + "/" + name);
+            std::string path = "presets/";
+            path.append(version).append("/").append(name);
+            out.push_back(std::move(path));
         }
     }
     return out;
 }
 
-const Names kServerPresetNames = Joined({kPresetServer, Names{kPresetReadme}});
-const Names kWebPresets = PresetPaths(false, kPresetSite);
-const Names kServerPresets = PresetPaths(false, kServerPresetNames);
-const Names kWebPresets1_2 = PresetPaths(true, kPresetSite);
-const Names kServerPresets1_2 = PresetPaths(true, kServerPresetNames);
+const Names& ServerPresetNames()
+{
+    static const Names serverPresetNames = Joined({PresetServer(), Names{kPresetReadme}});
+    return serverPresetNames;
+}
 
-Names ProgramFiles(const Names& programs, bool windows)
+// 1.3.0: the LXC container template (docs/server/LXC.md). EO Verity's files in it are the Linux server package's
+// (without its Docker files) at the Docker image's places, with the template's own QUICKSTART.md, the unit and the
+// manifest (LxcPath).
+constexpr const char* kLxcBin = "usr/local/bin/";
+const std::string& LxcManifest()
+{
+    static const std::string manifest = std::string(kLxcShare) + "/" + kManifest;
+    return manifest;
+}
+// What else a Proxmox VE CT template and an Incus image need of the system: Debian's os-release (Proxmox VE reads
+// etc/debian_version for the container's type), systemd, and the network, host name and hosts files the host
+// rewrites.
+const Names& LxcSystem()
+{
+    static const Names system = {"usr/lib/os-release",     "etc/debian_version", "etc/passwd",
+                                 "etc/network/interfaces", "etc/hostname",       "etc/hosts",
+                                 "usr/lib/systemd/systemd"};
+    return system;
+}
+// Where the system's files may be. Nothing else is checked by name: the deny-list still runs on every file.
+const Names& LxcAllowed()
+{
+    static const Names allowed = {"etc/*", "usr/*", "var/*", "root/*"};
+    return allowed;
+}
+// Folders the container's runtime fills: the template holds none of their contents.
+const Names& LxcRuntimeFolders()
+{
+    static const Names folders = {"dev/", "proc/", "sys/", "run/", "tmp/", "var/tmp/"};
+    return folders;
+}
+const Names& IncusFiles()
+{
+    static const Names files = {"metadata.yaml", "templates/hostname.tpl"};
+    return files;
+}
+constexpr unsigned kServerUid = 10001; // the server's user, as in the Docker image
+
+Names ToolPrograms(bool windows)
 {
     Names out;
-    for (const std::string& program : programs) {
+    for (const std::string& program : ToolProgramNames()) {
         out.push_back(windows ? program + ".exe" : program);
     }
     return out;
 }
 
-Names ToolPrograms(bool windows)
+Names ClientPrograms(bool windows)
 {
-    return ProgramFiles(kToolPrograms, windows);
+    Names out;
+    for (const std::string& program : ClientProgramNames()) {
+        out.push_back(windows ? program + ".exe" : program);
+    }
+    return out;
 }
 
 std::vector<Package> MakePackages()
 {
-    const Names serverAllowed = {"presets/*/verity.ini.fragment", "presets/*/README.txt"};
+    const Names docker = DockerSince1_3();
+    const Names serverAllowed = {"presets/*/verity.ini.fragment", "presets/*/README.txt", kGuide};
+    const std::string worldExe = std::string(kWorldTool) + ".exe";
     std::vector<Package> packages;
-    packages.push_back(
-        {"windows",
-         "server-windows-x64",
-         "zip",
-         Joined({kCommonAllowed, kServerExtras, Names{"verity-server.exe", "verity-dbtool.exe"}, serverAllowed}),
-         Joined({kCommonRequired, kServerExtras, Names{"verity-server.exe", "verity-dbtool.exe"}}),
-         {{"1.1.0", kServerPresets}, {"1.2.0", kServerPresets1_2}}});
+    packages.push_back({"windows",
+                        "server-windows-x64",
+                        "zip",
+                        Joined({CommonAllowed(), ServerExtras(),
+                                Names{"verity-server.exe", "verity-dbtool.exe", worldExe}, serverAllowed}),
+                        Joined({CommonRequired(), ServerExtras(), Names{"verity-server.exe", "verity-dbtool.exe"}}),
+                        {{"1.1.0", ServerPresets()},
+                         {"1.2.0", ServerPresets1_2()},
+                         {"1.3.0", Joined({GuideSince1_3(), Names{worldExe}})}}});
     packages.push_back({"linux",
                         "server-linux-x64",
                         "tar.gz",
-                        Joined({kCommonAllowed, kServerExtras, Names{"verity-server", "verity-dbtool"}, serverAllowed}),
-                        Joined({kCommonRequired, kServerExtras, Names{"verity-server", "verity-dbtool"}}),
-                        {{"1.1.0", kServerPresets}, {"1.2.0", kServerPresets1_2}}});
+                        Joined({CommonAllowed(), ServerExtras(), Names{"verity-server", "verity-dbtool", kWorldTool},
+                                serverAllowed, docker}),
+                        Joined({CommonRequired(), ServerExtras(), Names{"verity-server", "verity-dbtool"}}),
+                        {{"1.1.0", ServerPresets()},
+                         {"1.2.0", ServerPresets1_2()},
+                         {"1.3.0", Joined({GuideSince1_3(), docker, Names{kWorldTool}})}}});
     const std::string site0329kScripts = std::string(kSite0329k) + "/verity-*.js";
-    packages.push_back(
-        {"web",
-         "web",
-         "zip",
-         Joined({kCommonAllowed, kWebSite, kWebSite0329k, kWebIcons,
-                 Names{"site/verity-*.js", site0329kScripts, "examples/setup.ini", "presets/*/setup.ini",
-                       "presets/*/verity-site.json", "presets/*/README.txt"}}),
-         Joined({kCommonRequired, kWebSite, Under("site", kPageIcons), Names{"examples/setup.ini"}}),
-         {{"1.1.0", Joined({kWebPresets, kWebSite0329k, Under(kSite0329k, kPageIcons)})}, {"1.2.0", kWebPresets1_2}}});
+    packages.push_back({"web",
+                        "web",
+                        "zip",
+                        Joined({CommonAllowed(), WebSite(), WebSite0329k(), WebIconsSince1_3(),
+                                Names{"site/verity-*.js", site0329kScripts, "examples/setup.ini", "presets/*/setup.ini",
+                                      "presets/*/verity-site.json", "presets/*/README.txt"}}),
+                        Joined({CommonRequired(), WebSite(), Names{"examples/setup.ini"}}),
+                        {{"1.1.0", Joined({WebPresets(), WebSite0329k()})},
+                         {"1.2.0", WebPresets1_2()},
+                         {"1.3.0", WebIconsSince1_3()}}});
     // The tools packages, one per OS.
     const Names faces = {"fonts/MS_Sans_Serif-*.eofont", "fonts/Arial-*.eofont"};
     const Names requiredFaces = {"fonts/MS_Sans_Serif-8.eofont", "fonts/Arial-7.eofont"};
     for (const bool windows : {true, false}) {
         const Names programs = ToolPrograms(windows);
-        const Names since1_1 = Joined({kToolsSince1_1, ProgramFiles(kToolProgramsSince1_1, windows)});
-        Names base;
-        std::copy_if(programs.begin(), programs.end(), std::back_inserter(base), [&](const std::string& program) {
-            return std::find(since1_1.begin(), since1_1.end(), program) == since1_1.end();
-        });
         packages.push_back({windows ? "tools-windows" : "tools-linux",
                             windows ? "tools-windows-x64" : "tools-linux-x64",
                             windows ? "zip" : "tar.gz",
-                            Joined({kCommonAllowed, kToolsFiles, kToolsSince1_1, programs, faces}),
-                            Joined({kCommonRequired, kToolsFiles, base, requiredFaces}),
-                            {{"1.1.0", since1_1}}});
+                            Joined({CommonAllowed(), ToolsFiles(), programs, faces}),
+                            Joined({CommonRequired(), ToolsFiles(), programs, requiredFaces}),
+                            {}});
     }
+    // The desktop clients, one per OS, from 1.3.0.
+    for (const bool windows : {true, false}) {
+        const Names clients = ClientPrograms(windows);
+        const Names desktop = windows ? Names{} : ClientLinuxDesktop();
+        packages.push_back({windows ? "client-windows" : "client-linux",
+                            windows ? "client-windows-x86" : "client-linux-x86",
+                            windows ? "zip" : "tar.gz",
+                            Joined({CommonAllowed(), clients, ClientExtras(), desktop}),
+                            Joined({CommonRequired(), clients, Names{"examples/setup.ini"}, desktop}),
+                            {}});
+    }
+    // The LXC template and its Incus metadata, from 1.3.0 (no earlier release has them).
+    packages.push_back({"lxc", "lxc-amd64", "tar.xz", LxcAllowed(), Joined({LxcFiles(), LxcSystem()}), {}, true});
+    packages.push_back({"lxc-incus", "lxc-incus-metadata", "tar.xz", IncusFiles(), IncusFiles(), {}, true});
+    // The macOS packages (1.3.0 on): the Linux tarballs' files but Docker's, with the programs built for macOS.
+    packages.push_back(
+        {"macos",
+         "server-macos-arm64",
+         "tar.gz",
+         Joined({CommonAllowed(), ServerExtras(), Names{"verity-server", "verity-dbtool", kWorldTool}, serverAllowed}),
+         Joined({CommonRequired(), ServerExtras(), ServerPresets1_2(), GuideSince1_3(),
+                 Names{"verity-server", "verity-dbtool", kWorldTool}}),
+         {}});
+    const Names programs = ToolPrograms(false);
+    packages.push_back({"tools-macos",
+                        "tools-macos-arm64",
+                        "tar.gz",
+                        Joined({CommonAllowed(), ToolsFiles(), programs, faces}),
+                        Joined({CommonRequired(), ToolsFiles(), programs, requiredFaces}),
+                        {}});
     return packages;
+}
+
+std::string Indented(const std::vector<std::string>& lines)
+{
+    std::string text;
+    for (const std::string& line : lines) {
+        text += "\n  " + line;
+    }
+    return text;
+}
+
+void Append(std::vector<std::string>& problems, std::vector<std::string> more)
+{
+    for (std::string& problem : more) {
+        problems.push_back(std::move(problem));
+    }
 }
 
 bool AtLeast(const std::string& version, const std::string& since)
@@ -224,7 +390,7 @@ Names PartsOf(const std::string& path)
     return parts;
 }
 
-// The names in `folder` matching `pattern`, sorted, as pathlib's glob finds them (without case on Windows).
+// The names in `folder` matching `pattern`, sorted (without case on Windows).
 Names Glob(const fs::path& folder, const std::string& pattern)
 {
     Names out;
@@ -244,8 +410,7 @@ Names Glob(const fs::path& folder, const std::string& pattern)
     return out;
 }
 
-// A path for a message, with the system's separators (a name joined with '/' shows '\' on Windows, as pathlib shows
-// it).
+// A path for a message, with the system's separators (a name joined with '/' shows '\' on Windows).
 std::string PathText(const fs::path& path)
 {
     const std::u8string text = fs::path(path).make_preferred().u8string();
@@ -261,7 +426,7 @@ std::string Read(const fs::path& path)
     return ReadFile(path);
 }
 
-// A JSON member read back, shown in a message: a string in quotes, a missing one as None.
+// A JSON member read back, as a message shows it: a string in single quotes, a missing one as None.
 std::string ReprOf(const tools::JsonValue* value)
 {
     if (value == nullptr) {
@@ -335,17 +500,18 @@ void BuildWindows(const Layout& layout, const std::function<void(const std::stri
     const tools::ProcessOutput help =
         tools::CaptureProcess({"cmake", "--build", "--preset", "windows-clang-release", "--target", "help"}, options);
     Names missing;
-    for (const std::string& target : kToolPrograms) {
+    for (const std::string& target : ToolProgramNames()) {
         if (help.output.find("\n" + target + ": ") == std::string::npos) { // Ninja's "NAME: phony" lines
             missing.push_back(target);
         }
     }
     if (help.code != 0 || !missing.empty()) {
-        throw ReleaseError("no CMake target " + JoinedNames(missing) + ": the tools packages need them");
+        throw ReleaseError("no CMake target " + JoinedNames(missing) +
+                           ": the tools packages (and the server packages, verity-worldtool) need them");
     }
     std::vector<std::string> build = {"cmake",    "--build",       "--preset",     "windows-clang-release",
                                       "--target", "verity-server", "verity-dbtool"};
-    build.insert(build.end(), kToolPrograms.begin(), kToolPrograms.end());
+    build.insert(build.end(), ToolProgramNames().begin(), ToolProgramNames().end());
     Run(layout, build, env, say);
 }
 
@@ -378,6 +544,45 @@ void BuildLinux(const Layout& layout, const std::function<void(const std::string
         env, say);
 }
 
+// The desktop clients for Windows (verity-clientdev build native --desktop, both game versions).
+void BuildDesktop(const Layout& layout, const std::function<void(const std::string&)>& say)
+{
+    const tools::Environment env = tools::CurrentEnvironment();
+    Run(layout, {VERITY_CLIENTDEV_PROGRAM, "build", "native", "--config", "Release", "--desktop", "--client", "both"},
+        env, say);
+}
+
+// The desktop clients for Linux, built in Docker (client/docker) into out/release-linux-client-bin.
+void BuildLinuxClient(const Layout& layout, const std::function<void(const std::string&)>& say)
+{
+    const tools::Environment env = tools::CurrentEnvironment();
+    if (!tools::FindProgram("docker", env)) {
+        throw ReleaseError("docker not found: install Docker for the Linux packages, or pass --no-linux");
+    }
+    fs::remove_all(layout.linuxClient);
+    fs::create_directories(layout.linuxClient);
+    Run(layout, {"docker", "build", "--target", "build", "-t", "verity-client-linux", "client/docker"}, env, say);
+    Run(layout,
+        {"docker", "run", "--rm", "--cpus=2", "-v", PathText(layout.repo) + ":/src:ro", "-v",
+         PathText(layout.linuxClient) + ":/out", "verity-client-linux", "sh", "/src/client/docker/linux-client.sh",
+         "clang", "desktop"},
+        env, say);
+}
+
+// Each client program carries "EO Verity client VERSION" (platform/src/legacy/Entry.cpp, --version).
+void CheckClientVersion(const std::map<std::string, fs::path>& programs, const std::string& version)
+{
+    std::string stamp = "EO Verity client ";
+    stamp.append(version).push_back('\0');
+    for (const auto& [name, path] : programs) {
+        if (Read(path).find(stamp) == std::string::npos) {
+            std::string problem = name;
+            problem.append(" does not carry the version ").append(version).append(": rebuild it");
+            throw ReleaseError(problem);
+        }
+    }
+}
+
 void CheckWindowsVersion(const Layout& layout, const std::string& version)
 {
     for (const std::string exe : {"verity-server.exe", "verity-dbtool.exe"}) {
@@ -389,18 +594,95 @@ void CheckWindowsVersion(const Layout& layout, const std::string& version)
             throw ReleaseError(e.what());
         }
         const std::string printed = tools::StripBlanks(result.output);
-        if (printed != program + " " + version) {
-            throw ReleaseError(exe + " --version printed '" + printed + "', not " + program + " " + version +
-                               ": rebuild it");
+        std::string expected = program;
+        expected.append(" ").append(version);
+        if (printed != expected) {
+            std::string problem = exe;
+            problem.append(" --version printed '").append(printed).append("', not ").append(expected);
+            problem += ": rebuild it";
+            throw ReleaseError(problem);
         }
     }
+}
+
+void BuildMacos(const Layout& layout, const std::function<void(const std::string&)>& say)
+{
+    const tools::Environment env = tools::CurrentEnvironment();
+    Run(layout, {"cmake", "--preset", "macos-clang-release"}, env, say);
+    std::vector<std::string> build = {"cmake",    "--build",       "--preset",     "macos-clang-release",
+                                      "--target", "verity-server", "verity-dbtool"};
+    build.insert(build.end(), ToolProgramNames().begin(), ToolProgramNames().end());
+    Run(layout, build, env, say);
+}
+
+void CheckMacosVersion(const Layout& layout, const std::string& version)
+{
+    for (const std::string program : {"verity-server", "verity-dbtool"}) {
+        tools::ProcessOutput result;
+        try {
+            result = tools::CaptureProcess({PathText(layout.macosBuild / program), "--version"});
+        } catch (const std::runtime_error& e) {
+            throw ReleaseError(e.what());
+        }
+        const std::string printed = tools::StripBlanks(result.output);
+        std::string expected = program;
+        expected.append(" ").append(version);
+        if (printed != expected) {
+            std::string problem = program;
+            problem.append(" --version printed '").append(printed).append("', not ").append(expected);
+            problem += ": rebuild it";
+            throw ReleaseError(problem);
+        }
+    }
+}
+
+// The macOS packages alone (--macos): built on macOS, into out/release-macos unless --out says otherwise.
+int ReleaseMacos(const Options& options, const Layout& layout, const std::string& version,
+                 const std::function<void(const std::string&)>& say)
+{
+    if (!options.noBuild) {
+        BuildMacos(layout, say);
+    }
+    CheckMacosVersion(layout, version);
+    const auto programs = BuiltProgramsUnder(layout.macosRoot, ToolPrograms(false));
+    const Files drawn = !options.facesFrom.empty()   ? FacesIn(options.facesFrom)
+                        : !options.fontsFrom.empty() ? FacesFrom(options.fontsFrom)
+                                                     : Files{};
+    const std::int64_t when = SourceDate(layout, tools::CurrentEnvironment());
+    const fs::path out = options.out.empty() ? layout.repo / "out" / "release-macos" : options.out;
+    fs::create_directories(out);
+    for (const std::string& stale : Glob(out, std::string(kProject) + "-*")) {
+        fs::remove(out / stale);
+    }
+    std::vector<fs::path> targets;
+    targets.push_back(Pack(out, version, "macos",
+                           ServerFiles(layout, version,
+                                       {{"verity-server", layout.macosBuild / "verity-server"},
+                                        {"verity-dbtool", layout.macosBuild / "verity-dbtool"},
+                                        {kWorldTool, programs.at(kWorldTool)}}),
+                           when, {}, say));
+    if (drawn.empty()) {
+        Say(say, "tools-macos: not packed: its faces are drawn on Windows (verity_fontgen); give them with "
+                 "--faces-from (verity-release fonts' folder) or --fonts-from (a tools package)");
+    } else {
+        Say(say, "tools-macos: faces from " +
+                     PathText(options.facesFrom.empty() ? options.fontsFrom.filename() : options.facesFrom));
+        targets.push_back(Pack(out, version, "tools-macos",
+                               ToolsPackageFiles(layout, version, programs, drawn, MusicLicence(layout)), when, drawn,
+                               say));
+    }
+    WriteSums(out, targets);
+    Say(say, "release: " + version + " (macOS) in " + PathText(out));
+    return 0;
 }
 
 void CheckLinuxVersion(const Layout& layout, const std::string& version)
 {
     for (const std::string name : {"verity-server", "verity-dbtool"}) {
         if (Read(layout.linuxBuild / name).find(version + std::string(1, '\0')) == std::string::npos) {
-            throw ReleaseError(name + " (Linux) does not carry the version " + version + ": rebuild it");
+            std::string problem = name;
+            problem.append(" (Linux) does not carry the version ").append(version).append(": rebuild it");
+            throw ReleaseError(problem);
         }
     }
 }
@@ -412,18 +694,8 @@ Files DrawFonts(const Layout& layout, const std::function<void(const std::string
         std::fwrite(piece.data(), 1, piece.size(), stdout);
         std::fflush(stdout);
     });
-    Files files;
-    std::size_t faces = 0;
-    for (const auto& entry : fs::recursive_directory_iterator(layout.freeFonts)) {
-        if (entry.is_regular_file()) {
-            const std::u8string relative = entry.path().lexically_relative(layout.freeFonts).generic_u8string();
-            files["fonts/" + std::string(relative.begin(), relative.end())] = ReadFile(entry.path());
-            if (entry.path().parent_path() == layout.freeFonts && entry.path().extension() == ".eofont") {
-                ++faces;
-            }
-        }
-    }
-    Say(say, "fonts: " + std::to_string(faces) + " faces in " + PathText(layout.freeFonts));
+    const Files files = FacesIn(layout.freeFonts);
+    Say(say, "fonts: " + std::to_string(FaceCount(files)) + " faces in " + PathText(layout.freeFonts));
     return files;
 }
 
@@ -458,47 +730,88 @@ const Package& PackageOf(const std::string& key)
 
 const std::vector<std::string>& ServerPresets()
 {
-    return kServerPresets;
+    static const Names serverPresets = PresetPaths(false, ServerPresetNames());
+    return serverPresets;
 }
 const std::vector<std::string>& ServerPresets1_2()
 {
-    return kServerPresets1_2;
+    static const Names serverPresets1_2 = PresetPaths(true, ServerPresetNames());
+    return serverPresets1_2;
 }
 const std::vector<std::string>& WebPresets()
 {
-    return kWebPresets;
+    static const Names webPresets = PresetPaths(false, PresetSite());
+    return webPresets;
 }
 const std::vector<std::string>& WebPresets1_2()
 {
-    return kWebPresets1_2;
+    static const Names webPresets1_2 = PresetPaths(true, PresetSite());
+    return webPresets1_2;
 }
 const std::vector<std::string>& WebSite()
 {
-    return kWebSite;
+    static const Names webSite = {"site/index.html",         "site/verity_client.js", "site/verity_client.wasm",
+                                  "site/verity-loader.js",   "site/verity-build.js",  "site/verity-site.json",
+                                  "site/verity-version.json"};
+    return webSite;
 }
 const std::vector<std::string>& WebSite0329k()
 {
-    return kWebSite0329k;
+    // 1.1.0: the 0.3.29K client's page beside the 0.0.28 one (VERSIONS_PLAN 4.3), a whole page of its own: one page
+    // serves one client (3.3), and each page's verity-version.json is its own build's.
+    static const Names webSite0329k =
+        Under(kSite0329k, {"index.html", "verity_client-0.3.29k.js", "verity_client-0.3.29k.wasm", "verity-loader.js",
+                           "verity-build.js", "verity-site.json", "verity-version.json"});
+    return webSite0329k;
 }
 const std::vector<std::string>& PageIcons()
 {
-    return kPageIcons;
+    // 1.3.0: each page's icons and web app manifest (branding/README.md), as client/web holds them.
+    static const Names pageIcons = {"verity.webmanifest",
+                                    "icons/favicon.svg",
+                                    "icons/favicon-16.png",
+                                    "icons/favicon-32.png",
+                                    "icons/apple-touch-icon-180.png",
+                                    "icons/icon-192.png",
+                                    "icons/icon-512.png",
+                                    "icons/icon-maskable-512.png"};
+    return pageIcons;
 }
 const std::vector<std::string>& ToolsFiles()
 {
-    return kToolsFiles;
-}
-const std::vector<std::string>& ToolsSince1_1()
-{
-    return kToolsSince1_1;
+    // The asset step's data and the faces' licences and sources, in both tools packages.
+    static const Names toolsFiles =
+        Joined({Names{"startup-assets.json", "startup-assets-0.3.29k.json", "LICENSE-GeneralUser-GS.txt",
+                      "fonts/README.txt", "fonts/LICENSE-Wine-fonts.txt", "fonts/LICENSE-Liberation.txt", kGuide},
+                FontSource()});
+    return toolsFiles;
 }
 std::vector<std::string> ToolProgramFiles(bool windows)
 {
     return ToolPrograms(windows);
 }
+std::vector<std::string> ClientProgramFiles(bool windows)
+{
+    return ClientPrograms(windows);
+}
 const std::vector<std::string>& PresetVersions()
 {
-    return kPresetVersions;
+    static const Names presetVersions = {"0.0.28", "0.3.29k", "0.3.29k-extended"};
+    return presetVersions;
+}
+const std::vector<std::pair<std::string, std::string>>& DockerLayout()
+{
+    // 1.3.0: the Compose stack that runs a release's Linux programs (docs/server/DOCKER.md), copied unchanged from
+    // server/docker/ into the Linux tarball. The one list to change. compose.release.yml builds with the package folder
+    // as its context, so the folder's .dockerignore keeps docker/secrets/ out of the build.
+    static const std::vector<std::pair<std::string, std::string>> dockerLayout = {
+        {".dockerignore", "release-root.dockerignore"},
+        {"docker/compose.yml", "compose.yml"},
+        {"docker/compose.release.yml", "compose.release.yml"},
+        {"docker/Dockerfile.release", "Dockerfile.release"},
+        {"docker/Dockerfile.release.dockerignore", "Dockerfile.release.dockerignore"},
+    };
+    return dockerLayout;
 }
 
 Layout::Layout(fs::path root)
@@ -507,8 +820,39 @@ Layout::Layout(fs::path root)
       webBuild0329k(repo / "build" / "client-web-release-operator-0.3.29k"),
       linuxBuild(repo / "out" / "release-linux-bin"),
       fontgen(repo / "build" / "client-native-release" / "verity_fontgen.exe"),
-      freeFonts(repo / "out" / "release-fonts"), cache(repo / "out" / "release-cache"), presets(repo / "presets")
+      freeFonts(repo / "out" / "release-fonts"), cache(repo / "out" / "release-cache"),
+      dockerSource(repo / "server" / "docker"), lxcSource(repo / "server" / "lxc"),
+      lxcWork(repo / "out" / "release-lxc"), presets(repo / "presets"),
+      desktopBuild(repo / "build" / "client-native-release-desktop-both"),
+      linuxClient(repo / "out" / "release-linux-client-bin"), macosRoot(repo / "build" / "macos-clang-release"),
+      macosBuild(macosRoot / "server")
 {
+}
+
+std::string LxcPath(const std::string& packaged)
+{
+    if (IsExecutable(packaged)) {
+        return kLxcBin + packaged;
+    }
+    if (packaged == "config/verity.example.ini") {
+        return std::string(kLxcShare) + "/verity.example.ini";
+    }
+    return std::string(kLxcShare) + "/" + packaged;
+}
+
+const std::vector<std::string>& LxcFiles()
+{
+    static const Names files = [] {
+        Names out;
+        for (const std::string& path :
+             Joined({CommonRequired(), ServerExtras(), Names{kGuide}, ServerPresets(), ServerPresets1_2(),
+                     Names{"verity-server", "verity-dbtool", kWorldTool}})) {
+            out.push_back(LxcPath(path));
+        }
+        out.emplace_back(kLxcUnit);
+        return out;
+    }();
+    return files;
 }
 
 std::vector<int> VersionKey(const std::string& version)
@@ -639,22 +983,22 @@ std::optional<std::string> DeniedReason(const std::string& path, const std::stri
     const std::string name = tools::Lower(base);
     const std::size_t dot = base.rfind('.');
     const std::string suffix = dot != std::string::npos && dot > 0 && dot + 1 < base.size() ? base.substr(dot) : "";
-    if (kDeniedSuffixes.contains(tools::Lower(suffix))) {
+    if (DeniedSuffixes().contains(tools::Lower(suffix))) {
         return "its type (" + suffix + ") is game data, a font, a sound bank, a database, a key or a debug file";
     }
     for (std::size_t i = 0; i + 1 < parts.size(); ++i) {
         const std::string folder = tools::Lower(parts[i]);
-        if (kDeniedFolders.contains(folder) || folder.rfind("tdx", 0) == 0) {
+        if (DeniedFolders().contains(folder) || folder.rfind("tdx", 0) == 0) {
             return "it is under " + parts[i] + "/, a game data or library folder";
         }
     }
-    for (const std::string& pattern : kDeniedNames) {
+    for (const std::string& pattern : DeniedNames()) {
         if (NameMatches(name, pattern)) {
             return "its name matches " + pattern;
         }
     }
     if (data != nullptr) {
-        for (const std::string& text : kDeniedText) {
+        for (const std::string& text : DeniedText()) {
             if (data->find(text) != std::string::npos) {
                 return "it contains " + text;
             }
@@ -767,7 +1111,7 @@ std::int64_t SourceDate(const Layout& layout, const tools::Environment& env)
             return std::stoll(last);
         }
     } catch (const std::runtime_error&) {
-        // no git: the earliest time
+        return kFirstZipTime; // no git: the earliest time
     }
     return kFirstZipTime;
 }
@@ -775,7 +1119,150 @@ std::int64_t SourceDate(const Layout& layout, const tools::Environment& env)
 bool IsExecutable(const std::string& path)
 {
     return path == "verity-server" || path == "verity-dbtool" ||
-           std::find(kToolPrograms.begin(), kToolPrograms.end(), path) != kToolPrograms.end();
+           std::find(ToolProgramNames().begin(), ToolProgramNames().end(), path) != ToolProgramNames().end() ||
+           std::find(ClientProgramNames().begin(), ClientProgramNames().end(), path) != ClientProgramNames().end();
+}
+
+namespace {
+
+// A little-endian field of a PE image; one that would run past the end is not a PE image.
+std::uint32_t PeField(std::string_view image, std::size_t at, std::size_t size)
+{
+    if (at > image.size() || size > image.size() - at) {
+        throw ReleaseError("not a Windows program: cut short");
+    }
+    std::uint32_t value = 0;
+    for (std::size_t i = size; i > 0; --i) {
+        value = (value << 8U) | static_cast<unsigned char>(image[at + i - 1]);
+    }
+    return value;
+}
+
+struct PeSection {
+    std::uint32_t address = 0; // its RVA
+    std::uint32_t size = 0;    // the larger of its virtual and raw sizes
+    std::uint32_t offset = 0;  // where its bytes start in the file
+};
+
+// The file offset of an RVA, through the section that holds it.
+std::size_t PeOffset(const std::vector<PeSection>& sections, std::uint32_t rva)
+{
+    for (const PeSection& section : sections) {
+        if (rva >= section.address && rva - section.address < section.size) {
+            return std::size_t{section.offset} + (rva - section.address);
+        }
+    }
+    throw ReleaseError("not a Windows program: an import table outside its sections");
+}
+
+std::string PeName(std::string_view image, std::size_t at)
+{
+    const std::size_t end = image.find('\0', at);
+    if (end == std::string_view::npos) {
+        throw ReleaseError("not a Windows program: an imported DLL's name runs past the end");
+    }
+    return std::string(image.substr(at, end - at));
+}
+
+bool StartsWithNoCase(std::string_view text, std::string_view prefix)
+{
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+    return text.size() >= prefix.size() &&
+           std::equal(prefix.begin(), prefix.end(), text.begin(), [&](char a, char b) { return lower(a) == lower(b); });
+}
+
+} // namespace
+
+std::vector<std::string> ImportedDlls(std::string_view image)
+{
+    constexpr std::uint32_t kPeSignature = 0x00004550U; // "PE\0\0"
+    constexpr std::uint32_t kPe32 = 0x10BU;
+    constexpr std::uint32_t kPe32Plus = 0x20BU;
+    constexpr std::size_t kImportDirectory = 1;
+    constexpr std::size_t kDelayImportDirectory = 13;
+    if (PeField(image, 0, 2) != 0x5A4DU) { // "MZ"
+        throw ReleaseError("not a Windows program: no MZ header");
+    }
+    const std::size_t pe = PeField(image, 0x3C, 4);
+    if (PeField(image, pe, 4) != kPeSignature) {
+        throw ReleaseError("not a Windows program: no PE header");
+    }
+    const std::size_t sectionCount = PeField(image, pe + 6, 2);
+    const std::size_t optional = pe + 24;
+    const std::size_t optionalSize = PeField(image, pe + 20, 2);
+    const std::uint32_t magic = PeField(image, optional, 2);
+    if (magic != kPe32 && magic != kPe32Plus) {
+        throw ReleaseError("not a Windows program: an unknown optional header");
+    }
+    const std::size_t directories = optional + (magic == kPe32 ? 96U : 112U);
+    const std::size_t directoryCount = PeField(image, directories - 4, 4);
+    std::vector<PeSection> sections;
+    for (std::size_t i = 0; i < sectionCount; ++i) {
+        const std::size_t header = optional + optionalSize + (i * 40);
+        sections.push_back({PeField(image, header + 12, 4),
+                            std::max(PeField(image, header + 8, 4), PeField(image, header + 16, 4)),
+                            PeField(image, header + 20, 4)});
+    }
+    std::vector<std::string> dlls;
+    // the import table's descriptors are 20 bytes with the name's RVA at 12; the delay-load table's are 32 bytes with
+    // it at 4; each table ends with a descriptor whose name is 0
+    const auto readTable = [&](std::size_t directory, std::size_t entrySize, std::size_t nameAt) {
+        if (directory >= directoryCount) {
+            return;
+        }
+        const std::uint32_t rva = PeField(image, directories + (directory * 8), 4);
+        if (rva == 0) {
+            return;
+        }
+        for (std::size_t at = PeOffset(sections, rva);; at += entrySize) {
+            const std::uint32_t name = PeField(image, at + nameAt, 4);
+            if (name == 0) {
+                break;
+            }
+            dlls.push_back(PeName(image, PeOffset(sections, name)));
+        }
+    };
+    readTable(kImportDirectory, 20, 12);
+    readTable(kDelayImportDirectory, 32, 4);
+    return dlls;
+}
+
+bool IsRuntimeDll(std::string_view dll)
+{
+    return StartsWithNoCase(dll, "msvcp") || StartsWithNoCase(dll, "vcruntime") ||
+           StartsWithNoCase(dll, "api-ms-win-crt-");
+}
+
+std::vector<std::string> CheckClientImports(const Files& files)
+{
+    std::vector<std::string> problems;
+    for (const std::string& program : ClientPrograms(true)) {
+        const auto found = files.find(program);
+        if (found == files.end()) {
+            continue;
+        }
+        std::string runtime;
+        try {
+            for (const std::string& dll : ImportedDlls(found->second)) {
+                if (IsRuntimeDll(dll)) {
+                    runtime.append(runtime.empty() ? "" : ", ").append(dll);
+                }
+            }
+        } catch (const ReleaseError& error) {
+            std::string problem = program;
+            problem.append(": ").append(error.what());
+            problems.push_back(problem);
+            continue;
+        }
+        if (!runtime.empty()) {
+            std::string problem = program;
+            problem.append(": imports ")
+                .append(runtime)
+                .append(", the Visual C++ runtime a player would have to install: build it with the static CRT");
+            problems.push_back(problem);
+        }
+    }
+    return problems;
 }
 
 void WriteArchive(const fs::path& target, const std::string& stem, const std::string& kind, const Files& files,
@@ -834,17 +1321,36 @@ std::vector<std::string> Verify(const fs::path& path, const Package& package, co
     if (fileName != expected) {
         return {fileName + ": expected the name " + expected};
     }
+    if (package.rootfs) {
+        Rootfs rootfs;
+        try {
+            rootfs = ReadRootfs(Unxz(ReadFile(path)));
+        } catch (const ArchiveError& e) {
+            throw ReleaseError(fileName + ": " + e.what());
+        }
+        std::vector<std::string> problems = CheckFiles(package, rootfs.files, version);
+        Append(problems, package.key == "lxc" ? CheckLxc(rootfs, version) : CheckIncusMetadata(rootfs.files, version));
+        for (std::string& problem : problems) {
+            problem.insert(0, fileName + ": ");
+        }
+        return problems;
+    }
     const Files files = ReadArchive(path, PackageStem(version, package));
     std::vector<std::string> problems = CheckFiles(package, files, version);
     for (std::string& problem : CheckManifest(files)) {
         problems.push_back(std::move(problem));
+    }
+    if (package.key == "client-windows") {
+        for (std::string& problem : CheckClientImports(files)) {
+            problems.push_back(std::move(problem));
+        }
     }
     const auto stamped = files.find("VERSION");
     if (stamped == files.end() || tools::StripBlanks(stamped->second) != version) {
         problems.push_back("VERSION: not " + version);
     }
     for (std::string& problem : problems) {
-        problem = fileName + ": " + problem;
+        problem.insert(0, fileName + ": ");
     }
     return problems;
 }
@@ -865,7 +1371,7 @@ Files CommonFiles(const Layout& layout, const std::string& version, const fs::pa
     Files files{{"QUICKSTART.md", Read(quickstart)},
                 {"CHANGELOG.md", Read(layout.repo / "CHANGELOG.md")},
                 {"VERSION", version + "\n"}};
-    for (const std::string& pattern : kRootNotices) {
+    for (const std::string& pattern : RootNotices()) {
         for (const std::string& name : Glob(layout.repo, pattern)) {
             std::error_code error;
             if (fs::is_regular_file(layout.repo / name, error)) {
@@ -886,22 +1392,37 @@ bool ChangelogHas(const Layout& layout, const std::string& version)
 Files PresetFiles(const Layout& layout, const std::vector<std::string>& names)
 {
     Files files;
-    for (const std::string& version : kPresetVersions) {
+    for (const std::string& version : PresetVersions()) {
         for (const std::string& name : names) {
             const fs::path path = layout.presets / version / name;
             std::error_code error;
             if (fs::is_regular_file(path, error)) {
-                files["presets/" + version + "/" + name] = ReadFile(path);
+                std::string key = "presets/";
+                key.append(version).append("/").append(name);
+                files[key] = ReadFile(path);
             }
         }
     }
     return files;
 }
 
-Files ServerFiles(const Layout& layout, const std::string& version, const std::map<std::string, fs::path>& binaries)
+Files ServerFiles(const Layout& layout, const std::string& version, const std::map<std::string, fs::path>& binaries,
+                  bool docker)
 {
     Files files = CommonFiles(layout, version, layout.repo / "tools" / "release" / "server" / "QUICKSTART.md");
-    Update(files, PresetFiles(layout, kServerPresetNames));
+    if (docker && AtLeast(version, "1.3.0")) {
+        for (const auto& [packed, name] : DockerLayout()) {
+            const fs::path path = layout.dockerSource / name;
+            std::error_code error;
+            if (!fs::is_regular_file(path, error)) {
+                throw ReleaseError(PathText(path) +
+                                   ": missing (the Linux tarball's Docker files come from server/docker/)");
+            }
+            files[packed] = ReadFile(path);
+        }
+    }
+    Update(files, PresetFiles(layout, ServerPresetNames()));
+    files[kGuide] = Read(layout.repo / "docs" / kGuide);
     files["config/verity.example.ini"] = Read(layout.repo / "server" / "config" / "verity.example.ini");
     for (const char* schema : {"schema.sqlite.sql", "schema.mysql.sql"}) {
         files[std::string("sql/") + schema] = Read(layout.repo / "server" / "sql" / schema);
@@ -919,10 +1440,14 @@ Files SiteFiles(const std::string& version, const std::string& folder, const fs:
     for (const std::string& script : Glob(build, "verity-*.js")) {
         names.push_back(script);
     }
-    names.insert(names.end(), kPageIcons.begin(), kPageIcons.end());
+    if (AtLeast(version, "1.3.0")) {
+        names.insert(names.end(), PageIcons().begin(), PageIcons().end());
+    }
     Files files;
     for (const std::string& name : names) {
-        files[folder + "/" + name] = Read(build / name);
+        std::string key = folder;
+        key.append("/").append(name);
+        files[key] = Read(build / name);
     }
     const tools::JsonValue stamped = ReadJson(files[folder + "/verity-version.json"]);
     const tools::JsonValue* stampedVersion = stamped.find("version");
@@ -951,7 +1476,7 @@ Files WebFiles(const Layout& layout, const std::string& version)
     const fs::path web = layout.repo / "tools" / "release" / "web";
     Files files = CommonFiles(layout, version, web / "QUICKSTART.md");
     files["examples/setup.ini"] = Read(web / "setup.ini");
-    Update(files, PresetFiles(layout, Joined({kPresetSite, Names{kPresetReadme}})));
+    Update(files, PresetFiles(layout, Joined({PresetSite(), Names{kPresetReadme}})));
     Update(files, SiteFiles(version, "site", layout.webBuild, "verity_client", "0.0.28"));
     Update(files, SiteFiles(version, kSite0329k, layout.webBuild0329k, "verity_client-0.3.29k", "0.3.29k"));
     return files;
@@ -964,6 +1489,7 @@ Files ToolsPackageFiles(const Layout& layout, const std::string& version,
     for (const char* name : {"startup-assets.json", "startup-assets-0.3.29k.json"}) {
         files[name] = Read(layout.repo / "client" / "tools" / name);
     }
+    files[kGuide] = Read(layout.repo / "docs" / kGuide);
     files["LICENSE-GeneralUser-GS.txt"] = licence;
     for (const auto& [name, built] : programs) {
         files[name] = Read(built);
@@ -974,19 +1500,76 @@ Files ToolsPackageFiles(const Layout& layout, const std::string& version,
     return files;
 }
 
+Files ClientFiles(const Layout& layout, const std::string& version, bool windows,
+                  const std::map<std::string, fs::path>& programs)
+{
+    const fs::path release = layout.repo / "tools" / "release";
+    Files files =
+        CommonFiles(layout, version, release / (windows ? "client-windows" : "client-linux") / "QUICKSTART.md");
+    files["examples/setup.ini"] = Read(release / "client" / "setup.ini");
+    Update(files, PresetFiles(layout, Names{"setup.ini", kPresetReadme}));
+    if (!windows) {
+        files["verity-client.desktop"] = Read(release / "client-linux" / "verity-client.desktop");
+        files["verity-client.png"] =
+            Read(layout.repo / "branding" / "icons" / "verity-client" / "verity-client-256.png");
+    }
+    for (const auto& [name, built] : programs) {
+        files[name] = Read(built);
+    }
+    return files;
+}
+
+std::map<std::string, fs::path> ClientBuilt(const Layout& layout, bool windows)
+{
+    std::map<std::string, fs::path> found;
+    Names missing;
+    const fs::path folder = windows ? layout.desktopBuild : layout.linuxClient / "bin";
+    for (const std::string& name : ClientPrograms(windows)) {
+        std::error_code error;
+        if (fs::is_regular_file(folder / name, error)) {
+            found[name] = folder / name;
+        } else {
+            missing.push_back(name);
+        }
+    }
+    if (!missing.empty()) {
+        throw ReleaseError("not built: " + JoinedNames(missing) + " (in " + PathText(folder) +
+                           "; run without --no-build)");
+    }
+    return found;
+}
+
 std::map<std::string, fs::path> BuiltPrograms(const Layout& layout, bool windows, const std::vector<std::string>& names)
+{
+    if (windows) {
+        return BuiltProgramsUnder(layout.windowsRoot, names);
+    }
+    std::map<std::string, fs::path> found;
+    Names missing;
+    for (const std::string& name : names) {
+        std::error_code error;
+        if (fs::is_regular_file(layout.linuxBuild / name, error)) {
+            found[name] = layout.linuxBuild / name;
+        } else {
+            missing.push_back(name);
+        }
+    }
+    if (!missing.empty()) {
+        throw ReleaseError("not built: " + JoinedNames(missing) + " (in " + PathText(layout.linuxBuild) +
+                           "; run without --no-build)");
+    }
+    return found;
+}
+
+std::map<std::string, fs::path> BuiltProgramsUnder(const fs::path& root, const std::vector<std::string>& names)
 {
     std::map<std::string, fs::path> found;
     Names missing;
     for (const std::string& name : names) {
         std::vector<fs::path> matches;
         std::error_code error;
-        if (!windows) {
-            if (fs::is_regular_file(layout.linuxBuild / name, error)) {
-                matches.push_back(layout.linuxBuild / name);
-            }
-        } else if (fs::is_directory(layout.windowsRoot, error)) {
-            for (auto entry = fs::recursive_directory_iterator(layout.windowsRoot, error);
+        if (fs::is_directory(root, error)) {
+            for (auto entry = fs::recursive_directory_iterator(root, error);
                  entry != fs::recursive_directory_iterator(); entry.increment(error)) {
                 if (entry->path().filename() == "CMakeFiles" || entry->path().filename() == "vcpkg_installed") {
                     entry.disable_recursion_pending();
@@ -996,8 +1579,8 @@ std::map<std::string, fs::path> BuiltPrograms(const Layout& layout, bool windows
             }
         }
         if (matches.size() > 1) {
-            throw ReleaseError(name + ": built more than once under " + PathText(layout.windowsRoot) + " (" +
-                               PathText(matches[0]) + ", " + PathText(matches[1]) + ")");
+            throw ReleaseError(name + ": built more than once under " + PathText(root) + " (" + PathText(matches[0]) +
+                               ", " + PathText(matches[1]) + ")");
         }
         if (matches.empty()) {
             missing.push_back(name);
@@ -1006,10 +1589,238 @@ std::map<std::string, fs::path> BuiltPrograms(const Layout& layout, bool windows
         }
     }
     if (!missing.empty()) {
-        throw ReleaseError("not built: " + JoinedNames(missing) + " (in " +
-                           PathText(windows ? layout.windowsRoot : layout.linuxBuild) + "; run without --no-build)");
+        throw ReleaseError("not built: " + JoinedNames(missing) + " (in " + PathText(root) +
+                           "; run without --no-build)");
     }
     return found;
+}
+
+Rootfs ReadRootfs(std::string_view tar)
+{
+    std::vector<Entry> entries;
+    try {
+        entries = ReadTar(tar);
+    } catch (const ArchiveError& e) {
+        throw ReleaseError(std::string("the root file system: ") + e.what());
+    }
+    Rootfs rootfs;
+    for (Entry& entry : entries) {
+        const Names parts = PartsOf(entry.name);
+        if ((!parts.empty() && parts[0] == "/") || std::find(parts.begin(), parts.end(), "..") != parts.end()) {
+            throw ReleaseError(entry.name + ": outside the root file system");
+        }
+        if (entry.kind == Entry::Kind::Other) {
+            throw ReleaseError(entry.name + ": a device, a fifo or a socket, which the container's runtime makes");
+        }
+        std::string relative;
+        for (const std::string& part : parts) {
+            relative += (relative.empty() ? "" : "/") + part;
+        }
+        if (relative.empty()) {
+            continue; // the root itself
+        }
+        if (entry.kind == Entry::Kind::File) {
+            rootfs.files[relative] = std::move(entry.data);
+        }
+        entry.data.clear();
+        entry.name = relative;
+        rootfs.entries[relative] = std::move(entry);
+    }
+    return rootfs;
+}
+
+std::vector<std::string> CheckLxc(const Rootfs& rootfs, const std::string& version)
+{
+    std::vector<std::string> problems;
+    auto entry = [&](const std::string& path) -> const Entry* {
+        const auto found = rootfs.entries.find(path);
+        return found == rootfs.entries.end() ? nullptr : &found->second;
+    };
+    auto linkTo = [&](const std::string& path, const std::string& ending, const std::string& what) {
+        const Entry* link = entry(path);
+        if (link == nullptr || link->kind != Entry::Kind::Link || link->hardLink || !link->target.ends_with(ending)) {
+            problems.push_back(path + ": not a link to " + ending + " (" + what + ")");
+        }
+    };
+    linkTo("sbin", "usr/sbin", "Debian's merged /usr");
+    linkTo("usr/sbin/init", "/systemd", "systemd as /sbin/init");
+    linkTo("etc/os-release", "usr/lib/os-release", "the system's name");
+    linkTo("etc/systemd/system/multi-user.target.wants/verity-server.service", "/verity-server.service",
+           "the unit enabled");
+    for (const char* unit : {"systemd-networkd.service", "systemd-networkd.socket"}) {
+        linkTo(std::string("etc/systemd/system/") + unit, "/dev/null", "masked: ifupdown manages the network");
+    }
+    const auto osRelease = rootfs.files.find("usr/lib/os-release");
+    if (osRelease != rootfs.files.end() && osRelease->second.find("\nID=debian\n") == std::string::npos) {
+        problems.emplace_back("usr/lib/os-release: not Debian's");
+    }
+    const auto passwd = rootfs.files.find("etc/passwd");
+    const std::string user = "\nverity:x:" + std::to_string(kServerUid) + ":";
+    if (passwd != rootfs.files.end() && ("\n" + passwd->second).find(user) == std::string::npos) {
+        problems.push_back("etc/passwd: no user verity with uid " + std::to_string(kServerUid));
+    }
+    const Entry* folder = entry("srv/eo");
+    if (folder == nullptr || folder->kind != Entry::Kind::Folder || folder->uid != kServerUid) {
+        problems.push_back("srv/eo: not a folder of uid " + std::to_string(kServerUid) + " (the server folder)");
+    }
+    for (const auto& [path, item] : rootfs.entries) {
+        if (path.starts_with(kLxcBin) && item.kind == Entry::Kind::File && (item.mode != 0755 || item.uid != 0)) {
+            problems.push_back(path + ": not root's with permissions 0755");
+        }
+        for (const std::string& runtime : LxcRuntimeFolders()) {
+            if (path.starts_with(runtime)) {
+                std::string problem = path;
+                problem.append(": in ").append(runtime).append(", which the container's runtime fills");
+                problems.push_back(std::move(problem));
+            }
+        }
+        if (path.starts_with("etc/ssh/ssh_host_")) {
+            problems.push_back(path + ": an ssh host key, which each container must make for itself");
+        }
+        if (item.kind == Entry::Kind::Link) {
+            if (const auto reason = DeniedReason(path)) {
+                problems.push_back(path + ": denied: " + *reason);
+            }
+        }
+    }
+    for (const char* id : {"etc/machine-id", "var/lib/dbus/machine-id"}) {
+        const auto file = rootfs.files.find(id);
+        if (file != rootfs.files.end() && !file->second.empty()) {
+            problems.push_back(std::string(id) + ": set, so every container made from it would share it");
+        }
+    }
+    // EO Verity's own files: each listed in the manifest with its SHA-256, and nothing else in its folders.
+    Files ours;
+    for (const auto& [path, data] : rootfs.files) {
+        if (path == LxcManifest()) {
+            ours[kManifest] = data;
+        } else if (path.starts_with(std::string(kLxcShare) + "/") || path.starts_with(kLxcBin) || path == kLxcUnit) {
+            ours[path] = data;
+        }
+    }
+    Append(problems, CheckManifest(ours));
+    const auto stamped = rootfs.files.find(std::string(kLxcShare) + "/VERSION");
+    if (stamped == rootfs.files.end() || tools::StripBlanks(stamped->second) != version) {
+        problems.push_back(std::string(kLxcShare) + "/VERSION: not " + version);
+    }
+    return problems;
+}
+
+Files IncusMetadata(const std::string& version, std::int64_t when)
+{
+    const std::string name = std::string(kProject) + "-" + version + "-" + PackageOf("lxc").name;
+    return {{"metadata.yaml", "architecture: x86_64\n"
+                              "creation_date: " +
+                                  std::to_string(when) +
+                                  "\n"
+                                  "properties:\n"
+                                  "  architecture: amd64\n"
+                                  "  description: EO Verity " +
+                                  version +
+                                  " server (Debian 13)\n"
+                                  "  name: " +
+                                  name +
+                                  "\n"
+                                  "  os: debian\n"
+                                  "  release: trixie\n"
+                                  "  variant: eo-verity\n"
+                                  "  version: \"" +
+                                  version +
+                                  "\"\n"
+                                  "templates:\n"
+                                  "  /etc/hostname:\n"
+                                  "    when:\n"
+                                  "      - create\n"
+                                  "      - copy\n"
+                                  "    template: hostname.tpl\n"},
+            {"templates/hostname.tpl", "{{ container.name }}\n"}};
+}
+
+std::vector<std::string> CheckIncusMetadata(const Files& files, const std::string& version)
+{
+    std::vector<std::string> problems;
+    const auto metadata = files.find("metadata.yaml");
+    if (metadata != files.end()) {
+        for (const std::string& line : {std::string("architecture: x86_64\n"), "\n  version: \"" + version + "\"\n"}) {
+            if (metadata->second.find(line) == std::string::npos) {
+                problems.push_back("metadata.yaml: no line '" + tools::StripBlanks(line) + "'");
+            }
+        }
+    }
+    return problems;
+}
+
+Files LxcPayload(const Layout& layout, const std::string& version, const std::map<std::string, fs::path>& binaries)
+{
+    Files server = ServerFiles(layout, version, binaries);
+    server["QUICKSTART.md"] = Read(layout.repo / "tools" / "release" / "lxc" / "QUICKSTART.md");
+    Files payload;
+    for (auto& [path, data] : server) {
+        payload[LxcPath(path)] = std::move(data);
+    }
+    payload[kLxcUnit] = Read(layout.lxcSource / "verity-server.service");
+    Files listed = payload;
+    listed[kManifest] = "";
+    payload[LxcManifest()] = ManifestText(listed);
+    return payload;
+}
+
+std::size_t FaceCount(const Files& files)
+{
+    return static_cast<std::size_t>(std::count_if(files.begin(), files.end(), [](const auto& file) {
+        const std::string& path = file.first;
+        return path.find('/', 6) == std::string::npos && path.size() > 7 &&
+               path.compare(path.size() - 7, 7, ".eofont") == 0;
+    }));
+}
+
+Files FacesIn(const fs::path& folder)
+{
+    std::error_code error;
+    if (!fs::is_directory(folder, error)) {
+        throw ReleaseError(PathText(folder) + ": no such folder (the faces: verity-release fonts OUT)");
+    }
+    Files files;
+    for (const auto& entry : fs::recursive_directory_iterator(folder)) {
+        if (entry.is_regular_file()) {
+            const std::u8string relative = entry.path().lexically_relative(folder).generic_u8string();
+            files["fonts/" + std::string(relative.begin(), relative.end())] = ReadFile(entry.path());
+        }
+    }
+    if (FaceCount(files) == 0) {
+        throw ReleaseError(PathText(folder) + ": no .eofont faces in it");
+    }
+    return files;
+}
+
+Files FacesFrom(const fs::path& package)
+{
+    const std::string name = PathText(package.filename());
+    const std::string head = std::string(kProject) + "-";
+    const std::size_t dash = name.find('-', head.size());
+    if (name.rfind(head, 0) != 0 || dash == std::string::npos) {
+        throw ReleaseError(name + ": not a " + kProject + " package name");
+    }
+    const std::string version = name.substr(head.size(), dash - head.size());
+    const Package& from = PackageFor(package, version);
+    if (from.key != "tools-windows" && from.key != "tools-linux" && from.key != "tools-macos") {
+        throw ReleaseError(name + ": not a tools package (--fonts-from takes one)");
+    }
+    std::vector<std::string> problems = Verify(package, from, version);
+    if (!problems.empty()) {
+        std::string text;
+        for (const std::string& problem : problems) {
+            text += "\n  " + problem;
+        }
+        throw ReleaseError(name + ": failed its check:" + text);
+    }
+    Files faces;
+    for (auto& [path, data] : ReadArchive(package, PackageStem(version, from))) {
+        if (path.rfind("fonts/", 0) == 0) {
+            faces[path] = std::move(data);
+        }
+    }
+    return faces;
 }
 
 MusicPins LicencePins(const Layout& layout)
@@ -1055,6 +1866,11 @@ fs::path Pack(const fs::path& out, const std::string& version, const std::string
     for (std::string& problem : CheckFonts(files, drawn)) {
         problems.push_back(std::move(problem));
     }
+    if (key == "client-windows") {
+        for (std::string& problem : CheckClientImports(files)) {
+            problems.push_back(std::move(problem));
+        }
+    }
     auto joined = [](const std::vector<std::string>& lines) {
         std::string text;
         for (const std::string& line : lines) {
@@ -1077,6 +1893,62 @@ fs::path Pack(const fs::path& out, const std::string& version, const std::string
     return target;
 }
 
+std::vector<fs::path> PackLxc(const Layout& layout, const fs::path& out, const std::string& version,
+                              const std::map<std::string, fs::path>& binaries, std::int64_t when,
+                              const std::function<void(const std::string&)>& say)
+{
+    const Files payload = LxcPayload(layout, version, binaries);
+    const fs::path stage = layout.lxcWork / "payload";
+    const fs::path built = layout.lxcWork / "rootfs";
+    fs::remove_all(layout.lxcWork);
+    for (const auto& [path, data] : payload) {
+        fs::create_directories((stage / fs::path(reinterpret_cast<const char8_t*>(path.c_str()))).parent_path());
+        WriteFile(stage / fs::path(reinterpret_cast<const char8_t*>(path.c_str())), data);
+    }
+    const tools::Environment env = tools::CurrentEnvironment();
+    if (!tools::FindProgram("docker", env)) {
+        throw ReleaseError("docker not found: install Docker for the LXC template, or pass --no-linux");
+    }
+    Run(layout,
+        {"docker", "build", "-f", "server/lxc/Dockerfile", "--build-context", "lxc=" + PathText(layout.lxcSource),
+         "--build-arg", "SOURCE_DATE_EPOCH=" + std::to_string(when), "--output", "type=local,dest=" + PathText(built),
+         PathText(stage)},
+        env, say);
+    const std::string tar = Read(built / "rootfs.tar");
+    const Rootfs rootfs = ReadRootfs(tar);
+    const Package lxc = PackageOf("lxc");
+    std::vector<std::string> problems = CheckFiles(lxc, rootfs.files, version);
+    Append(problems, CheckLxc(rootfs, version));
+    for (const auto& [path, data] : payload) {
+        const auto file = rootfs.files.find(path);
+        if (file != rootfs.files.end() && file->second != data) {
+            problems.push_back(path + ": not the file verity-release staged");
+        }
+    }
+    if (!problems.empty()) {
+        throw ReleaseError(lxc.name + ": refusing to pack:" + Indented(problems));
+    }
+    const Package incus = PackageOf("lxc-incus");
+    const std::vector<std::pair<const Package*, std::string>> archives = {
+        {&lxc, Xz(tar)},
+        {&incus, Xz(WriteTar("", IncusMetadata(version, when), when, [](const std::string&) { return false; }))}};
+    std::vector<fs::path> targets;
+    for (const auto& [package, bytes] : archives) {
+        const fs::path target = out / PackageFile(version, *package);
+        WriteFile(target, bytes);
+        problems = Verify(target, *package, version);
+        if (!problems.empty()) {
+            fs::remove(target);
+            throw ReleaseError("the package failed its own check:" + Indented(problems));
+        }
+        const std::size_t count = package == &lxc ? rootfs.entries.size() : IncusMetadata(version, when).size();
+        Say(say, "packed " + PathText(target.filename()) + ": " + std::to_string(count) + " entries, " +
+                     std::to_string(fs::file_size(target)) + " bytes");
+        targets.push_back(target);
+    }
+    return targets;
+}
+
 void WriteSums(const fs::path& out, std::vector<fs::path> targets)
 {
     std::sort(targets.begin(), targets.end());
@@ -1090,14 +1962,17 @@ void WriteSums(const fs::path& out, std::vector<fs::path> targets)
 std::string Usage()
 {
     return "usage: verity-release [--out DIR] [--no-build] [--no-linux] [--verify PACKAGE [PACKAGE ...]]\n"
-           "       verity-release fonts OUT [--fontgen EXE]\n"
+           "       verity-release --macos [--out DIR] [--no-build] [--faces-from DIR | --fonts-from TOOLS-PACKAGE]\n"
+           "       verity-release lxc [--out DIR] [--no-build]\n"
+           "       verity-release fonts OUT [--fontgen EXE | --faces DIR]\n"
            "       verity-release font-compare ORIGINAL OTHER [--png FILE] [--json FILE]\n";
 }
 
 Options ParseOptions(const std::vector<std::string>& arguments)
 {
     Options options;
-    for (std::size_t i = 0; i < arguments.size(); ++i) {
+    options.lxcOnly = !arguments.empty() && arguments[0] == "lxc";
+    for (std::size_t i = options.lxcOnly ? 1 : 0; i < arguments.size(); ++i) {
         const std::string& argument = arguments[i];
         if (argument == "-h" || argument == "--help") {
             options.help = true;
@@ -1105,6 +1980,20 @@ Options ParseOptions(const std::vector<std::string>& arguments)
             options.noBuild = true;
         } else if (argument == "--no-linux") {
             options.noLinux = true;
+        } else if (argument == "--macos") {
+            options.macos = true;
+        } else if (argument == "--faces-from" || argument.rfind("--faces-from=", 0) == 0) {
+            if (argument == "--faces-from" && i + 1 == arguments.size()) {
+                throw std::invalid_argument("--faces-from: expected one argument");
+            }
+            const std::string value = argument == "--faces-from" ? arguments[++i] : argument.substr(13);
+            options.facesFrom = fs::path(reinterpret_cast<const char8_t*>(value.c_str()));
+        } else if (argument == "--fonts-from" || argument.rfind("--fonts-from=", 0) == 0) {
+            if (argument == "--fonts-from" && i + 1 == arguments.size()) {
+                throw std::invalid_argument("--fonts-from: expected one argument");
+            }
+            const std::string value = argument == "--fonts-from" ? arguments[++i] : argument.substr(13);
+            options.fontsFrom = fs::path(reinterpret_cast<const char8_t*>(value.c_str()));
         } else if (argument == "--out" || argument.rfind("--out=", 0) == 0) {
             if (argument == "--out" && i + 1 == arguments.size()) {
                 throw std::invalid_argument("--out: expected one argument");
@@ -1113,7 +2002,7 @@ Options ParseOptions(const std::vector<std::string>& arguments)
                 reinterpret_cast<const char8_t*>((argument == "--out" ? arguments[++i] : argument.substr(6)).c_str()));
         } else if (argument == "--verify") {
             options.verify.clear();
-            while (i + 1 < arguments.size() && arguments[i + 1].rfind("-", 0) != 0) {
+            while (i + 1 < arguments.size() && arguments[i + 1].rfind('-', 0) != 0) {
                 options.verify.emplace_back(reinterpret_cast<const char8_t*>(arguments[++i].c_str()));
             }
             if (options.verify.empty()) {
@@ -1122,6 +2011,15 @@ Options ParseOptions(const std::vector<std::string>& arguments)
         } else {
             throw std::invalid_argument("unrecognized arguments: " + argument);
         }
+    }
+    if (options.lxcOnly && (options.noLinux || options.macos || !options.verify.empty())) {
+        throw std::invalid_argument("lxc: takes only --out and --no-build");
+    }
+    if ((!options.fontsFrom.empty() || !options.facesFrom.empty()) && !options.macos) {
+        throw std::invalid_argument("--fonts-from and --faces-from: only with --macos");
+    }
+    if (!options.fontsFrom.empty() && !options.facesFrom.empty()) {
+        throw std::invalid_argument("--fonts-from and --faces-from: one or the other");
     }
     return options;
 }
@@ -1143,25 +2041,57 @@ int Release(const Options& options, const Layout& layout, const std::function<vo
                                   : "release: verify FAILED");
         return problems.empty() ? 0 : 1;
     }
+    if (options.lxcOnly) {
+        // the LXC template alone, from the Linux programs in out/release-linux-bin (built first without --no-build)
+        if (!options.noBuild) {
+            BuildLinux(layout, say);
+        }
+        CheckLinuxVersion(layout, version);
+        const auto programs = BuiltPrograms(layout, false, {"verity-server", "verity-dbtool", kWorldTool});
+        const fs::path out = options.out.empty() ? layout.lxcWork / "packages" : options.out;
+        fs::create_directories(out);
+        const std::vector<fs::path> targets =
+            PackLxc(layout, out, version, programs, SourceDate(layout, tools::CurrentEnvironment()), say);
+        WriteSums(out, targets);
+        Say(say, "release: the LXC template of " + version + " in " + PathText(out));
+        return 0;
+    }
     if (!ChangelogHas(layout, version)) {
         throw ReleaseError("CHANGELOG.md has no '## " + version + "' entry");
+    }
+    if (options.macos) {
+        return ReleaseMacos(options, layout, version, say);
     }
     if (!options.noBuild) {
         BuildWindows(layout, say);
         BuildWeb(layout, say);
         BuildFontgen(layout, say);
+        BuildDesktop(layout, say);
         if (!options.noLinux) {
             BuildLinux(layout, say);
+            BuildLinuxClient(layout, say);
         }
     }
     CheckWindowsVersion(layout, version);
     if (!options.noLinux) {
         CheckLinuxVersion(layout, version);
     }
+    const auto windowsClients = ClientBuilt(layout, true);
+    CheckClientVersion(windowsClients, version);
+    Files windowsClientBytes;
+    for (const auto& [name, path] : windowsClients) {
+        windowsClientBytes[name] = Read(path);
+    }
+    if (const auto problems = CheckClientImports(windowsClientBytes); !problems.empty()) {
+        throw ReleaseError(JoinedNames(problems));
+    }
+    const auto linuxClients = options.noLinux ? std::map<std::string, fs::path>{} : ClientBuilt(layout, false);
+    CheckClientVersion(linuxClients, version);
     // the tools' programs, found (or every missing one named) before anything is packed
     const auto windowsPrograms = BuiltPrograms(layout, true, ToolPrograms(true));
     const auto linuxPrograms =
         options.noLinux ? std::map<std::string, fs::path>{} : BuiltPrograms(layout, false, ToolPrograms(false));
+    const std::string worldExe = std::string(kWorldTool) + ".exe";
     const std::int64_t when = SourceDate(layout, tools::CurrentEnvironment());
     const fs::path out = options.out.empty() ? layout.repo / "out" / "release" : options.out;
     fs::create_directories(out);
@@ -1172,13 +2102,16 @@ int Release(const Options& options, const Layout& layout, const std::function<vo
     targets.push_back(Pack(out, version, "windows",
                            ServerFiles(layout, version,
                                        {{"verity-server.exe", layout.windowsBuild / "verity-server.exe"},
-                                        {"verity-dbtool.exe", layout.windowsBuild / "verity-dbtool.exe"}}),
+                                        {"verity-dbtool.exe", layout.windowsBuild / "verity-dbtool.exe"},
+                                        {worldExe, windowsPrograms.at(worldExe)}}),
                            when, {}, say));
     if (!options.noLinux) {
         targets.push_back(Pack(out, version, "linux",
                                ServerFiles(layout, version,
                                            {{"verity-server", layout.linuxBuild / "verity-server"},
-                                            {"verity-dbtool", layout.linuxBuild / "verity-dbtool"}}),
+                                            {"verity-dbtool", layout.linuxBuild / "verity-dbtool"},
+                                            {kWorldTool, linuxPrograms.at(kWorldTool)}},
+                                           true),
                                when, {}, say));
     }
     targets.push_back(Pack(out, version, "web", WebFiles(layout, version), when, {}, say));
@@ -1189,6 +2122,21 @@ int Release(const Options& options, const Layout& layout, const std::function<vo
     if (!options.noLinux) {
         targets.push_back(Pack(out, version, "tools-linux",
                                ToolsPackageFiles(layout, version, linuxPrograms, drawn, licence), when, drawn, say));
+        if (AtLeast(version, "1.3.0")) {
+            for (const fs::path& target : PackLxc(layout, out, version,
+                                                  {{"verity-server", layout.linuxBuild / "verity-server"},
+                                                   {"verity-dbtool", layout.linuxBuild / "verity-dbtool"},
+                                                   {kWorldTool, linuxPrograms.at(kWorldTool)}},
+                                                  when, say)) {
+                targets.push_back(target);
+            }
+        }
+    }
+    targets.push_back(
+        Pack(out, version, "client-windows", ClientFiles(layout, version, true, windowsClients), when, {}, say));
+    if (!options.noLinux) {
+        targets.push_back(
+            Pack(out, version, "client-linux", ClientFiles(layout, version, false, linuxClients), when, {}, say));
     }
     WriteSums(out, targets);
     Say(say,

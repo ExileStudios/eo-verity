@@ -2,6 +2,7 @@
 
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 #include <system_error>
 
@@ -49,10 +50,20 @@ std::string Shortest(double v)
 
 double RoundTo(double v, int digits)
 {
-    const std::string s = Fixed(v, digits);
+    return ReadDecimal(Fixed(v, digits));
+}
+
+double ReadDecimal(const std::string& text)
+{
+#if defined(_LIBCPP_VERSION)
+    char* end = nullptr;
+    const double out = std::strtod(text.c_str(), &end);
+    return end == text.c_str() ? 0.0 : out;
+#else
     double out = 0.0;
-    std::from_chars(s.data(), s.data() + s.size(), out);
+    std::from_chars(text.data(), text.data() + text.size(), out);
     return out;
+#endif
 }
 
 long long RoundHalfEven(double v)

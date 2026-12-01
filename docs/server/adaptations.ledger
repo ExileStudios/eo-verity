@@ -1,5 +1,5 @@
 # Source diff ledger: every hunk between the archive's GameServer/src and server/src/game.
-# Checked by verity-source-ledger; ids are defined in ADAPTATIONS.md.
+# Checked by verity-source-ledger (tools/ledger); ids are defined in ADAPTATIONS.md.
 
 @@ GameServer.cpp A-APP removed
 
@@ -48,6 +48,9 @@
 @@ MainForm.cpp A-LICENCE
 -        if (players->GetActiveCount() > 1)
 +        if (players->GetActiveCount() > 1 && verity::port::LicenceRequired())
+
+@@ Packets.cpp A-IMPORTPW
++        verity::port::CheckImportedPassword(GUI->myquery, query_result->data, login_password); // A-IMPORTPW
 
 @@ Packets.cpp A-PWHASH
 -            "SELECT ident, account, DECODE(password,'eoeokeyendl') as password, type, signup, serial_c, serial_h, "

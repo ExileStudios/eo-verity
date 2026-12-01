@@ -4,7 +4,7 @@
 
 #include "Fixtures.h"
 
-#include "verity/tools/Sha256.h"
+#include "verity/tools/Fingerprint.h"
 
 #include <gtest/gtest.h>
 
@@ -20,7 +20,7 @@ std::string Be(std::uint32_t value, int bytes)
 {
     std::string out;
     for (int i = bytes - 1; i >= 0; --i) {
-        out += static_cast<char>(value >> (8 * i) & 0xFF);
+        out += static_cast<char>((value >> (8U * static_cast<unsigned>(i))) & 0xFFU);
     }
     return out;
 }
@@ -60,7 +60,7 @@ TEST(MidiTest, AnRmidHoldsItsSmfInItsDataChunk)
 // preset 128:0, the drums (instrument 2); each instrument one zone over all keys and one sample of its own.
 std::string Chunk(const std::string& id, const std::string& body)
 {
-    return id + Le(body.size(), 4) + body + ((body.size() & 1) != 0 ? std::string(1, '\0') : "");
+    return id + Le(body.size(), 4) + body + ((body.size() & 1U) != 0 ? std::string(1, '\0') : "");
 }
 
 std::string Name(const std::string& name)
@@ -75,7 +75,7 @@ std::string Bank()
     const auto gen = [](int oper, int amount) {
         return Le(static_cast<std::uint32_t>(oper), 2) + Le(static_cast<std::uint32_t>(amount), 2);
     };
-    const auto range = [](int lo, int hi) { return lo | hi << 8; };
+    const auto range = [](unsigned lo, unsigned hi) { return static_cast<int>(lo | hi << 8U); };
     const std::string phdr = Name("Piano") + Le(0, 2) + Le(0, 2) + Le(0, 2) + std::string(12, '\0') + Name("Drums") +
                              Le(0, 2) + Le(128, 2) + Le(2, 2) + std::string(12, '\0') + Name("EOP") + Le(0, 4) +
                              Le(3, 2) + std::string(12, '\0');

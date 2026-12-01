@@ -23,7 +23,11 @@ WorldData OneNpc(const PubRecord& npc)
     return data;
 }
 
-const std::map<std::string, std::string> kBesideTheNpc{{"nav_map", "1"}, {"nav_x", "3"}, {"nav_y", "2"}};
+const std::map<std::string, std::string>& besideTheNpc()
+{
+    static const std::map<std::string, std::string> fields{{"nav_map", "1"}, {"nav_x", "3"}, {"nav_y", "2"}};
+    return fields;
+}
 
 TEST(WorldStepSync, AStepOntoAnNpcIsAnsweredWithTheServersOwnTile)
 {
@@ -31,7 +35,7 @@ TEST(WorldStepSync, AStepOntoAnNpcIsAnsweredWithTheServersOwnTile)
     o.data = OneNpc({"Snake", {{"npc_type", 1}, {"hp", 10}}, {}});
     World world(o);
     world.tick(3 * kTicksPerSecond); // the npcs spawn (each spawn's time: 1 s)
-    InGame p = Join(world, "step", kBesideTheNpc);
+    InGame p = Join(world, "step", besideTheNpc());
     const View before = Refresh(world, p);
     ASSERT_EQ(before.x, 3);
     ASSERT_EQ(before.npcs.size(), 1U);
@@ -52,7 +56,7 @@ TEST(WorldStepSync, WithTheSettingOffTheRefusedStepGetsNoAnswerAsInTheOriginal)
     o.data = OneNpc({"Snake", {{"npc_type", 1}, {"hp", 10}}, {}});
     World world(o);
     world.tick(3 * kTicksPerSecond); // the npcs spawn (each spawn's time: 1 s)
-    InGame p = Join(world, "stoff", kBesideTheNpc);
+    InGame p = Join(world, "stoff", besideTheNpc());
     Refresh(world, p);
     const auto answers = Step(world, p, kRight, 3, 2);
     EXPECT_TRUE(Only(answers, OP_REFRESH, AC_RESULT).empty());
@@ -67,7 +71,7 @@ TEST(WorldStepSync, AStepOntoAFreeTileIsTaken)
     o.data = OneNpc({"Snake", {{"npc_type", 1}, {"hp", 10}}, {}});
     World world(o);
     world.tick(3 * kTicksPerSecond); // the npcs spawn (each spawn's time: 1 s)
-    InGame p = Join(world, "free", kBesideTheNpc);
+    InGame p = Join(world, "free", besideTheNpc());
     Refresh(world, p);
     const auto answers = Step(world, p, 0, 3, 2); // down, to (3, 3)
     EXPECT_TRUE(Only(answers, OP_REFRESH, AC_RESULT).empty());

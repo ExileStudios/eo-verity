@@ -1,0 +1,12 @@
+// Made up for the world import's tests: quest 0, which EOSERV starts at login.
+main
+{
+	questname "Welcome"
+	version 1
+}
+
+state begin
+{
+	action ShowHint("Welcome!")
+	action End()
+}

@@ -60,6 +60,7 @@ static_assert(targetAssign(Attacker{0, INT_MIN}) == INT_MIN);
 // edx,23; cmp eax,1215752192 - 23 * 2^32 + 1215752192 = 100000000000), not through the x87. No int exceeds it, so the
 // test is always false. Standard C++ gives the literal a 64-bit type (long or long long) and converts the int to it:
 // the same integer comparison, always false.
+// NOLINTNEXTLINE(bugprone-sizeof-expression): the size of the literal's own type is what is checked
 static_assert(sizeof(100000000000) == 8 && std::is_integral_v<decltype(100000000000)> &&
               std::is_signed_v<decltype(100000000000)>);
 

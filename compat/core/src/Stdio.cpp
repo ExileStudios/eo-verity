@@ -12,7 +12,7 @@ int LegacyFprintf(std::FILE* stream, const char* format, ...)
     if (stream == nullptr) {
         throw Sysutils::EAccessViolation(System::AnsiString("Access violation: fprintf to a null stream"));
     }
-    va_list args;
+    va_list args{};
     va_start(args, format);
     const int written = std::vfprintf(stream, format, args);
     va_end(args);

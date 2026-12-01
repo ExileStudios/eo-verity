@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <cstdint>
 #include <exception>
 #include <functional>
 #include <memory>
@@ -22,7 +23,8 @@
 
 namespace Classes {
 
-enum TThreadPriority { tpIdle, tpLowest, tpLower, tpNormal, tpHigher, tpHighest, tpTimeCritical };
+// One byte, as the VCL's (a Delphi enumeration of fewer than 256 values).
+enum TThreadPriority : std::uint8_t { tpIdle, tpLowest, tpLower, tpNormal, tpHigher, tpHighest, tpTimeCritical };
 
 class TThread : public TObject {
 public:
@@ -31,6 +33,10 @@ public:
     using SyncHandler = std::function<void(const Call& call)>;
 
     explicit TThread(bool createSuspended);
+    TThread(const TThread&) = delete;
+    TThread(TThread&&) = delete;
+    TThread& operator=(const TThread&) = delete;
+    TThread& operator=(TThread&&) = delete;
     ~TThread() override;
 
     void Resume();

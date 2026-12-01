@@ -54,7 +54,7 @@ std::string ErrorText(int code)
     char* text = nullptr;
     FormatMessageA(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr,
                    static_cast<DWORD>(code), 0, reinterpret_cast<char*>(&text), 0, nullptr);
-    std::string message = text ? text : "error " + std::to_string(code);
+    std::string message = text != nullptr ? text : "error " + std::to_string(code);
     LocalFree(text);
     while (!message.empty() && (message.back() == '\n' || message.back() == '\r' || message.back() == '.')) {
         message.pop_back();
@@ -220,12 +220,12 @@ Socket Socket::Connect(const std::string& host, int port, Seconds timeout, const
     hints.ai_socktype = SOCK_STREAM;
     addrinfo* found = nullptr;
     const std::string service = std::to_string(port);
-    if (getaddrinfo(host.c_str(), service.c_str(), &hints, &found) != 0 || !found) {
+    if (getaddrinfo(host.c_str(), service.c_str(), &hints, &found) != 0 || found == nullptr) {
         throw ConnectionError("cannot resolve " + host);
     }
     int error = 0;
     Native s = kInvalid;
-    for (const addrinfo* a = found; a && s == kInvalid; a = a->ai_next) {
+    for (const addrinfo* a = found; a != nullptr && s == kInvalid; a = a->ai_next) {
         s = TryConnect(*a, timeout, source, error);
     }
     freeaddrinfo(found);
@@ -267,8 +267,8 @@ void Socket::SendAll(std::string_view bytes)
         throw ConnectionError("the connection is closed");
     }
     while (!bytes.empty()) {
-        const long long sent =
-            SendSome(ToNative(handle_), bytes.data(), std::min<std::size_t>(bytes.size(), std::size_t{1} << 20));
+        const std::string_view chunk = bytes.substr(0, std::min<std::size_t>(bytes.size(), std::size_t{1} << 20U));
+        const long long sent = SendSome(ToNative(handle_), chunk.data(), chunk.size());
         if (sent <= 0) {
             throw ConnectionError("send failed: " + ErrorText(LastError()));
         }
@@ -288,7 +288,7 @@ std::string Socket::Receive(std::size_t most, Seconds timeout)
     if (ready == 0) {
         return {};
     }
-    std::string buffer(std::clamp<std::size_t>(most, 1, std::size_t{1} << 16), '\0');
+    std::string buffer(std::clamp<std::size_t>(most, 1, std::size_t{1} << 16U), '\0');
     const long long got = ReceiveSome(ToNative(handle_), buffer.data(), buffer.size());
     if (got == 0) {
         throw ConnectionError("closed by the server");

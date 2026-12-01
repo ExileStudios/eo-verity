@@ -14,8 +14,9 @@ if(VERITY_SANITIZE)
             add_compile_definitions(_DISABLE_STL_ANNOTATION)
             if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
                 # CMake links through lld-link, not the clang-cl driver, so the runtime is named here as for UBSan
-                # (the DLL runtime, with the /MD C runtime). The DLL is copied beside the executables, so the tests,
-                # their discovery at build time and the server run without the compiler's folders on PATH.
+                # (the DLL runtime, with the /MD C runtime). The DLL is copied beside every executable
+                # (verity_copy_asan_runtime, called at the end of the top-level CMakeLists.txt), so the tests, their
+                # discovery at build time, the tools and the server run without the compiler's folders on PATH.
                 if(CMAKE_SIZEOF_VOID_P EQUAL 4)
                     set(_verity_asan_arch i386)
                 else()
@@ -28,9 +29,7 @@ if(VERITY_SANITIZE)
                 if(NOT EXISTS "${_verity_asan_dll}")
                     message(FATAL_ERROR "AddressSanitizer runtime not found: ${_verity_asan_dll}")
                 endif()
-                foreach(_verity_dir server tests/server)
-                    file(COPY "${_verity_asan_dll}" DESTINATION "${CMAKE_BINARY_DIR}/${_verity_dir}")
-                endforeach()
+                set_property(GLOBAL PROPERTY VERITY_ASAN_RUNTIME "${_verity_asan_dll}")
                 add_link_options(clang_rt.asan_dynamic-${_verity_asan_arch}.lib
                     clang_rt.asan_dynamic_runtime_thunk-${_verity_asan_arch}.lib)
                 # clang-cl's default stack-use-after-return instrumentation breaks the MSVC runtime's exception
@@ -65,6 +64,41 @@ if(VERITY_SANITIZE)
         add_link_options(-fsanitize=${_verity_san})
     endif()
 endif()
+
+# The clang-cl ASan build's runtime DLL, copied beside every executable of the build (each target's runtime folder),
+# so each runs, and gtest's discovery runs it at build time, without LLVM's folders on PATH. Called once, at the end of
+# the top-level CMakeLists.txt, when every target is known; it does nothing in any other build.
+function(verity_copy_asan_runtime)
+    get_property(_dll GLOBAL PROPERTY VERITY_ASAN_RUNTIME)
+    if(NOT _dll)
+        return()
+    endif()
+    set(_folders "")
+    set(_pending "${CMAKE_SOURCE_DIR}")
+    while(_pending)
+        list(POP_FRONT _pending _dir)
+        get_property(_subdirs DIRECTORY "${_dir}" PROPERTY SUBDIRECTORIES)
+        list(APPEND _pending ${_subdirs})
+        get_property(_targets DIRECTORY "${_dir}" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(_target IN LISTS _targets)
+            get_target_property(_type ${_target} TYPE)
+            if(_type STREQUAL "EXECUTABLE")
+                get_target_property(_out ${_target} RUNTIME_OUTPUT_DIRECTORY)
+                if(NOT _out)
+                    get_target_property(_out ${_target} BINARY_DIR)
+                endif()
+                list(APPEND _folders "${_out}")
+            endif()
+        endforeach()
+    endwhile()
+    # and one folder of its own, which the windows-clang-asan test preset puts on PATH: tests that copy a program
+    # into a package or sandbox folder (package_test, migration_tests) run the copy, which has no DLL beside it
+    list(APPEND _folders "${CMAKE_BINARY_DIR}/asan-runtime")
+    list(REMOVE_DUPLICATES _folders)
+    foreach(_folder IN LISTS _folders)
+        file(COPY "${_dll}" DESTINATION "${_folder}")
+    endforeach()
+endfunction()
 
 # VERITY_UNINIT_PROBE: the uninitialised-memory probe (never a build for players). "stack" fills every automatic
 # variable with a non-zero pattern before its first write (-ftrivial-auto-var-init=pattern: 0xAA bytes); "heap" makes

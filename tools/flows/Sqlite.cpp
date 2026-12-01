@@ -51,7 +51,7 @@ Database::Database(const fs::path& file, Mode mode) : name_(Utf8(file))
                       : mode == Mode::ReadWrite ? SQLITE_OPEN_READWRITE
                                                 : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE;
     if (sqlite3_open_v2(name_.c_str(), &db_, flags, nullptr) != SQLITE_OK) {
-        const std::string why = db_ ? sqlite3_errmsg(db_) : "out of memory";
+        const std::string why = db_ != nullptr ? sqlite3_errmsg(db_) : "out of memory";
         sqlite3_close(db_);
         db_ = nullptr;
         throw FlowError("cannot open " + name_ + ": " + why);
@@ -81,7 +81,7 @@ void Database::Script(const std::string& script)
 {
     char* error = nullptr;
     if (sqlite3_exec(db_, script.c_str(), nullptr, nullptr, &error) != SQLITE_OK) {
-        const std::string why = error ? error : sqlite3_errmsg(db_);
+        const std::string why = error != nullptr ? error : sqlite3_errmsg(db_);
         sqlite3_free(error);
         throw FlowError(name_ + ": " + why);
     }
@@ -125,7 +125,8 @@ std::vector<Row> Database::Rows(const std::string& sql, const std::vector<Value>
             case SQLITE_BLOB: {
                 cell.type = sqlite3_column_type(prepared, c) == SQLITE_TEXT ? Cell::Type::Text : Cell::Type::Blob;
                 const auto* data = static_cast<const char*>(sqlite3_column_blob(prepared, c));
-                cell.bytes.assign(data ? data : "", static_cast<std::size_t>(sqlite3_column_bytes(prepared, c)));
+                cell.bytes.assign(data != nullptr ? data : "",
+                                  static_cast<std::size_t>(sqlite3_column_bytes(prepared, c)));
                 break;
             }
             default:

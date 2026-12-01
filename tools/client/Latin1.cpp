@@ -72,7 +72,7 @@ std::string Utf8(std::string_view latin1)
         if (c < 0x80) {
             out += ch;
         } else {
-            out += static_cast<char>(0xC0U | (c >> 6U));
+            out += static_cast<char>(0xC0U | (static_cast<unsigned>(c) >> 6U));
             out += static_cast<char>(0x80U | (c & 0x3FU));
         }
     }

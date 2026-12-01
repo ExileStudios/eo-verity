@@ -1,7 +1,7 @@
 // server/docker/Dockerfile.dockerignore lets in every folder the Docker build's CMake adds: the root CMakeLists.txt's
 // add_subdirectory calls, except those inside a block the image never builds (tests, the client, the bootstrap
-// tools, the browser build, the test hooks), the host tools (tools/, client/tools/assets) among them: a folder
-// left out of the build context stops the image's configure at "not an existing directory".
+// tools, the browser build, the test hooks). 1.3.0's host tools (tools/, client/tools/assets, tests/tools/cpp) were
+// left out of the build context and the image's configure stopped at "not an existing directory".
 #include "verity/tools/Text.h"
 #include "verity/tools/TextLines.h"
 
@@ -54,7 +54,7 @@ TEST(DockerIgnore, TheImageBuildSeesEveryFolderItsCMakeAdds)
     std::vector<std::string> allowed;
     for (const std::string& raw : SplitLines(ReadFile(Repo() / "server/docker/Dockerfile.dockerignore"))) {
         const std::string line = StripBlanks(raw);
-        if (line.starts_with("!") && line.ends_with("/**")) {
+        if (line.starts_with('!') && line.ends_with("/**")) {
             allowed.push_back(line.substr(1, line.size() - 4));
         }
     }

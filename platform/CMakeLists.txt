@@ -82,7 +82,8 @@ verity_client_target_options(verity_platform_host)
 # The SDL3 host: window, input, audio device, clock.
 add_library(verity_platform_sdl STATIC
     src/host/SdlHost.cpp
-    src/host/KeyMap.cpp)
+    src/host/KeyMap.cpp
+    src/host/Steps.cpp)
 target_link_libraries(verity_platform_sdl PUBLIC verity_platform_host verity_platform_audio verity_sdl3)
 verity_client_target_options(verity_platform_sdl)
 # What the tests read from the page (the pointer log here; the asset logs and the presentation's stats in
@@ -90,6 +91,17 @@ verity_client_target_options(verity_platform_sdl)
 option(VERITY_TEST_HOOKS "Keep the page's test hooks (logs and stats the e2e tests read)" ON)
 if(VERITY_TEST_HOOKS)
     target_compile_definitions(verity_platform_sdl PRIVATE VERITY_TEST_HOOKS)
+endif()
+# The desktop client (verity-clientdev build native --desktop; docs/client/ADAPTATIONS.md, "The desktop client"): the
+# player's own window, sound device and message boxes, the data folder beside the program. A player's build, so it is
+# also the operator build's guard and keeps no test hooks. Every other native build is the headless one.
+option(VERITY_DESKTOP_CLIENT "The desktop client: a visible window, sound and message boxes (a player's build)" OFF)
+if(VERITY_DESKTOP_CLIENT)
+    if(EMSCRIPTEN OR NOT VERITY_OPERATOR_BUILD OR VERITY_TEST_HOOKS)
+        message(FATAL_ERROR "VERITY_DESKTOP_CLIENT is a native build with VERITY_OPERATOR_BUILD=ON and "
+            "VERITY_TEST_HOOKS=OFF")
+    endif()
+    target_compile_definitions(verity_platform_sdl PRIVATE VERITY_DESKTOP_CLIENT)
 endif()
 
 # The original's platform under its own names: the headers the game units include, on top of compat/core's <vcl.h>.
@@ -133,4 +145,10 @@ verity_client_target_options(verity_platform_entry)
 if(VERITY_TEST_HOOKS)
     # A fixed random seed for test runs (Entry.cpp, UseFixedRandomSeed).
     target_compile_definitions(verity_platform_entry PRIVATE VERITY_TEST_HOOKS)
+endif()
+# The version `--version` prints and the release checks each program for (tools/release, CheckClientVersion).
+target_compile_definitions(verity_platform_entry PRIVATE "VERITY_CLIENT_VERSION=\"${PROJECT_VERSION}\"")
+if(VERITY_DESKTOP_CLIENT)
+    # The data folder beside the program, and a box when it is missing (Entry.cpp).
+    target_compile_definitions(verity_platform_entry PRIVATE VERITY_DESKTOP_CLIENT)
 endif()

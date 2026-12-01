@@ -432,7 +432,7 @@ std::vector<Controller> Controllers(const fs::path& src)
     return rows;
 }
 
-std::string Replaced(std::string text, char from, std::string_view to)
+std::string Replaced(const std::string& text, char from, std::string_view to)
 {
     std::string out;
     for (const char c : text) {
@@ -476,7 +476,12 @@ std::string Render(const fs::path& src)
         const std::string guard = Replaced(h.guard, '|', "\\|");
         const std::string head = "| " + std::to_string(i + 1) + " | " + h.family + " | " + h.action +
                                  " | Packetproces.cpp:" + std::to_string(h.line) + " |";
-        out.push_back(guard.empty() ? head + " |" : head + " `" + guard + "` |");
+        std::string row = head;
+        if (!guard.empty()) {
+            row.append(" `").append(guard).append("`");
+        }
+        row += " |";
+        out.push_back(std::move(row));
     }
     out.emplace_back();
     out.emplace_back("## Raw frames routed into DispatchPacket (HandleRawPacket)");
@@ -484,8 +489,10 @@ std::string Render(const fs::path& src)
     out.emplace_back("| family | action | source line |");
     out.emplace_back("|---|---|---:|");
     for (const auto& [family, action, at] : routes) {
-        out.push_back("| " + family + " | " + action +
-                      " | Packetcontrols.cpp:" + std::to_string(CountLines(controls, 0, at) + 1) + " |");
+        std::string row = "| ";
+        row.append(family).append(" | ").append(action).append(" | Packetcontrols.cpp:");
+        row.append(std::to_string(CountLines(controls, 0, at) + 1)).append(" |");
+        out.push_back(std::move(row));
     }
     out.emplace_back();
     out.emplace_back("## Client packets sent (PacketOperator)");
@@ -496,7 +503,8 @@ std::string Render(const fs::path& src)
         const Operation& op = operations[i];
         std::string sent;
         for (const auto& [family, action] : op.sends) {
-            sent += (sent.empty() ? "" : ", ") + family + "/" + action;
+            sent += sent.empty() ? "" : ", ";
+            sent.append(family).append("/").append(action);
         }
         out.push_back("| " + std::to_string(i + 1) + " | `" + op.name + "` | " +
                       (sent.empty() ? "(none directly)" : sent) + " | " + Replaced(op.comment, '|', "/") + " | " +

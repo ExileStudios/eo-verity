@@ -68,9 +68,7 @@ void TCustomWinSocket::Close()
         return; // the handler closed it already
     }
     connected_ = false;
-    if (server_ != nullptr) {
-        server_->ended(this);
-    }
+    server_->ended(this);
     connection_->close();
     server_->disconnected(this);
 }
@@ -147,7 +145,7 @@ void TServerSocket::SetActive(bool value)
             throw ESocketError("Windows socket error: no listener configured");
         }
         try {
-            endpoint_->listen(port_, [this](std::shared_ptr<verity::net::Connection> c) { accepted(std::move(c)); });
+            endpoint_->listen(port_, [this](const std::shared_ptr<verity::net::Connection>& c) { accepted(c); });
         } catch (const std::system_error& e) {
             throw ESocketError(AnsiString("Windows socket error: ") + e.what() + " (" + e.code().value() +
                                "), on API 'bind'");
@@ -169,7 +167,7 @@ void TServerSocket::SetActive(bool value)
     active_ = false;
 }
 
-void TServerSocket::accepted(std::shared_ptr<verity::net::Connection> connection)
+void TServerSocket::accepted(const std::shared_ptr<verity::net::Connection>& connection)
 {
     const auto id = ids_->acquire();
     if (!id) {
@@ -182,7 +180,7 @@ void TServerSocket::accepted(std::shared_ptr<verity::net::Connection> connection
     Socket->ActiveConnections = static_cast<int>(clients_.size());
 
     verity::net::Connection::Handlers handlers;
-    handlers.onData = [this, socket](std::string bytes) {
+    handlers.onData = [this, socket](const std::string& bytes) {
         try {
             socket->received(bytes);
             if (socket->connected() && OnClientRead) {
@@ -195,7 +193,7 @@ void TServerSocket::accepted(std::shared_ptr<verity::net::Connection> connection
         testBytesHandled += bytes.size();
 #endif
     };
-    handlers.onText = [this, socket](std::string text) {
+    handlers.onText = [this, socket](const std::string& text) {
         try {
             if (socket->connected() && onText_) {
                 onText_(socket, text);

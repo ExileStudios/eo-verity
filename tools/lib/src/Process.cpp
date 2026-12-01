@@ -141,7 +141,7 @@ std::optional<fs::path> FindProgram(const std::string& name, const Environment& 
             continue;
         }
         for (const std::string& extension : extensions) {
-            const fs::path candidate = PathFromUtf8(dir) / PathFromUtf8(name + extension);
+            fs::path candidate = PathFromUtf8(dir) / PathFromUtf8(name + extension);
             std::error_code ignored;
             if (!fs::is_regular_file(candidate, ignored)) {
                 continue;
@@ -191,7 +191,7 @@ int RunProcess(const std::vector<std::string>& arguments, const RunOptions& opti
     SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE readEnd = nullptr;
     HANDLE writeEnd = nullptr;
-    if (!CreatePipe(&readEnd, &writeEnd, &inherit, 0)) {
+    if (CreatePipe(&readEnd, &writeEnd, &inherit, 0) == FALSE) {
         throw std::runtime_error("cannot make a pipe: " + SystemMessage(GetLastError()));
     }
     Handle reader(readEnd);
@@ -206,9 +206,9 @@ int RunProcess(const std::vector<std::string>& arguments, const RunOptions& opti
     InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
     std::vector<unsigned char> attributes(size);
     auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.data());
-    if (!InitializeProcThreadAttributeList(list, 1, 0, &size) ||
-        !UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), nullptr,
-                                   nullptr)) {
+    if (InitializeProcThreadAttributeList(list, 1, 0, &size) == FALSE ||
+        UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, static_cast<void*>(inherited),
+                                  sizeof(inherited), nullptr, nullptr) == FALSE) {
         throw std::runtime_error("cannot set up the child's handles: " + SystemMessage(GetLastError()));
     }
     STARTUPINFOEXW startup{};
@@ -230,15 +230,16 @@ int RunProcess(const std::vector<std::string>& arguments, const RunOptions& opti
                        folder.empty() ? nullptr : folder.c_str(), &startup.StartupInfo, &info);
     const DWORD startError = GetLastError();
     DeleteProcThreadAttributeList(list);
-    if (!started) {
+    if (started == FALSE) {
         throw std::runtime_error("cannot run " + arguments[0] + ": " + SystemMessage(startError));
     }
     Handle process(info.hProcess);
     Handle thread(info.hThread);
     writer.reset(); // the child holds the only write end now: the pipe ends when it does
-    std::vector<char> buffer(1 << 16);
+    std::vector<char> buffer(std::size_t{1} << 16U);
     DWORD got = 0;
-    while (::ReadFile(reader.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &got, nullptr) && got > 0) {
+    while (::ReadFile(reader.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &got, nullptr) != FALSE &&
+           got > 0) {
         if (options.out) {
             options.out(std::string_view(buffer.data(), got));
         }

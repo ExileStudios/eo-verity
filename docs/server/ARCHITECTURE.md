@@ -9,14 +9,14 @@ that code runs on Windows, Linux and Docker, from clang, MSVC and gcc, and behav
 
 | layer | where | what it is |
 |---|---|---|
-| game | `server/src/game/` | The archive's units: `Packets.cpp` (every handler), `MainForm.cpp` (`TGUI`, the timer dispatch), the controllers (maps, NPCs, doors, chests, effects, events, weddings, jukeboxes, logins) and the pub-file loaders. The text is the archive's; `verity-source-ledger` proves that every difference is a ledgered hunk. |
+| game | `server/src/game/` | The archive's units: `Packets.cpp` (every handler), `MainForm.cpp` (`TGUI`, the timer dispatch), the controllers (maps, NPCs, doors, chests, effects, events, weddings, jukeboxes, logins) and the pub-file loaders. The text is the archive's; `verity-source-ledger` (tools/ledger) proves that every difference is a ledgered hunk. |
 | VCL stand-ins | `server/vcl/` | The VCL and BDE classes the units name, with only the members they use. `ScktComp` (`TServerSocket`, `TCustomWinSocket`) is backed by `net/`. `DBTables` (`TQuery`, `TDatabase`) is backed by `db/`. Also `Forms`, `ExtCtrls` (the form, timer and panels as plain objects), `Dialogs` and `AppEvnts`, plus the Windows API calls the units make (`winapi_compat`). |
 | Borland runtime | `compat/core/` | No third-party dependencies (it also builds for wasm32). `AnsiString` (1-based, copy-on-write semantics), `SysUtils` (`Now`, `DateTimeToTimeStamp`, `IntToStr`, file I/O, exceptions), `Classes` (`TList`, `TStringList`), `TThread` with BCB5's suspend/resume rules, `BorlandRandom` (the RTL's `rand`/`random`/`randomize`, per thread, bit for bit), `X87` (the 80-bit products the code relied on), `Paths` (case-insensitive, backslash paths on POSIX). `compat/core/vcl/` holds the legacy headers (`vector.h`, `vcl.h`, ...) that the units include. |
 | network | `server/src/net/` | One Boost.Asio event loop with the original TCP port, a WebSocket port (Boost.Beast; ws:// or wss://), or both. A WebSocket binary message carries exactly the bytes one `SendText` would have written. `IdAllocator` gives out the player ids the units use as `SocketHandle` (1..64008, round robin). `ClientAddress` takes the client's address from trusted proxies only. |
 | database | `server/src/db/` | The `Db` interface behind `TQuery`: SQLite (default) or MariaDB/MySQL. The game's SQL text is unchanged. On SQLite, `MysqlDialect` translates the MySQL 4/5 text the statements use (S-SQL), and `Sqlite.cpp` registers the MySQL functions and collation they need (`ENCODE`/`DECODE` from `MysqlCrypt`, `MYSQL_CI`, ...). `PasswordStore` and `security/` hold the opt-in password hashing. |
 | resume | `server/src/resume/` | The seamless reconnect for WebSocket clients (A-RESUME, PROTOCOL-EXT.md). WebSocket text frames carry its messages, which the game never sees. It issues and checks tokens (stored as SHA-256 in `endl_resume_tokens`) and the content ids. A valid resume grants one password-free LOGIN to the token's account; the units reach it through `verity::port` (`vcl/PortResume.cpp`). |
 | application | `server/src/app/` | `main.cpp` builds the runtime in the order `Application->CreateForm` did, then runs the loop. `Settings` reads `config/verity.ini` (CONFIG.md). `Timers` is the `TTimer` stand-in (S-TIMER). `Console` replaces the window. `Seh` turns access violations into the exceptions BCB5 raised (S-AV). `ZeroedHeap` makes every allocation start zeroed, as the BCB5 heap's fresh pages did (S-UNINIT). `TestHooks` is the lockstep replay's control surface, in test builds only. |
-| tools | `server/src/tools/`, `tools/` | `verity-dbtool` (init, import/export/verify a MySQL dump, upgrade-schema, migrate-passwords, restore-accounts). The developer tools: `verity-check` (the gate, tools/check), `verity-source-ledger`, `verity-flow` (tools/flows: the live flows, `verity-flow packets`, `verity-flow replay`, `verity-flow fuzz`), `verity-replay-coverage`, `verity-inventory`, `verity-gen-schema`. |
+| tools | `server/src/tools/`, `server/tools/` | `verity-dbtool` (init, import/export/verify a MySQL dump, upgrade-schema, migrate-passwords, restore-accounts). The live flows, the packet tests, the fuzzer and the lockstep replay: `verity-flow` (tools/flows). C++ developer tools in `tools/`: `verity-check` (the gate), `verity-gen-schema` (the schemas), `verity-inventory` (INVENTORY.md, FEATURES.md), `verity-source-ledger` (the ported units against the archive, by adaptations.ledger), `verity-replay-coverage` (features_status.tsv from matched replays). |
 
 ## Threads
 
@@ -63,7 +63,8 @@ The server folder has the original's layout: `config/`, `maps/`, `pub/`, `quests
 - The original files are read as they were, including `server.ini`, whose MySQL keys are read and not used.
 - Port-only settings (listeners, the database backend, TLS, proxies, opt-in fixes) live in `config/verity.ini` and
   can be overridden by `VERITY_*` environment variables (CONFIG.md).
-- The schema is the original's MySQL script; `verity-gen-schema` derives the SQLite version (SCHEMA.md).
+- The schema is the original's MySQL script; `verity-gen-schema` (tools/schema) derives the SQLite and MariaDB
+  versions (SCHEMA.md).
 
 ## Behaviour decisions
 
@@ -83,8 +84,9 @@ The server folder has the original's layout: `config/`, `maps/`, `pub/`, `quests
     timer one firing at a time.
   - The server must send every byte the original sent, and hold the original's RNG state before every firing.
   - `test.*` console commands drive it. They exist only in that build.
-- **`verity-replay-coverage`:** marks in FEATURES.md the rows a matched replay reached.
+- **`verity-replay-coverage`** (tools/coverage)**:** marks in features_status.tsv the FEATURES.md rows a matched
+  replay reached.
 - **`verity-flow packets`:** runs the normal build against fixed packet files, including trace-confirmed ones taken from
   the oracle runs.
-- **`verity-check`:** runs the whole gate in order: format, source ledger, builds and tests on each compiler, packet
-  tests and replays.
+- **`verity-check`** (tools/check)**:** runs the whole gate in order: format, source ledger, builds and tests on each
+  compiler, packet tests and replays.

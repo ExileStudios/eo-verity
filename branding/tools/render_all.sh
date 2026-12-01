@@ -15,7 +15,8 @@ branding() {
 }
 want() { [ $# -eq 0 ] && return 0; for a in $ALL; do [ "$a" = "$1" ] && return 0; done; return 1; }
 ALL="$*"; [ -z "$ALL" ] && ALL="icons client tools social overview"
-# frames: the screenshots to frame live outside the repository; SHOTS names their folder.
+# frames: the shots' raw inputs (a page's screenshot, a terminal's transcript) live outside the repository; SHOTS
+# names their folder.
 SHOTS=${SHOTS:-../../screenshots/latest}
 mkdir -p work
 
@@ -50,14 +51,17 @@ fi
 
 if want frames; then
   mkdir -p release
-  set -- "1-desktop-0.0.28-town.png|0.0.28 client &middot; in the browser" \
-         "5b-terminal-verity-server-status.png|verity-server &middot; status"
-  for spec in "$@"; do
-    src=${spec%%|*}; cap=${spec#*|}
-    read -r W H < <(branding frame "$SHOTS/$src" x "$cap")
-    bash tools/shot.sh work/_frame.html "release/framed-$src" "$W" "$H"
+  # frame NAME FRAME-ARGS... : release/framed-NAME.png and its @2x
+  frame() {
+    local name=$1 W H; shift
+    read -r W H < <(branding frame "$@") || return 1
+    bash tools/shot.sh work/_frame.html "release/framed-$name.png" "$W" "$H" 1
+    bash tools/shot.sh work/_frame.html "release/framed-$name@2x.png" "$W" "$H" 2
     rm -f work/_frame.html
-  done
+  }
+  frame browser-0.0.28-town --chrome browser "$SHOTS/1-0.0.28-town.png"
+  frame terminal-verity-dbtool-setup --chrome terminal --tool dbtool --title "eo@verity: ~/world — ssh" \
+    --cols 100 --prompt 'eo@verity:~/world$ ' "$SHOTS/5-setup.txt"
 fi
 
 if want overview; then

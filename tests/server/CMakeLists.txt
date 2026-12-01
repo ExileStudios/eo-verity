@@ -57,6 +57,24 @@ if(TARGET verity_vcl)
     endif()
     gtest_discover_tests(server_tests DISCOVERY_TIMEOUT 60)
 
+    # The import from EOSERV, etheos and REOSERV (docs/server/EOSERV_IMPORT.md): each mapping, the carried password,
+    # the report.
+    add_executable(import_tests db/import_eoserv_test.cpp db/import_reoserv_test.cpp db/import_command_test.cpp
+        db/import_load_test.cpp db/setup_test.cpp security/import_password_test.cpp
+        $<TARGET_OBJECTS:verity_test_no_dialogs>)
+    target_link_libraries(import_tests PRIVATE verity_import verity_vcl verity_schema GTest::gtest GTest::gtest_main)
+    target_compile_definitions(import_tests PRIVATE
+        VERITY_IMPORT_REPORT_SCHEMA="${PROJECT_SOURCE_DIR}/docs/server/import-report.schema.json"
+        VERITY_ACCEPT_LOSS_SCHEMA="${PROJECT_SOURCE_DIR}/docs/server/accept-loss.schema.json"
+        VERITY_IMPORT_FIXTURES="${PROJECT_SOURCE_DIR}/tests/fixtures/import/db")
+    verity_strict_warnings(import_tests)
+    verity_semantics(import_tests)
+    gtest_discover_tests(import_tests DISCOVERY_TIMEOUT 60)
+    # The Compose stack publishes the container ports its server listens on, whatever server.ini says
+    # (docs/server/DOCKER.md, "MariaDB with Compose")
+    add_test(NAME compose_ports COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/docker/check_compose_ports.cmake")
+
     # The game timer's tick schedule, two of whose tests measure real time (TimerService.*): each runs alone, as a
     # busy host's other tests (ctest -j, world_tests above all) would move the ticks they measure.
     add_executable(timer_tests app/timer_test.cpp $<TARGET_OBJECTS:verity_test_no_dialogs>)
@@ -70,12 +88,14 @@ if(TARGET verity_vcl)
     # built as the units are (legacy warnings: they include the units' headers).
     add_executable(game_tests game/uninit_test.cpp game/idtable_test.cpp game/console_test.cpp game/zeroed_heap_test.cpp
         game/chest_test.cpp game/stdio_test.cpp game/missing_pub_test.cpp game/tile_spec_test.cpp
-        game/banned_test.cpp
+        game/banned_test.cpp game/import_boards_test.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/Console.cpp ${PROJECT_SOURCE_DIR}/server/src/app/TestHooks.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/ZeroedHeap.cpp
         $<TARGET_OBJECTS:verity_test_no_dialogs>)
     target_include_directories(game_tests PRIVATE "${PROJECT_SOURCE_DIR}/server/src")
-    target_link_libraries(game_tests PRIVATE verity_game verity_vcl verity_schema GTest::gtest GTest::gtest_main)
+    # import_boards_test writes the boards file with the import's own writer
+    target_link_libraries(game_tests PRIVATE verity_game verity_vcl verity_schema verity_import GTest::gtest
+        GTest::gtest_main)
     verity_legacy_warnings(game_tests)
     verity_semantics(game_tests)
     if(MSVC)
@@ -91,11 +111,16 @@ if(TARGET verity_vcl)
     add_executable(world_tests world/World.cpp world/WorldData.cpp world/Protocol.cpp world/Flows.cpp world/Game.cpp
         world/account_test.cpp world/db_error_test.cpp world/game_test.cpp world/v03_game_test.cpp world/v03_create_test.cpp world/v03_player_test.cpp world/v03_items_test.cpp world/v03_screen_test.cpp world/v03_shop_test.cpp world/v03_lookup_test.cpp world/quirks_test.cpp world/v03_tp_test.cpp world/activity_test.cpp
         world/logtext_test.cpp
+        world/import_login_test.cpp world/import_quest_test.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/MainFormLoader.cpp ${PROJECT_SOURCE_DIR}/server/src/app/TestHooks.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/ZeroedHeap.cpp
         $<TARGET_OBJECTS:verity_test_no_dialogs>)
     target_include_directories(world_tests PRIVATE "${PROJECT_SOURCE_DIR}/server/src" "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(world_tests PRIVATE verity_game verity_vcl verity_schema GTest::gtest GTest::gtest_main)
+    # import_quest_test reads the golden translated quests' expected.json with the import's JSON reader
+    target_link_libraries(world_tests PRIVATE verity_game verity_vcl verity_schema verity_import GTest::gtest
+        GTest::gtest_main)
+    target_compile_definitions(world_tests PRIVATE
+        VERITY_QUEST_FIXTURES="${PROJECT_SOURCE_DIR}/tests/fixtures/import/quests")
     verity_legacy_warnings(world_tests)
     verity_semantics(world_tests)
     if(MSVC)
@@ -106,14 +131,16 @@ if(TARGET verity_vcl)
 endif()
 
 # The two programs' own start-up work, run as processes on temporary folders (app/programs_test.cpp): verity-dbtool's
-# commands, and verity-server's logs/ and cache/ folders, with no port or game data.
-if(TARGET verity-server AND TARGET verity-dbtool AND TARGET verity_flowlib)
+# commands and their exit lines, and verity-server's logs/ and cache/ folders, with no port or game data.
+if(TARGET verity-server AND TARGET verity-dbtool AND TARGET verity-flow)
     add_executable(programs_tests app/programs_test.cpp $<TARGET_OBJECTS:verity_test_no_dialogs>)
     target_link_libraries(programs_tests PRIVATE verity_flowlib GTest::gtest GTest::gtest_main)
     target_compile_definitions(programs_tests PRIVATE
         VERITY_DBTOOL_PROGRAM="$<TARGET_FILE:verity-dbtool>"
-        VERITY_SERVER_PROGRAM="$<TARGET_FILE:verity-server>")
-    add_dependencies(programs_tests verity-server verity-dbtool)
+        VERITY_SERVER_PROGRAM="$<TARGET_FILE:verity-server>"
+        VERITY_FLOW_PROGRAM="$<TARGET_FILE:verity-flow>"
+        VERITY_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    add_dependencies(programs_tests verity-server verity-dbtool verity-flow)
     verity_strict_warnings(programs_tests)
     verity_semantics(programs_tests)
     gtest_discover_tests(programs_tests DISCOVERY_TIMEOUT 60)

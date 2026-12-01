@@ -20,6 +20,8 @@ endforeach()
 
 add_library(verity_assets STATIC Files.cpp Compress.cpp Egf.cpp SoundFont.cpp Assets.cpp Cli.cpp)
 target_include_directories(verity_assets PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+# verity/net/OfficialHost.h, header only: the client's rule for the official servers, shared with --site-server
+target_include_directories(verity_assets PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../platform/include")
 target_link_libraries(verity_assets PUBLIC verity_toollib PRIVATE ZLIB::ZLIB unofficial::brotli::brotlienc
     unofficial::brotli::brotlidec)
 target_compile_definitions(verity_assets PRIVATE ${_pin_definitions})

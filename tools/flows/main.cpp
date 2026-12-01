@@ -9,7 +9,9 @@
 #include "Flow.h"
 #include "FolderFlow.h"
 #include "FuzzFlow.h"
+#include "ImportSource.h"
 #include "ListenersFlow.h"
+#include "Migration.h"
 #include "PacketTests.h"
 #include "ProxyFlow.h"
 #include "ReplayFlow.h"
@@ -41,7 +43,8 @@ const std::vector<FlowCommand>& Flows()
     static const std::vector<FlowCommand> flows{
         {"account", "create, log in and change a password; the stored bytes against the recording",
          account::AccountFlow},
-        {"dbtool", "verity-dbtool's export and import round trip, on live accounts", verity::flows::dbtool::DbtoolFlow},
+        {"dbtool", "verity-dbtool's export, import and the EOSERV, etheos and REOSERV imports, on live accounts",
+         verity::flows::dbtool::DbtoolFlow},
         {"folder", "a server folder without data/, logs/ and cache/: dbtool init and the server make them",
          verity::flows::folder::FolderFlow},
         {"proxy", "the original's once-per-12-seconds address rule, per client behind a trusted proxy",
@@ -59,8 +62,16 @@ const std::vector<FlowCommand>& Flows()
         {"fuzz", "the packet fuzzer: every family and action, for a sanitizer build", verity::flows::fuzz::FuzzFlow},
         {"listeners", "each listener combination's init reply, the status line, and bad settings' messages",
          verity::flows::listeners::ListenersFlow},
+        {"import-source", "write the import tests' EOSERV and etheos source databases (run from the repository)",
+         verity::flows::importsource::ImportSourceCommand},
         {"replay", "the lockstep replay of an oracle run against a hooks build, byte for byte",
          verity::flows::replay::ReplayFlow},
+        {"migration-sandbox", "make the fresh-agent migration test's sandbox (run from the repository)",
+         verity::flows::migration::SandboxCommand},
+        {"migration-scripted", "run the migration guide's commands in a sandbox, then its checks (from the repository)",
+         verity::flows::migration::ScriptedCommand},
+        {"migration-accept", "the migration test's checks on a sandbox after the move (run from the repository)",
+         verity::flows::migration::AcceptCommand},
     };
     return flows;
 }
@@ -69,7 +80,7 @@ std::string Usage()
 {
     std::string text = "usage: verity-flow FLOW [options]   (verity-flow FLOW --help: its options)\n\nflows:\n";
     for (const FlowCommand& flow : Flows()) {
-        text += "  " + flow.name + std::string(flow.name.size() < 15 ? 15 - flow.name.size() : 1, ' ') + flow.summary +
+        text += "  " + flow.name + std::string(flow.name.size() < 20 ? 20 - flow.name.size() : 1, ' ') + flow.summary +
                 "\n";
     }
     return text;

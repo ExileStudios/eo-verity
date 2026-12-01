@@ -2,6 +2,8 @@
 // a long name, whole records), and the readers' refusals.
 #include "Archive.h"
 
+#include "tar_items.h"
+
 #include <gtest/gtest.h>
 
 #include <lzma.h>
@@ -9,30 +11,34 @@
 namespace verity::release {
 namespace {
 
-const Files kFiles = {{"a.txt", "alpha\n"}, {"sub/b.bin", std::string("\0\1\2", 3)}, {"sub/deeper/c", ""}};
+const Files& TestFiles()
+{
+    static const Files files = {{"a.txt", "alpha\n"}, {"sub/b.bin", std::string("\0\1\2", 3)}, {"sub/deeper/c", ""}};
+    return files;
+}
 
 TEST(ReleaseArchive, AZipReadsBackItsFiles)
 {
-    const std::vector<Entry> entries = ReadZip(WriteZip("stem", kFiles, 1'700'000'000));
+    const std::vector<Entry> entries = ReadZip(WriteZip("stem", TestFiles(), 1'700'000'000));
     ASSERT_EQ(entries.size(), 3U);
     EXPECT_EQ(entries[0].name, "stem/a.txt");
     EXPECT_EQ(entries[1].name, "stem/sub/b.bin");
-    EXPECT_EQ(entries[1].data, kFiles.at("sub/b.bin"));
+    EXPECT_EQ(entries[1].data, TestFiles().at("sub/b.bin"));
     EXPECT_EQ(entries[2].data, "");
 }
 
 TEST(ReleaseArchive, AZipBefore1980IsStampedAt1980)
 {
-    EXPECT_EQ(WriteZip("stem", kFiles, 0), WriteZip("stem", kFiles, 315532800));
-    EXPECT_NE(WriteZip("stem", kFiles, 315532800), WriteZip("stem", kFiles, 315532802));
+    EXPECT_EQ(WriteZip("stem", TestFiles(), 0), WriteZip("stem", TestFiles(), 315532800));
+    EXPECT_NE(WriteZip("stem", TestFiles(), 315532800), WriteZip("stem", TestFiles(), 315532802));
 }
 
 TEST(ReleaseArchive, AStoredZipEntryIsRead)
 {
     // a one-file zip with the entry stored (method 0), as a zip writer stores an entry it does not compress
     std::string zip;
-    auto u16 = [&](unsigned v) { zip += static_cast<char>(v & 0xFF), zip += static_cast<char>(v >> 8); };
-    auto u32 = [&](std::uint32_t v) { u16(v & 0xFFFF), u16(v >> 16); };
+    auto u16 = [&](unsigned v) { zip += static_cast<char>(v & 0xFFU), zip += static_cast<char>(v >> 8U); };
+    auto u32 = [&](std::uint32_t v) { u16(v & 0xFFFFU), u16(v >> 16U); };
     const std::string name = "s/x";
     const std::string data = "stored";
     u32(0x04034B50), u16(20), u16(0), u16(0), u16(0), u16(0), u32(Crc32(data)), u32(6), u32(6), u16(3), u16(0);
@@ -54,17 +60,18 @@ TEST(ReleaseArchive, AStoredZipEntryIsRead)
 TEST(ReleaseArchive, ATarHasItsFoldersFirstAndWholeRecords)
 {
     const std::string tar =
-        WriteTar("stem", kFiles, 1'700'000'000, [](const std::string& path) { return path == "a.txt"; });
+        WriteTar("stem", TestFiles(), 1'700'000'000, [](const std::string& path) { return path == "a.txt"; });
     EXPECT_EQ(tar.size() % 10240, 0U);
     const std::vector<Entry> entries = ReadTar(tar);
     std::vector<std::string> names;
+    names.reserve(entries.size());
     for (const Entry& entry : entries) {
         names.push_back(entry.name);
     }
     EXPECT_EQ(names, (std::vector<std::string>{"stem", "stem/sub", "stem/sub/deeper", "stem/a.txt", "stem/sub/b.bin",
                                                "stem/sub/deeper/c"}));
     EXPECT_EQ(entries[0].kind, Entry::Kind::Folder);
-    EXPECT_EQ(entries[4].data, kFiles.at("sub/b.bin"));
+    EXPECT_EQ(entries[4].data, TestFiles().at("sub/b.bin"));
     EXPECT_EQ(tar.substr(100, 8), std::string("0000755\0", 8));
     EXPECT_EQ(tar.substr(3 * 512 + 100, 8), std::string("0000755\0", 8)); // a.txt, executable here
 }
@@ -106,6 +113,54 @@ TEST(ReleaseArchive, XzReadsBack)
     EXPECT_EQ(Unxz(packed), data);
     EXPECT_EQ(Unxz(packed + packed), data + data);
     EXPECT_THROW(Unxz("not xz"), ArchiveError);
+}
+
+TEST(ReleaseArchive, XzWritesWhatXzReads)
+{
+    const std::string data(200000, 'r');
+    const std::string packed = Xz(data);
+    EXPECT_EQ(packed.substr(0, 6), std::string("\xFD"
+                                               "7zXZ\0",
+                                               6));
+    EXPECT_LT(packed.size(), data.size() / 10);
+    EXPECT_EQ(Unxz(packed), data);
+    EXPECT_EQ(Xz(data), packed); // the same bytes every time
+    EXPECT_EQ(Unxz(Xz("")), "");
+}
+
+TEST(ReleaseArchive, ATarWithNoStemHasItsFilesAtTheRoot)
+{
+    const std::vector<Entry> entries =
+        ReadTar(WriteTar("", TestFiles(), 1'700'000'000, [](const std::string&) { return false; }));
+    std::vector<std::string> names;
+    names.reserve(entries.size());
+    for (const Entry& entry : entries) {
+        names.push_back(entry.name);
+    }
+    EXPECT_EQ(names, (std::vector<std::string>{"sub", "sub/deeper", "a.txt", "sub/b.bin", "sub/deeper/c"}));
+}
+
+TEST(ReleaseArchive, ATarEntryKeepsItsOwnerPermissionsAndLinkTarget)
+{
+    const std::vector<Entry> entries = ReadTar(test::TarOf({
+        {"./srv/eo", '5', 0750, 10001, "", ""},
+        {"./usr/local/bin/verity-server", '0', 0755, 0, "ELF", ""},
+        {"./sbin", '2', 0777, 0, "", "usr/sbin"},
+        {"./usr/bin/hard", '1', 0644, 0, "", "./usr/bin/soft"},
+        {"./dev/null", '3', 0666, 0, "", ""},
+    }));
+    ASSERT_EQ(entries.size(), 5U);
+    EXPECT_EQ(entries[0].kind, Entry::Kind::Folder);
+    EXPECT_EQ(entries[0].uid, 10001U);
+    EXPECT_EQ(entries[0].mode, 0750U);
+    EXPECT_EQ(entries[1].mode, 0755U);
+    EXPECT_EQ(entries[1].data, "ELF");
+    EXPECT_EQ(entries[2].kind, Entry::Kind::Link);
+    EXPECT_EQ(entries[2].target, "usr/sbin");
+    EXPECT_FALSE(entries[2].hardLink);
+    EXPECT_TRUE(entries[3].hardLink);
+    EXPECT_EQ(entries[3].target, "./usr/bin/soft");
+    EXPECT_EQ(entries[4].kind, Entry::Kind::Other);
 }
 
 TEST(ReleaseArchive, AnArArchiveReadsByMember)

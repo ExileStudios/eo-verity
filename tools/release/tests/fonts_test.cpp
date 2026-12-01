@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 
 namespace verity::release::fonts {
 namespace {
@@ -28,8 +29,8 @@ const fs::path& Repo()
 
 void Put(std::string& out, std::int32_t value)
 {
-    for (int shift = 0; shift < 32; shift += 8) {
-        out += static_cast<char>((static_cast<std::uint32_t>(value) >> shift) & 0xFF);
+    for (unsigned shift = 0; shift < 32U; shift += 8U) {
+        out += static_cast<char>((static_cast<std::uint32_t>(value) >> shift) & 0xFFU);
     }
 }
 
@@ -37,7 +38,7 @@ std::int32_t At(const std::string& bytes, std::size_t at)
 {
     std::uint32_t value = 0;
     for (std::size_t i = 4; i-- > 0;) {
-        value = value << 8 | static_cast<unsigned char>(bytes[at + i]);
+        value = value << 8U | static_cast<unsigned char>(bytes[at + i]);
     }
     return static_cast<std::int32_t>(value);
 }
@@ -66,7 +67,7 @@ std::string Face(int height, int ascent, int inkRow)
             Put(face, value);
         }
         std::string pixels(static_cast<std::size_t>(2 * height), '\0');
-        pixels.replace(static_cast<std::size_t>(2 * inkRow), 4, "\1\1\1\1");
+        pixels.replace(2 * static_cast<std::size_t>(inkRow), 4, "\1\1\1\1");
         face += pixels;
     }
     return face;
@@ -79,7 +80,7 @@ TEST(ReleaseFonts, AFaceMovesIntoArialsCell)
     EXPECT_EQ(At(moved, cell), 12);
     EXPECT_EQ(At(moved, cell + 4), 9);
     // 'A': its rows shifted down by one (ascent 8 -> 9), its cell 12 rows high
-    std::size_t at = cell + 20 + 65 * 16;
+    std::size_t at = cell + 20 + std::size_t{65} * 16;
     EXPECT_EQ(At(moved, at), 5);
     EXPECT_EQ(At(moved, at + 4), 1);
     EXPECT_EQ(At(moved, at + 12), 12);
@@ -118,9 +119,86 @@ TEST(ReleaseFonts, AFetchUsesTheCacheWhenItsHashMatches)
     EXPECT_EQ(Fetch(source, cache.path()), "abc");
 }
 
+// The LGPL's text is the repository's own copy, pinned, so no build fetches it; other bytes or an unpinned name stop.
+TEST(ReleaseFonts, AVerbatimFileMustBeItsPinnedBytes)
+{
+    const std::string lgpl = tools::ReadFile(Repo() / "tools" / "release" / "lgpl-2.1.txt");
+    EXPECT_EQ(Verbatim("LICENSE-Wine-fonts.txt", lgpl), lgpl);
+    EXPECT_THROW(Verbatim("LICENSE-Wine-fonts.txt", lgpl + "\n"), std::runtime_error);
+    EXPECT_THROW(Verbatim("source/Wine-LICENSE", lgpl), std::runtime_error);
+    EXPECT_THROW(Verbatim("source/unpinned.txt", lgpl), std::runtime_error);
+}
+
+TEST(ReleaseFonts, TheRestStopsAtAVerbatimFileOfOtherBytes)
+{
+    Folder folder;
+    std::vector<std::string> asked;
+    const auto from = [&asked](const std::string& name) {
+        asked.push_back(name);
+        return std::string("not the pinned bytes");
+    };
+    EXPECT_THROW(WriteRest(folder.path() / "fonts", Repo(), from), std::runtime_error);
+    EXPECT_EQ(asked, std::vector<std::string>{"LICENSE-Wine-fonts.txt"});
+    EXPECT_FALSE(fs::exists(folder.path() / "fonts" / "LICENSE-Wine-fonts.txt"));
+}
+
+// The SHA-256 of "abc" and of "def": two made-up faces' bytes.
+constexpr const char* kAbc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+constexpr const char* kDef = "cb8379ac2098aa165029e3938a51da0bcecfc008fd6795f401178647f96c5b34";
+
+TEST(ReleaseFonts, TakenFacesAreExactlyTheListedOnes)
+{
+    Folder folder;
+    folder.write("faces/A-7.eofont", "abc");
+    folder.write("faces/B-7.eofont", "def");
+    folder.write("faces/README.txt", "not a face");
+    const fs::path faces = folder.path() / "faces";
+    const std::string list = std::string(kAbc) + "  A-7.eofont\r\n" + kDef + "  B-7.eofont\n";
+    EXPECT_TRUE(FaceProblems(faces, list).empty());
+
+    folder.write("out/Old-9.eofont", "stale");
+    folder.write("out/README.txt", "kept");
+    const fs::path out = folder.path() / "out";
+    TakeFaces(out, faces, list);
+    EXPECT_EQ(tools::ReadFile(out / "A-7.eofont"), "abc");
+    EXPECT_EQ(tools::ReadFile(out / "B-7.eofont"), "def");
+    EXPECT_FALSE(fs::exists(out / "Old-9.eofont"));
+    EXPECT_EQ(tools::ReadFile(out / "README.txt"), "kept");
+}
+
+TEST(ReleaseFonts, AFaceOfOtherBytesAMissingOneOrAnUnlistedOneIsRefused)
+{
+    Folder folder;
+    folder.write("faces/A-7.eofont", "abd");
+    folder.write("faces/C-7.eofont", "abc");
+    const fs::path faces = folder.path() / "faces";
+    const std::string list = std::string(kAbc) + "  A-7.eofont\n" + kDef + "  B-7.eofont\n";
+    const std::vector<std::string> problems = FaceProblems(faces, list);
+    ASSERT_EQ(problems.size(), 3U);
+    EXPECT_NE(problems[0].find("A-7.eofont: other bytes"), std::string::npos);
+    EXPECT_NE(problems[1].find("C-7.eofont: not a face the list names"), std::string::npos);
+    EXPECT_NE(problems[2].find("B-7.eofont: missing"), std::string::npos);
+
+    EXPECT_THROW(TakeFaces(folder.path() / "out", faces, list), std::runtime_error);
+    EXPECT_FALSE(fs::exists(folder.path() / "out"));
+    EXPECT_FALSE(FaceProblems(folder.path() / "nowhere", list).empty());
+}
+
+TEST(ReleaseFonts, TheFacesListIsTheWindowsReleasesFiftySixFaces)
+{
+    const std::string list = tools::ReadFile(Repo() / "tools" / "release" / "faces.sha256");
+    std::size_t lines = 0;
+    for (const char c : list) {
+        lines += c == '\n' ? 1 : 0;
+    }
+    EXPECT_EQ(lines, 56U);
+    EXPECT_NE(list.find("  MS_Sans_Serif-8.eofont\n"), std::string::npos);
+    EXPECT_NE(list.find("  Arial-20-bold.eofont\n"), std::string::npos);
+}
+
 // --- the drawn fonts ----------------------------------------------------------------------------------------------
 
-const std::array<int, 33> kControls = [] {
+constexpr std::array<int, 33> kControls = [] {
     std::array<int, 33> codes{};
     for (int c = 0; c < 32; ++c) {
         codes[static_cast<std::size_t>(c)] = c;
@@ -133,7 +211,7 @@ std::uint32_t Big(const std::string& b, std::size_t at, int bytes)
 {
     std::uint32_t value = 0;
     for (int i = 0; i < bytes; ++i) {
-        value = value << 8 | static_cast<unsigned char>(b[at + static_cast<std::size_t>(i)]);
+        value = value << 8U | static_cast<unsigned char>(b[at + static_cast<std::size_t>(i)]);
     }
     return value;
 }
@@ -142,7 +220,7 @@ std::uint32_t Little(const std::string& b, std::size_t at, int bytes)
 {
     std::uint32_t value = 0;
     for (int i = bytes; i-- > 0;) {
-        value = value << 8 | static_cast<unsigned char>(b[at + static_cast<std::size_t>(i)]);
+        value = value << 8U | static_cast<unsigned char>(b[at + static_cast<std::size_t>(i)]);
     }
     return value;
 }
@@ -163,12 +241,15 @@ std::uint32_t TrueTypeAdvance(const std::string& ttf, int code)
 {
     const std::size_t cmap = TableAt(ttf, "cmap");
     std::optional<std::size_t> subtable;
-    for (std::uint32_t i = 0; i < Big(ttf, cmap + 2, 2); ++i) {
+    for (std::size_t i = 0; i < Big(ttf, cmap + 2, 2); ++i) {
         if (Big(ttf, cmap + 4 + 8 * i, 2) == 3 && Big(ttf, cmap + 6 + 8 * i, 2) == 1) {
             subtable = cmap + Big(ttf, cmap + 8 + 8 * i, 4);
         }
     }
-    EXPECT_TRUE(subtable && Big(ttf, *subtable, 2) == 4);
+    if (!subtable.has_value() || Big(ttf, *subtable, 2) != 4) {
+        ADD_FAILURE() << "the font has no format 4 Windows Unicode cmap";
+        return 0;
+    }
     const std::size_t segments = Big(ttf, *subtable + 6, 2) / 2;
     const std::size_t ends = *subtable + 14;
     const std::size_t starts = *subtable + 16 + 2 * segments;
@@ -181,16 +262,17 @@ std::uint32_t TrueTypeAdvance(const std::string& ttf, int code)
             const std::uint32_t delta = Big(ttf, deltas + 2 * i, 2);
             const std::uint32_t range = Big(ttf, ranges + 2 * i, 2);
             if (range == 0) {
-                glyph = (c + delta) & 0xFFFF;
+                glyph = (c + delta) & 0xFFFFU;
             } else {
-                const std::uint32_t found = Big(ttf, ranges + 2 * i + range + 2 * (c - Big(ttf, starts + 2 * i, 2)), 2);
-                glyph = found != 0 ? (found + delta) & 0xFFFF : 0;
+                const std::size_t offset = range + 2 * static_cast<std::size_t>(c - Big(ttf, starts + 2 * i, 2));
+                const std::uint32_t found = Big(ttf, ranges + 2 * i + offset, 2);
+                glyph = found != 0 ? (found + delta) & 0xFFFFU : 0;
             }
             break;
         }
     }
     const std::uint32_t metrics = Big(ttf, TableAt(ttf, "hhea") + 34, 2);
-    return Big(ttf, TableAt(ttf, "hmtx") + 4 * std::min(glyph, metrics - 1), 2);
+    return Big(ttf, TableAt(ttf, "hmtx") + 4 * static_cast<std::size_t>(std::min(glyph, metrics - 1)), 2);
 }
 
 std::vector<int> Advances(const std::string& eofont)
@@ -206,7 +288,9 @@ std::vector<int> Advances(const std::string& eofont)
 }
 
 struct Strike {
-    unsigned first, last, defaultChar;
+    unsigned first = 0;
+    unsigned last = 0;
+    unsigned defaultChar = 0;
     std::vector<unsigned> widths;
     unsigned width(int code) const
     {
@@ -243,7 +327,7 @@ std::vector<Strike> RasterStrikes(const std::string& fon)
             const bool v3 = Little(fon, offset, 2) >= 0x300;
             const std::size_t widthsAt = offset + (v3 ? 148 : 118);
             for (unsigned c = 0; c <= strike.last - strike.first; ++c) {
-                strike.widths.push_back(Little(fon, widthsAt + (v3 ? 6 : 4) * c, 2));
+                strike.widths.push_back(Little(fon, widthsAt + static_cast<std::size_t>(v3 ? 6 : 4) * c, 2));
             }
             out.push_back(std::move(strike));
         }

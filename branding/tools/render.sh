@@ -6,7 +6,11 @@ mkdir -p work
 while [ $# -ge 4 ]; do
   SRC=$1; OUT=$2; W=$3; H=$4; shift 4
   PAGE="work/_r_$(basename "$OUT" .png).html"
-  printf '<!doctype html><html><head><style>html,body{margin:0;background:transparent;overflow:hidden}img{display:block}</style></head><body><img src="../%s" width="%s" height="%s"></body></html>' "$SRC" "$W" "$H" > "$PAGE"
+  {
+    printf '<!doctype html><html><head><style>html,body{margin:0;background:transparent;overflow:hidden}'
+    printf 'img{display:block}</style></head><body><img src="../%s" width="%s" height="%s"></body></html>' \
+      "$SRC" "$W" "$H"
+  } > "$PAGE"
   bash tools/shot.sh "$PAGE" "$OUT" "$W" "$H"
   rm -f "$PAGE"
   [ -f "$OUT" ] || echo "FAILED $OUT"

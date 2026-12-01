@@ -29,6 +29,14 @@ target_compile_definitions(verity_game PUBLIC VERITY_LEGACY_STDIO)
 verity_legacy_warnings(verity_game)
 verity_semantics(verity_game)
 
+# crypt_blowfish 1.3 (public domain), vendored unchanged: the check of the bcrypt values etheos stores
+# (src/security/third_party/crypt_blowfish/README.md). Built as it was written, with the compiler's default warnings,
+# through crypt_blowfish_c_rounds.c there: the C rounds on every target (upstream's x86.S for 32-bit x86 is not
+# vendored).
+add_library(verity_crypt_blowfish STATIC src/security/third_party/crypt_blowfish/crypt_blowfish_c_rounds.c)
+target_include_directories(verity_crypt_blowfish SYSTEM PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/security/third_party/crypt_blowfish")
+
 add_library(verity_vcl STATIC
     vcl/DBTables.cpp
     vcl/PortActivity.cpp
@@ -45,6 +53,7 @@ add_library(verity_vcl STATIC
     src/app/Settings.cpp
     src/app/Timers.cpp
     src/db/Database.cpp
+    src/db/ImportTables.cpp
     src/db/MysqlCrypt.cpp
     src/db/MysqlDialect.cpp
     src/db/PasswordStore.cpp
@@ -52,12 +61,15 @@ add_library(verity_vcl STATIC
     src/net/ClientAddress.cpp
     src/net/Endpoint.cpp
     src/resume/Resume.cpp
+    src/security/ImportedPassword.cpp
     src/security/Password.cpp
     src/versions/Versions.cpp)
 target_include_directories(verity_vcl PUBLIC ${VERITY_VCL_INCLUDES} "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_definitions(verity_vcl PUBLIC VERITY_NO_WINAPI_GLOBALS)
 target_link_libraries(verity_vcl PUBLIC compat::core Boost::asio Boost::beast unofficial::sqlite3::sqlite3
-    unofficial-sodium::sodium)
+    unofficial-sodium::sodium verity_crypt_blowfish)
+# ImportedPassword.cpp checks carried values with toollib's text helpers (Lower, the WHATWG Windows-1252 table)
+target_link_libraries(verity_vcl PRIVATE verity_toollib)
 if(WIN32)
     target_compile_definitions(verity_vcl PUBLIC _WIN32_WINNT=0x0A00 WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(verity_vcl PUBLIC ws2_32 mswsock winmm)
@@ -127,9 +139,25 @@ verity_embed_schema("${CMAKE_CURRENT_SOURCE_DIR}/sql/schema.mysql.sql" kVerityMy
     "${CMAKE_CURRENT_BINARY_DIR}/schema_mysql.cpp")
 add_library(verity_schema STATIC "${CMAKE_CURRENT_BINARY_DIR}/schema_sql.cpp" "${CMAKE_CURRENT_BINARY_DIR}/schema_mysql.cpp")
 
+# verity-dbtool import-eoserv, setup and set-password (docs/server/EOSERV_IMPORT.md): new code, in a library the
+# tests link too.
+add_library(verity_import STATIC
+    src/tools/import/Boards.cpp
+    src/tools/import/Command.cpp
+    src/tools/import/Convert.cpp
+    src/tools/import/Eoserv.cpp
+    src/tools/import/Load.cpp
+    src/tools/import/Report.cpp
+    src/tools/import/Reoserv.cpp
+    src/tools/import/Source.cpp
+    src/tools/Setup.cpp)
+target_link_libraries(verity_import PUBLIC verity_toollib verity_vcl)
+verity_strict_warnings(verity_import)
+verity_semantics(verity_import)
+
 add_executable(verity-dbtool src/tools/dbtool.cpp)
 verity_utf8_code_page(verity-dbtool)
-target_link_libraries(verity-dbtool PRIVATE verity_vcl verity_schema)
+target_link_libraries(verity-dbtool PRIVATE verity_import verity_vcl verity_schema)
 target_compile_definitions(verity-dbtool PRIVATE VERITY_VERSION="${VERITY_VERSION}")
 verity_strict_warnings(verity-dbtool)
 verity_semantics(verity-dbtool)

@@ -23,15 +23,19 @@ namespace {
 // The model (SEMANTICS.md #13): XP's clock interrupt is 64 Hz (15.625 ms) by default and 1024 Hz (0.9765625 ms)
 // while a process holds timeBeginPeriod(1), as timeSetEvent does. The multimedia timer keeps its own 12 ms schedule;
 // WM_TIMER fires on the first interrupt at or after its due time; Sleep(n) wakes on the first interrupt at or after n.
-const std::map<std::pair<std::string, std::string>, std::string> kModel = {
-    {{"ttimer", "ttimer"}, "15.625 (1 interrupt of 15.625 ms)"},
-    {{"mm", "mm"}, "12.000"},
-    {{"client", "mm"}, "12.000"},
-    {{"client", "ttimer"}, "12.695 (13 interrupts of 0.9765625 ms)"},
-    {{"client", "sleep1"}, "1 to 2 (0.977 to 1.953)"},
-    {{"intro", "mm"}, "12.000"},
-    {{"intro", "sleep10"}, "10 to 11 (10.742 typical: 11 interrupts)"},
-};
+const std::map<std::pair<std::string, std::string>, std::string>& TimingModel()
+{
+    static const std::map<std::pair<std::string, std::string>, std::string> timingModel = {
+        {{"ttimer", "ttimer"}, "15.625 (1 interrupt of 15.625 ms)"},
+        {{"mm", "mm"}, "12.000"},
+        {{"client", "mm"}, "12.000"},
+        {{"client", "ttimer"}, "12.695 (13 interrupts of 0.9765625 ms)"},
+        {{"client", "sleep1"}, "1 to 2 (0.977 to 1.953)"},
+        {{"intro", "mm"}, "12.000"},
+        {{"intro", "sleep10"}, "10 to 11 (10.742 typical: 11 interrupts)"},
+    };
+    return timingModel;
+}
 
 // printf formatting into a string (the summary's columns are printf's). MinGW's "printf" archetype is the Microsoft
 // runtime's, which has no %zu; its libstdc++ builds with __USE_MINGW_ANSI_STDIO, whose vsnprintf is C99's (gnu_printf).
@@ -42,9 +46,9 @@ __attribute__((format(printf, 1, 2)))
 #endif
 std::string Format(const char* format, ...)
 {
-    std::va_list values;
+    std::va_list values{};
     va_start(values, format);
-    std::va_list again;
+    std::va_list again{};
     va_copy(again, values);
     const int size = std::vsnprintf(nullptr, 0, format, values);
     va_end(values);
@@ -92,7 +96,7 @@ struct Row {
 Row RowOf(const std::string& phase, const std::string& source, std::size_t n, const std::vector<double>& values,
           std::optional<double> rate)
 {
-    const auto model = kModel.find({phase, source});
+    const auto model = TimingModel().find({phase, source});
     return {phase,
             source,
             n,
@@ -101,7 +105,7 @@ Row RowOf(const std::string& phase, const std::string& source, std::size_t n, co
             Percentile(values, 0.01),
             Percentile(values, 0.99),
             rate,
-            model == kModel.end() ? std::string() : model->second};
+            model == TimingModel().end() ? std::string() : model->second};
 }
 
 void Run(const std::vector<std::string>& command, const fs::path& folder, const std::optional<std::string>& line = {})
@@ -137,8 +141,8 @@ int Build(const std::vector<std::string>& args, const fs::path& repo)
 {
     const Arguments parsed(args, {{"--bcb", true}, {"--out", true}}, 0);
     const fs::path bcb = fs::path(parsed.value("--bcb").value_or("C:/Borland/CBuilder5UP1")).lexically_normal();
-    const fs::path out =
-        fs::absolute(parsed.value("--out") ? fs::path(*parsed.value("--out")) : repo / "out" / "timing_probe");
+    const std::optional<std::string> outOption = parsed.value("--out");
+    const fs::path out = fs::absolute(outOption.has_value() ? fs::path(*outOption) : repo / "out" / "timing_probe");
     fs::create_directories(out);
     const std::string include = Native(bcb / "include") + ";" + Native(bcb / "include" / "vcl");
     const std::string libraries =
@@ -222,7 +226,7 @@ std::string Summary(const std::string& path, const std::string& text, bool markd
     std::vector<std::pair<std::string, std::string>> header;
     std::map<std::pair<std::string, std::string>, std::vector<long long>> events;
     for (const std::string& line : tools::SplitLines(text)) {
-        if (line.starts_with("#")) {
+        if (line.starts_with('#')) {
             const std::string body = tools::StripBlanks(line.size() > 2 ? line.substr(2) : std::string());
             const std::size_t space = body.find(' ');
             const std::string key = body.substr(0, space);
@@ -250,7 +254,9 @@ std::string Summary(const std::string& path, const std::string& text, bool markd
             }
         }
         if (words.size() != 3) {
-            throw std::runtime_error(path + ": not a line of phase, source and count: " + line);
+            std::string message = path;
+            message.append(": not a line of phase, source and count: ").append(line);
+            throw std::runtime_error(message);
         }
         events[{words[0], words[1]}].push_back(std::stoll(words[2]));
     }
@@ -262,7 +268,7 @@ std::string Summary(const std::string& path, const std::string& text, bool markd
     const double toMs = 1000.0 / static_cast<double>(std::stoll(frequency->second));
     std::string out = "== " + path + "\n";
     for (const auto& [key, value] : header) {
-        out += "   " + key + ": " + value + "\n";
+        out.append("   ").append(key).append(": ").append(value).append("\n");
     }
     std::vector<Row> rows;
     const auto eventsOf = [&](const std::string& phase, const std::string& source) {

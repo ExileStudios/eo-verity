@@ -103,8 +103,8 @@ std::string Latin1(std::string_view bytes)
         if (b < 0x80) {
             out += c;
         } else {
-            out += static_cast<char>(0xC0 | (b >> 6U));
-            out += static_cast<char>(0x80 | (b & 0x3FU));
+            out += static_cast<char>(0xC0U | (static_cast<unsigned>(b) >> 6U));
+            out += static_cast<char>(0x80U | (b & 0x3FU));
         }
     }
     return out;

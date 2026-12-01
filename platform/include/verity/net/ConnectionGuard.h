@@ -1,25 +1,35 @@
 // Connection guard: which servers a build may dial.
 //
-// The shipped config/setup.ini names the official host (game2.endless-online.com) and port 8078. A development or test
-// build must never reach either, nor anything but this machine. Every connect made by the platform socket goes through
-// CheckEndpoint first, and a refused endpoint is never dialled. Three policies, one per kind of build:
+// Every connect made by the platform socket goes through CheckEndpoint first, and a refused endpoint is never
+// dialled. Two rules hold whatever the build:
 //
-// - LoopbackOnly (every development and test build): this machine only.
+// - The official servers are never reached by any build. The original's config/setup.ini names
+//   game2.endless-online.com (the 0.0.28 Econfig's names game.endless-online.com): endless-online.com and every name
+//   under it, compared without case and without a trailing dot, are refused on every port (IsOfficialHost).
+// - Port 8078 is the original's game port. On the development machine it is the author's own service, so a development
+//   or test build never dials it, on any host (DialsPort8078: the one switch for it).
+//
+// Three policies, one per kind of build:
+//
+// - LoopbackOnly (every development and test build): this machine only, never port 8078.
 // - PrivateLan (the play build: verity-clientdev build web --play-lan, CMake VERITY_GUARD_ALLOW_LAN): also a private or
 //   link-local IPv4 literal, so a phone on the same network can play against a server bound to this machine's LAN
-//   address.
-// - Operator (the operator release: verity-clientdev build web --operator, CMake VERITY_OPERATOR_BUILD): any host the
-//   operator's setup.ini names, a DNS name or an address, for a private server on the public internet.
+//   address; never port 8078.
+// - Operator (the operator release of the page, verity-clientdev build web --operator, and the desktop client,
+//   verity-clientdev build native --desktop; CMake VERITY_OPERATOR_BUILD): any host the player's or operator's
+//   setup.ini names, a DNS name or an address, on any port, 8078 included (the author's decision, Nov 30: a server of
+//   the original's kind listens there), but never an official host.
 //
-// Under every policy the host must be a well-formed name or address (it becomes part of a URL) and port 8078 is never
-// dialled: it is the author's own service and the official servers' port.
+// Under every policy the host must also be a well-formed name or address (it becomes part of a URL).
 #pragma once
+
+#include <verity/net/OfficialHost.h>
 
 #include <string_view>
 
 namespace verity::net {
 
-inline constexpr int kForbiddenPort = 8078;
+inline constexpr int kForbiddenPort = 8078; // the original's game port (DialsPort8078)
 inline constexpr int kMinPort = 1;
 inline constexpr int kMaxPort = 65535;
 
@@ -46,7 +56,14 @@ enum class EndpointVerdict {
     PortOutOfRange,
     ForbiddenPort,
     HostNotAllowed,
+    OfficialHost,
 };
+
+// Whether a build under the policy may dial port 8078: only the operator release and the desktop client.
+constexpr bool DialsPort8078(GuardPolicy policy)
+{
+    return policy == GuardPolicy::Operator;
+}
 
 // True for "localhost", an IPv4 literal in 127.0.0.0/8, and the IPv6 loopback "::1" (optionally in brackets).
 // Names that merely resolve to loopback are not accepted: the guard decides on the text alone, before any lookup.

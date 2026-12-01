@@ -1,0 +1,3 @@
+# The translated quests are the original's quests/NNNNN.txt byte for byte: CR LF line ends, which its tokenizer
+# needs (it drops the character before each line feed).
+translated/*.txt -text

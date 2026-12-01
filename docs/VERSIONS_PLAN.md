@@ -413,8 +413,8 @@ presets/0.3.29k/  verity.ini.fragment  ([game] clients = 0.3.29; [v03] keys at t
     32 bitmaps) is wholly inside K's (0.3F, 46), with 4 redrawn; J's set is byte-identical to K's.
   - **Proof:** 0.0.28 patched with X then K equals 0.0.28 patched with K alone, bitmap by bitmap, in gfx001, 002, 008
     and 025. None of K's 38 replacements equals the 0.0.28 bitmap. K adds 002:170-177, 008:109 and 025:115.
-  - **The tool does the updater's work itself** (`verity-egfpatch`), and never runs any program of the
-    release. `--update` may be given more than once, applied in order.
+  - **The tool does the updater's work itself** (`verity-egfpatch`, `client/tools/assets/Egf.cpp`), and never runs any
+    program of the release. `--update` may be given more than once, applied in order.
 - **What it handles for 0.3:**
   - patches gfx001, 002, 008 and 025 with the gfx-update bitmaps;
   - copies the `sfx/client`, `sfx/ctrl`, `sfx/effect` and `sfx/instr` subfolders, gfx026, `data/dat013.edf` and
@@ -477,7 +477,7 @@ presets/0.3.29k/  verity.ini.fragment  ([game] clients = 0.3.29; [v03] keys at t
 
 - **`client/game-0.3.29k/`** (new; copy, ledger and adaptations) and its section in docs/client/ADAPTATIONS.md.
 - **`client/tools/`:**
-  - verity-clientdev ledger and verity-clientdev inventory, per tree;
+  - verity-clientdev ledger and inventory, per tree;
   - verity-assets, with `--version` and the per-version start-up lists;
   - verity-clientdev build and `client/CMakeLists.txt`: the second target.
 - **`platform/`:** the API gaps from 3.2. These are shared, so they must leave the 0.0.28 tree's behaviour exactly as
@@ -499,20 +499,20 @@ presets/0.3.29k/  verity.ini.fragment  ([game] clients = 0.3.29; [v03] keys at t
   - the server ledger.
 - **`presets/*/verity.ini.fragment`.**
 - **`client/web/verity-loader.js` and `verity-sw.js`:** the version table and the cache names (3.3).
-- **`tests/server/`** and **`tools/flows/`:**
-  - verity-flow packets with a 0.3 init;
+- **`tests/server/`** and **`server/tools/`:**
+  - the packet tests with a 0.3 init;
   - the flows' client (`tools/flows/EoClient.h`) with the new pairs.
 
 ### 4.3 Repository files
 
-Root files, `docs/`, the release tool (`verity-release`: a `presets/` folder in the tools package, and the second
+Root files, `docs/`, the release tool (`tools/release/`: a `presets/` folder in the tools package, and the second
 client in the web package), README and CHANGELOG.
 
 ### 4.4 Test plan
 
 1. **1.0.0 config set on 1.1.0, no edits (the compatibility gate).**
    - Take the 1.0.0 release's packages: `verity.example.ini` as `verity.ini`, the shipped `verity-site.json` and
-     `setup.ini`, and an `assets/` folder converted by 1.0.0's `verity-assets`.
+     `setup.ini`, and an `assets/` folder converted by 1.0.0's asset step.
    - Run them on 1.1.0's server and web unchanged. Pass when all of these hold:
      - the server starts with the same effective settings (its settings dump is equal);
      - the page loads `verity_client.wasm` from `assets/`;

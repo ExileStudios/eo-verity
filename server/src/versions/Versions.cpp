@@ -76,7 +76,7 @@ std::size_t named(const std::string& data, std::size_t at, std::size_t fixed)
     return at + size <= data.size() ? size : 0;
 }
 
-const PubKind kKinds[] = {
+constexpr PubKind kKinds[] = {
     {"dat", "eif", 900, [](const std::string& d, std::size_t at) { return named(d, at, 58); }},
     {"dtn", "enf", 900, [](const std::string& d, std::size_t at) { return named(d, at, 39); }},
     {"dsl", "esf", 900,
@@ -185,8 +185,9 @@ ClientSet ParseClients(const std::string& value, const std::string& where)
         } else if (item == "0.3.29") {
             set.v0329 = true;
         } else {
-            throw std::runtime_error(where + ": clients must be 0.0.28, 0.3.29 or both (0.0.28, 0.3.29), got '" +
-                                     value + "'");
+            std::string message = where + ": clients must be 0.0.28, 0.3.29 or both (0.0.28, 0.3.29), got '";
+            message.append(value).append("'");
+            throw std::runtime_error(message);
         }
         if (comma == std::string::npos) {
             break;

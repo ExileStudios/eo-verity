@@ -21,7 +21,8 @@ TimerService::TimerService(boost::asio::io_context& io, double tickMs) : io_(io)
 #endif
 }
 
-TimerService::~TimerService()
+// boost's cancel() throws only when the OS refuses to cancel a timer it owns; that ends the process, as it always did.
+TimerService::~TimerService() // NOLINT(bugprone-exception-escape): see above
 {
     for (auto& [timer, entry] : timers_) {
         entry->active = false;

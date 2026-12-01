@@ -1,6 +1,7 @@
 # verity-branding: the branding folder's generated files: every SVG of the identity, the release-notes headers, the
-# screenshot frame's page and the programs' .ico files (Artwork.h, Png.h). The standard library only.
-add_library(verity_branding STATIC Number.cpp Geometry.cpp Artwork.cpp Png.cpp)
+# screenshot frame's pages and the programs' .ico files (Artwork.h, Face.h, Frame.h, Png.h). The standard library only.
+add_library(verity_branding STATIC Number.cpp Geometry.cpp Sfnt.cpp Face.cpp InterOutlines.cpp Artwork.cpp Png.cpp
+    Frame.cpp)
 target_include_directories(verity_branding PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(verity_branding PUBLIC verity_toollib_core)
 verity_strict_warnings(verity_branding)

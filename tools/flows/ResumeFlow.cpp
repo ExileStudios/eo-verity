@@ -322,7 +322,7 @@ void Flow::Run()
                 }
                 out += maxClones && key < line.size() && line[key] == '=' ? std::string("MaxClones = 20") : line;
                 if (end != std::string::npos) {
-                    out += "\n";
+                    out += '\n';
                 }
                 at = end == std::string::npos ? text.size() : end + 1;
             }

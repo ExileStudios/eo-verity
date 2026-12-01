@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <optional>
 
 namespace {
 
@@ -17,8 +18,11 @@ TEST(Arguments, PathOptionsAreAbsolute)
     const fs::path root = a.RequiredPath("--root");
     EXPECT_TRUE(root.is_absolute());
     EXPECT_EQ(root, fs::current_path() / "out/gate-root");
-    ASSERT_TRUE(a.Path("--exe"));
-    EXPECT_TRUE(a.Path("--exe")->is_absolute());
+    const std::optional<fs::path> exe = a.Path("--exe");
+    if (!exe.has_value()) {
+        FAIL() << "--exe gives no path";
+    }
+    EXPECT_TRUE(exe->is_absolute());
     EXPECT_FALSE(a.Path("--dbtool"));
 }
 

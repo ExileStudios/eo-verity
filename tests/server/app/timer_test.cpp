@@ -55,7 +55,7 @@ TEST(TickSchedule, TheTickCountDependsOnThePeriodOnly)
 {
     EXPECT_EQ(simulate(15.625, 600, [] { return Clock::duration::zero(); }), 64 * 600);
     EXPECT_EQ(simulate(10.0, 600, [] { return Clock::duration::zero(); }), 100 * 600);
-    std::mt19937 rng(1); // fixed seed: the same jitter every run
+    std::mt19937 rng(1); // NOLINT(bugprone-random-generator-seed): fixed seed, the same jitter every run
     std::uniform_int_distribution<int> jitterUs(0, 15000);
     EXPECT_EQ(simulate(15.625, 600, [&] { return std::chrono::microseconds(jitterUs(rng)); }), 64 * 600);
     EXPECT_EQ(simulate(10.0, 600, [&] { return std::chrono::microseconds(jitterUs(rng) % 9000); }), 100 * 600);
@@ -130,6 +130,7 @@ TEST(TimerService, TicksFollowTheGridOnABusyHost)
     const RealRun run = RealTicks();
     const double period = 0.015625;
     std::vector<std::int64_t> periods;
+    periods.reserve(run.ticks.size());
     for (const auto tick : run.ticks) {
         periods.push_back(
             static_cast<std::int64_t>(std::floor(std::chrono::duration<double>(tick - run.start).count() / period)));

@@ -89,13 +89,16 @@ bool startsWithIC(const std::string& s, std::size_t i, const char* word)
 
 } // namespace
 
-// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): the VCL's locale globals
+// The VCL's locale globals, which the ported units read and assign by name: they stay globals, built before main.
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp)
 AnsiString ShortDateFormat = "M/d/yyyy";    // en-US LOCALE_SSHORTDATE
 AnsiString LongTimeFormat = "h:mm:ss AMPM"; // en-US LOCALE_STIMEFORMAT "h:mm:ss tt"
 char DateSeparator = '/';
 char TimeSeparator = ':';
 AnsiString TimeAMString = "AM";
 AnsiString TimePMString = "PM";
+// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 int AnsiPos(const AnsiString& substr, const AnsiString& s)

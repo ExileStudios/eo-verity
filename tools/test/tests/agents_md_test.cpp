@@ -1,6 +1,6 @@
-// AGENTS.md, CLAUDE.md, README.md and docs/OPERATING.md name only what a clone has: every path they cite exists,
-// every link and section they name resolves, and nothing points outside. And no file names how the work was once
-// split.
+// AGENTS.md, CLAUDE.md, README.md, docs/OPERATING.md and docs/MIGRATING_FROM_EOSERV.md name only what a clone has:
+// every path they cite exists, every link and section they name resolves, and nothing points outside. And no file
+// names how the work was once split.
 //
 // The documents are read as Markdown is written here: a fence opens at a line starting with ``` and closes at the next
 // such line; a word character is an ASCII letter, digit or '_', or any byte of a non-ASCII character.
@@ -691,11 +691,12 @@ TEST(AgentsDoc, TheReadingsRules)
     EXPECT_FALSE(Forbidden("a.b/tmp/x and src/home/x"));
 }
 
-const std::array<std::string, 2> kPublicDocs = {"README.md", "docs/OPERATING.md"};
+constexpr std::array<const char*, 3> kPublicDocs = {"README.md", "docs/OPERATING.md", "docs/MIGRATING_FROM_EOSERV.md"};
 
 TEST(PublicDocs, EveryLinkAndAnchorResolves)
 {
-    for (const std::string& name : kPublicDocs) {
+    for (const char* doc : kPublicDocs) {
+        const std::string name = doc;
         const fs::path base = (Repo() / PathOf(name)).parent_path();
         for (const auto& [path, anchor] : Links(Text(name))) {
             if (name == "README.md" && path == "../../releases") {
@@ -715,7 +716,8 @@ TEST(PublicDocs, EveryRepositoryPathExists)
 {
     constexpr std::array<std::string_view, 9> kTopFolders = {"client/", "server/", "platform/", "compat/", "presets/",
                                                              "tests/",  "tools/",  "docs/",     "cmake/"};
-    for (const std::string& name : kPublicDocs) {
+    for (const char* doc : kPublicDocs) {
+        const std::string name = doc;
         // Links resolve from the page's own folder (EveryLinkAndAnchorResolves); the rest from the root.
         Strings missing;
         for (const std::string& path : CitedPaths(Unlinked(Text(name)))) {
@@ -731,7 +733,8 @@ TEST(PublicDocs, EveryRepositoryPathExists)
 
 TEST(PublicDocs, NoMachinePaths)
 {
-    for (const std::string& name : kPublicDocs) {
+    for (const char* doc : kPublicDocs) {
+        const std::string name = doc;
         const Strings lines = verity::tools::SplitLines(Text(name));
         for (std::size_t n = 0; n < lines.size(); ++n) {
             EXPECT_FALSE(MachinePath(lines[n])) << name << ":" << n + 1 << ": " << lines[n];
@@ -756,12 +759,16 @@ TEST(PublicDocs, EveryNamedSectionExists)
             }
             if (!found) {
                 if (Contains(cited, "/")) {
-                    wrong.push_back(name + ": " + cited + " does not exist");
+                    std::string problem = name;
+                    problem.append(": ").append(cited).append(" does not exist");
+                    wrong.push_back(problem);
                 }
                 continue;
             }
             if (!NamesSection(verity::tools::ReadTextFile(*found), section)) {
-                wrong.push_back(name + ": " + cited + " has no \"" + section + "\"");
+                std::string problem = name;
+                problem.append(": ").append(cited).append(" has no \"").append(section).append("\"");
+                wrong.push_back(problem);
             }
         }
     }

@@ -56,7 +56,7 @@ function(verity_legacy_warnings target)
             -Wno-parentheses            # `a && b || c` as written
             -Wno-misleading-indentation # the original's indentation is kept byte for byte
             -Wno-char-subscripts)
-        if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang") # Clang and AppleClang
             target_compile_options(${target} PRIVATE -Wno-unused-value -Wno-unused-private-field
                 -Wno-deprecated-declarations)
         else()

@@ -3,7 +3,7 @@
 ## Source and reconciliation
 
 The tables come from the author's install script `db_install.sql`: a 2022 script, 7 tables, MyISAM, latin1. It is
-parsed by `verity-gen-schema`, never run. The generated schema is `server/sql/schema.sqlite.sql`.
+parsed by `verity-gen-schema` (tools/schema), never run. The generated schema is `server/sql/schema.sqlite.sql`.
 
 Every column was checked against the original units: the columns they read
 (`Db_GetString`/`Db_GetInt`/`FieldByName`), the INSERT column lists and the `SET col = ...` assignments.
@@ -77,8 +77,8 @@ puts the backup back. Keep the backup safe, or delete it: it holds the reversibl
 
 The seamless reconnect (ADAPTATIONS.md A-RESUME, PROTOCOL-EXT.md) keeps its tokens in a table of its own. The server
 creates it at start-up when it is missing, on SQLite and on MariaDB/MySQL alike, and runs no `CREATE` when it is there,
-so a MariaDB user that holds only SELECT, INSERT, UPDATE and DELETE is enough. It is not part of the original install
-script, so the generated schema files leave it out:
+so a database user with only SELECT, INSERT, UPDATE and DELETE (`verity-dbtool setup --mysql`) is enough. It is not
+part of the original install script, so the generated schema files leave it out:
 
 ```
 CREATE TABLE IF NOT EXISTS endl_resume_tokens (token_hash VARCHAR(64) NOT NULL PRIMARY KEY,
@@ -93,6 +93,52 @@ CREATE TABLE IF NOT EXISTS endl_resume_tokens (token_hash VARCHAR(64) NOT NULL P
 The server deletes expired rows at start-up, and every row when `[network] resume = off`. No original query reads the
 table.
 
+## Imported accounts: endl_import_passwords and endl_import_runs
+
+`verity-dbtool import-eoserv` (EOSERV_IMPORT.md) fills the original's tables from an EOSERV or etheos database, and
+two tables of its own. `verity-dbtool setup` creates both; the import creates them when they are missing. Neither is
+part of the original install script, and no original query reads them:
+
+```
+CREATE TABLE IF NOT EXISTS endl_import_passwords (ident_account INT NOT NULL PRIMARY KEY,
+  scheme VARCHAR(16) NOT NULL, salt VARCHAR(255) NOT NULL DEFAULT '', stored VARCHAR(255) NOT NULL)
+CREATE TABLE IF NOT EXISTS endl_import_runs (run_id INTEGER PRIMARY KEY, source VARCHAR(16),
+  fingerprint CHAR(64), phase VARCHAR(16), last_ident INT, started BIGINT, finished BIGINT, merge_accounts INT,
+  merge_characters INT, merge_guilds INT, merge_banlist INT)
+```
+
+- `endl_import_passwords` holds an imported account's source password until its first login (ADAPTATIONS.md
+  A-IMPORTPW), so the table holds no fast hash. The account's own `password` is empty and its `password_hash` NULL
+  until that login. By `scheme`:
+  - `eoserv-sha256` (EOSERV, etheos `password_version` 1): `salt` is the source's `PasswordSalt`; `stored` is an
+    Argon2id PHC string over the SHA-256 the source kept.
+  - `etheos-bcrypt` (etheos `password_version` 2): `salt` is `PasswordSalt`; `stored` is the source's bcrypt string
+    as it was (`$2a$`, `$2b$` or `$2y$`), checked with crypt_blowfish.
+  - `reoserv-argon2id` (REOSERV): `salt` is the account name as REOSERV stored it; `stored` is REOSERV's Argon2id PHC
+    string as it was.
+- verity-server reads the table once, at start-up, under `password_hash = argon2id`: it first deletes the rows of
+  accounts that have a `password_hash`, and keeps the rest in memory. The first good login stores the account's hash
+  and drops its entry; the next start-up deletes its row. `verity-dbtool set-password` sets a hash by hand and deletes
+  the row.
+- `endl_import_runs` records each import: its source kind and the fingerprint of its rows and options. A second run
+  of the same import finds its fingerprint there, with `phase` `done`, and changes nothing. `run_id` is given by the
+  import (one past the highest), so the same statement serves SQLite and MariaDB.
+- Into MariaDB, a run's row is written before its first row of data, and `phase` and `last_ident` say how far it
+  is: `phase` is the table being loaded (`guilds`, `accounts`, `characters`, `banlist`, then `passwords` for
+  `endl_import_passwords`), `last_ident` the highest key of that table whose batch is finished; `finished` is set,
+  and `phase` becomes `done`, when the last batch is in. A row in any other phase is an interrupted load, which
+  the next import finishes only with `--resume` (CONFIG.md, Moving data).
+- A `--merge` run records in `merge_accounts`, `merge_characters`, `merge_guilds` and `merge_banlist` the target's
+  highest ident of each table before it: the source's row of ident n went in as n plus that value (a carried
+  password with its account). `verify-import --merge` maps the source's rows the same way and compares only the rows
+  the merge added. The four are NULL for any other run.
+- On MariaDB, `verity-dbtool setup --mysql` creates every table here, `endl_resume_tokens` included, so the server's
+  user needs only SELECT, INSERT, UPDATE and DELETE.
+
+An import writes only while the server is stopped. The original keeps no lock or pid file, so the import cannot see a
+running server for certain. It refuses `--replace` while any character is marked online, and every mode warns when the
+server folder's `logs/` changed in the last ten minutes. Stop the server first, every time.
+
 ## Tools
 
     verity-dbtool init   data/endless_db.sqlite                 a new empty database (with password_hash)
@@ -105,10 +151,12 @@ table.
                                                                legacy passwords to Argon2id, after a backup
     verity-dbtool restore-accounts data/endless_db.sqlite accounts.sql
                                                                endl_accounts from that backup
+    verity-dbtool setup --sqlite data/endless_db.sqlite         a new database for an import (password_hash and the
+                                                               import tables); --check reports what is there
+    verity-dbtool import-eoserv --from sqlite:database.sdb --to data/endless_db.sqlite --world-map world-map.json
+                                                               an EOSERV or etheos database (EOSERV_IMPORT.md);
+                                                               --check and --dry-run write nothing
+    verity-dbtool set-password data/endless_db.sqlite NAME     a new password for one account, read from stdin
 
 For MySQL, give `--config config/verity.ini` instead of the file (run from the server folder; the settings file's
 [database] and [security] are used, with the `VERITY_*` overrides).
-
-A dump, backup or database a command needs that is not there is named in the message, and nothing is made: the command
-exits with 5 for a file it reads (the dump, the backup, the database `export` and `verify` read) and with 4 for the
-database it changes (`upgrade-schema`, `migrate-passwords`, `restore-accounts`).

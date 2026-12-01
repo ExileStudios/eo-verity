@@ -1,5 +1,5 @@
-# The host tools: verity_toollib, the library the developer tools share, and the tools built on it. Windows, Linux and
-# macOS (macOS: the presets are there; not verified on the project's machines).
+# The host tools: verity_toollib, the library verity-dbtool, verity-worldtool and the developer tools share, and the
+# tools built on it. Windows, Linux and macOS (macOS: checked by CI, .github/workflows/macos.yml).
 
 # verity-doctor, verity-test and verity-clientdev (whose build verity-test's client half runs): in the bootstrap
 # build (VERITY_TOOLS_BOOTSTRAP) the programs go to bin/ at the build folder's top, with no folder per configuration, so
@@ -49,6 +49,7 @@ if(VERITY_BUILD_TESTS)
         release/tests/release_test.cpp
         flows/tests/arguments_test.cpp
         flows/tests/eoclient_test.cpp
+        flows/tests/importsource_test.cpp
         flows/tests/seededrandom_test.cpp
         flows/tests/server_test.cpp
         branding/tests/branding_test.cpp

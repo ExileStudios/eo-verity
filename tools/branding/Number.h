@@ -18,6 +18,11 @@ std::string Shortest(double v);
 // `v` rounded to `digits` decimals (ties to even on its exact binary value), as the nearest double.
 double RoundTo(double v, int digits);
 
+// The double a decimal ('-', digits, '.' and a fraction) spells, correctly rounded; 0 when `text` starts with none.
+// std::from_chars, except on libc++ (macOS), which reads no floating point with it before LLVM 20: strtod there, in
+// the C locale the tools never change, which rounds the same.
+double ReadDecimal(const std::string& text);
+
 // `v` rounded to a whole number, ties to even: 2.5 is 2, 3.5 is 4.
 long long RoundHalfEven(double v);
 

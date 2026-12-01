@@ -12,9 +12,10 @@ using verity::net::IsValidHost;
 
 TEST_CASE("the shipped setup.ini endpoint is refused")
 {
-    CHECK(CheckEndpoint("game2.endless-online.com", 8078, GuardPolicy::LoopbackOnly) == EndpointVerdict::ForbiddenPort);
-    CHECK(CheckEndpoint("game2.endless-online.com", 47001, GuardPolicy::LoopbackOnly) ==
-          EndpointVerdict::HostNotAllowed);
+    CHECK(CheckEndpoint("game2.endless-online.com", 8078, GuardPolicy::LoopbackOnly) == EndpointVerdict::OfficialHost);
+    CHECK(CheckEndpoint("game2.endless-online.com", 47001, GuardPolicy::LoopbackOnly) == EndpointVerdict::OfficialHost);
+    CHECK(CheckEndpoint("eo.example.org", 8078, GuardPolicy::LoopbackOnly) == EndpointVerdict::ForbiddenPort);
+    CHECK(CheckEndpoint("eo.example.org", 47001, GuardPolicy::LoopbackOnly) == EndpointVerdict::HostNotAllowed);
 }
 
 TEST_CASE("port 8078 is refused even on loopback")
@@ -50,19 +51,26 @@ TEST_CASE("the play build also allows private and link-local IPv4 literals, and 
     for (const char* host : {"192.168.1.20", "10.1.2.3", "172.16.0.1", "172.31.255.254", "169.254.1.1", "127.0.0.1"})
         CHECK(CheckEndpoint(host, 43401, GuardPolicy::PrivateLan) == EndpointVerdict::Allowed);
     CHECK(CheckEndpoint("192.168.1.20", 8078, GuardPolicy::PrivateLan) == EndpointVerdict::ForbiddenPort);
-    for (const char* host : {"game2.endless-online.com", "172.32.0.1", "172.15.0.1", "192.169.0.1", "8.8.8.8",
-                             "0.0.0.0", "192.168.1.10.example.com"})
+    for (const char* host : {"eo.example.org", "172.32.0.1", "172.15.0.1", "192.169.0.1", "8.8.8.8", "0.0.0.0",
+                             "192.168.1.10.example.com"})
         CHECK(CheckEndpoint(host, 43401, GuardPolicy::PrivateLan) == EndpointVerdict::HostNotAllowed);
     CHECK(CheckEndpoint("10.0.0.1", 43401, GuardPolicy::LoopbackOnly) == EndpointVerdict::HostNotAllowed);
 }
 
-TEST_CASE("the operator build allows any well-formed host, but never port 8078")
+TEST_CASE("the operator build allows any well-formed host but the official ones, port 8078 included")
 {
-    for (const char* host : {"eo.example.org", "game2.endless-online.com", "203.0.113.5", "8.8.8.8", "localhost",
-                             "192.168.1.10", "2001:db8::5", "[2001:db8::5]", "xn--bcher-kva.example"})
+    for (const char* host :
+         {"eo.example.org", "203.0.113.5", "8.8.8.8", "localhost", "192.168.1.10", "2001:db8::5", "[2001:db8::5]",
+          "xn--bcher-kva.example", "endless-online.com.example.org", "notendless-online.com"})
         CHECK(CheckEndpoint(host, 443, GuardPolicy::Operator) == EndpointVerdict::Allowed);
-    CHECK(CheckEndpoint("eo.example.org", 8078, GuardPolicy::Operator) == EndpointVerdict::ForbiddenPort);
-    CHECK(CheckEndpoint("game2.endless-online.com", 8078, GuardPolicy::Operator) == EndpointVerdict::ForbiddenPort);
+    CHECK(CheckEndpoint("eo.example.org", 8078, GuardPolicy::Operator) == EndpointVerdict::Allowed);
+    CHECK(CheckEndpoint("127.0.0.1", 8078, GuardPolicy::Operator) == EndpointVerdict::Allowed);
+    for (const int port : {8078, 443, 47001}) {
+        for (const char* host : {"game2.endless-online.com", "game.endless-online.com", "endless-online.com",
+                                 "www.endless-online.com", "GAME2.Endless-Online.COM", "game2.endless-online.com.",
+                                 "Endless-Online.com.", "eu.game2.endless-online.com"})
+            CHECK(CheckEndpoint(host, port, GuardPolicy::Operator) == EndpointVerdict::OfficialHost);
+    }
     CHECK(CheckEndpoint("", 443, GuardPolicy::Operator) == EndpointVerdict::EmptyHost);
     CHECK(CheckEndpoint("eo.example.org", 0, GuardPolicy::Operator) == EndpointVerdict::PortOutOfRange);
     CHECK(CheckEndpoint("eo.example.org", 65536, GuardPolicy::Operator) == EndpointVerdict::PortOutOfRange);
@@ -105,6 +113,22 @@ TEST_CASE("a host must be a name or an address a URL carries as written, under e
     CHECK_FALSE(IsValidHost(label + "." + label + "." + label + "." + std::string(62, 'a')));
     for (const GuardPolicy policy : {GuardPolicy::LoopbackOnly, GuardPolicy::PrivateLan, GuardPolicy::Operator})
         CHECK(CheckEndpoint("localhost:47001", 47001, policy) == EndpointVerdict::InvalidHost);
+}
+
+TEST_CASE("the official hosts are refused by every policy; only the operator policy dials port 8078")
+{
+    for (const GuardPolicy policy : {GuardPolicy::LoopbackOnly, GuardPolicy::PrivateLan, GuardPolicy::Operator}) {
+        CHECK(CheckEndpoint("game2.endless-online.com", 8078, policy) == EndpointVerdict::OfficialHost);
+        CHECK(CheckEndpoint("Game2.Endless-Online.Com.", 47001, policy) == EndpointVerdict::OfficialHost);
+    }
+    CHECK_FALSE(verity::net::DialsPort8078(GuardPolicy::LoopbackOnly));
+    CHECK_FALSE(verity::net::DialsPort8078(GuardPolicy::PrivateLan));
+    CHECK(verity::net::DialsPort8078(GuardPolicy::Operator));
+    CHECK(verity::net::IsOfficialHost("endless-online.com"));
+    CHECK_FALSE(verity::net::IsOfficialHost("endless-online.com.au"));
+    CHECK_FALSE(verity::net::IsOfficialHost("xendless-online.com"));
+    CHECK_FALSE(verity::net::IsOfficialHost(""));
+    CHECK_FALSE(verity::net::IsOfficialHost("."));
 }
 
 TEST_CASE("this test build is guarded to loopback")

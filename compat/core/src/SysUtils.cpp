@@ -12,7 +12,7 @@ namespace {
 constexpr std::uint32_t kDecimalLimit = 0x7FFFFFFFU / 10U;
 constexpr std::uint32_t kHexLimit = 0x0FFFFFFFU;
 constexpr int kHexDigitBase = 10;
-constexpr int kHexShift = 4;
+constexpr unsigned kHexShift = 4;
 
 AnsiString fromStd(const std::string& s)
 {

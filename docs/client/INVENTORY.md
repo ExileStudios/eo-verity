@@ -2,9 +2,9 @@
 
 What the original client uses from outside its own code, how it runs, and what data it needs. This is the checklist
 the platform layer (`platform/`) must cover. The full counted tables are generated:
-[INVENTORY.generated.md](INVENTORY.generated.md) (`verity-clientdev inventory <archive>/GameClient/src
---out docs/client/INVENTORY.generated.md`). The tool classifies every identifier the game does not define itself and
-exits non-zero while any name is unclassified (currently 0).
+[INVENTORY.generated.md](INVENTORY.generated.md) (`build/bootstrap/bin/verity-clientdev inventory
+<archive>/GameClient/src --out docs/client/INVENTORY.generated.md`). The tool classifies every identifier the game does
+not define itself and exits non-zero while any name is unclassified (currently 0).
 
 Source of record: `endless-online-archive/0.0.x/0.0.28/GameClient/src`, 143 `.cpp` (66,100 lines) and 143 `.h`.
 Three units (`Animationprotector`, `Fileprotection`, `Gfx_mapobject`) are linked through `history/` wrappers that

@@ -2,6 +2,7 @@
 
 #include "Ledger.h"
 
+#include "verity/tools/Json.h"
 #include "verity/tools/Text.h"
 
 #include <algorithm>
@@ -25,6 +26,14 @@ constexpr const char* kExe = ".exe";
 constexpr bool kWindows = false;
 constexpr const char* kExe = "";
 #endif
+// The system's primary server preset (CMakePresets.json): clang on each.
+#if defined(_WIN32)
+constexpr const char* kPrimary = "windows-clang";
+#elif defined(__APPLE__)
+constexpr const char* kPrimary = "macos-clang";
+#else
+constexpr const char* kPrimary = "linux-clang";
+#endif
 
 constexpr std::size_t kFailureTailLines = 40;
 // Windows limits a command line to 32767 characters; the formatter's files go in batches well under it.
@@ -32,7 +41,7 @@ constexpr std::size_t kCommandLineBudget = 24000;
 
 std::string Primary()
 {
-    return kWindows ? "windows-clang" : "linux-clang";
+    return kPrimary;
 }
 
 void Print(std::string_view text)
@@ -226,7 +235,7 @@ std::optional<fs::path> LedgerArchive(const std::string& value)
     if (value.empty()) {
         return std::nullopt;
     }
-    const fs::path archive(std::u8string(value.begin(), value.end()));
+    fs::path archive(std::u8string(value.begin(), value.end()));
     std::error_code ignored;
     if (!fs::is_directory(archive / "src", ignored)) {
         throw std::runtime_error("archive GameServer folder not found: " + value +
@@ -244,6 +253,8 @@ std::vector<std::string> PresetsOf(const Options& options)
             compilers = {Primary()};
         } else if (kWindows) {
             compilers = {"windows-clang", "windows-msvc", "windows-mingw-gcc"};
+        } else if (std::string(kPrimary) == "macos-clang") {
+            compilers = {"macos-clang"};
         } else {
             compilers = {"linux-clang", "linux-gcc"};
         }
@@ -261,11 +272,11 @@ std::vector<std::string> PresetsOf(const Options& options)
 
 std::vector<fs::path> NewCodeFiles(const fs::path& repo)
 {
-    static const std::vector<std::set<std::string>> kExcluded = {{"server", "src", "game"},
-                                                                 {"tests", "server", "golden"}};
+    static const std::vector<std::set<std::string>> kExcluded = {
+        {"server", "src", "game"}, {"tests", "server", "golden"}, {"server", "src", "third_party"}};
     static const std::set<std::string> kSuffixes = {".c", ".cc", ".cpp", ".h", ".hpp"};
     std::vector<fs::path> files;
-    for (const char* top : {"compat", "server", "tests", "tools"}) {
+    for (const char* top : {"client/tools/assets", "compat", "server", "tests", "tools"}) {
         std::vector<fs::path> found;
         std::error_code ignored;
         if (!fs::is_directory(repo / top, ignored)) {
@@ -291,6 +302,53 @@ std::vector<fs::path> NewCodeFiles(const fs::path& repo)
         files.insert(files.end(), found.begin(), found.end());
     }
     return files;
+}
+
+namespace {
+
+// A path as the compile database and NewCodeFiles may both spell it: normal form, '/' separators, and on Windows
+// without case.
+std::string PathKey(const fs::path& path)
+{
+    const std::u8string generic = path.lexically_normal().generic_u8string();
+    const std::string key(generic.begin(), generic.end());
+#ifdef _WIN32
+    return tools::Lower(key);
+#else
+    return key;
+#endif
+}
+
+} // namespace
+
+TidySources SplitTidySources(const std::vector<fs::path>& files, const std::string& compileCommands)
+{
+    const tools::JsonValue database = tools::ParseJson(compileCommands);
+    if (database.kind != tools::JsonValue::Kind::Array) {
+        throw std::runtime_error("compile_commands.json is not a JSON array");
+    }
+    std::set<std::string> compiled;
+    for (const tools::JsonValue& entry : database.items) {
+        const tools::JsonValue* file = entry.find("file");
+        if (file == nullptr || file->kind != tools::JsonValue::Kind::String) {
+            continue;
+        }
+        fs::path path = fs::path(std::u8string(file->text.begin(), file->text.end()));
+        const tools::JsonValue* directory = entry.find("directory");
+        if (path.is_relative() && directory != nullptr && directory->kind == tools::JsonValue::Kind::String) {
+            path = fs::path(std::u8string(directory->text.begin(), directory->text.end())) / path;
+        }
+        compiled.insert(PathKey(path));
+    }
+    TidySources sources;
+    for (const fs::path& f : files) {
+        const std::string extension = f.extension().string();
+        if (extension != ".cpp" && extension != ".cc" && extension != ".c") {
+            continue;
+        }
+        (compiled.contains(PathKey(f)) ? sources.tidied : sources.skipped).push_back(f);
+    }
+    return sources;
 }
 
 int RunGate(const Options& options, const fs::path& repo, Environment env)
@@ -333,14 +391,20 @@ int RunGate(const Options& options, const fs::path& repo, Environment env)
     }
 
     if (options.tidy) {
-        Line("== clang-tidy");
+        const fs::path database = repo / "build" / primary / "compile_commands.json";
+        const TidySources sources = SplitTidySources(files, tools::ReadFile(database));
+        Line("== clang-tidy: " + std::to_string(sources.tidied.size()) + " files");
+        if (!sources.skipped.empty()) {
+            Line("== clang-tidy: " + std::to_string(sources.skipped.size()) + " new-code sources not in " +
+                 Utf8(database.lexically_relative(repo)) + ", not tidied:");
+            for (const fs::path& f : sources.skipped) {
+                Line("   " + Utf8(f.lexically_relative(repo)));
+            }
+        }
         std::vector<std::string> command{Tool("clang-tidy", env), "-p", Utf8(repo / "build" / primary),
                                          "--warnings-as-errors=*", "--quiet"};
-        for (const fs::path& f : files) {
-            const std::string extension = f.extension().string();
-            if (extension == ".cpp" || extension == ".cc" || extension == ".c") {
-                command.push_back(Utf8(f.lexically_relative(repo)));
-            }
+        for (const fs::path& f : sources.tidied) {
+            command.push_back(Utf8(f.lexically_relative(repo)));
         }
         Run(command, env, repo);
     }
@@ -374,6 +438,10 @@ int RunGate(const Options& options, const fs::path& repo, Environment env)
         Line("== folder flow");
         live("folder");
         live("packets", {"--oracle", Utf8(options.oracle)});
+        Line("== listeners");
+        live("listeners");
+        Line("== proxy flow");
+        live("proxy");
         Line("== resume flow");
         live("resume");
         Line("== walk flow");
@@ -402,7 +470,11 @@ int RunGate(const Options& options, const fs::path& repo, Environment env)
         Run({"cmake", "--preset", hooks}, env, repo);
         Run({"cmake", "--build", "--preset", hooks, "-j", "4"}, env, repo);
         const fs::path build = repo / "build" / hooks / "server";
-        const fs::path archive = *LedgerArchive(options.archive);
+        // ParseOptions refuses --replays without --root or an archive
+        const std::optional<fs::path> archive = LedgerArchive(options.archive);
+        if (!archive || !options.root) {
+            throw std::runtime_error("--replays needs --root and the archive");
+        }
         // verity-flow replay, from the hooks build too
         const std::string verityFlow =
             Utf8(repo / "build" / hooks / "tools" / "flows" / ("verity-flow" + std::string(kExe)));
@@ -410,7 +482,8 @@ int RunGate(const Options& options, const fs::path& repo, Environment env)
             Line("== lockstep replay " + name);
             Run({verityFlow, "replay", "--exe", Utf8(build / ("verity-server" + std::string(kExe))), "--dbtool",
                  Utf8(build / ("verity-dbtool" + std::string(kExe))), "--root", Utf8(*options.root), "--trace",
-                 Utf8(options.oracle / "runs" / name / "full_trace.jsonl"), "--cache", Utf8(archive / "src" / "cache")},
+                 Utf8(options.oracle / "runs" / name / "full_trace.jsonl"), "--cache",
+                 Utf8(*archive / "src" / "cache")},
                 env, repo);
         }
     }

@@ -1,6 +1,10 @@
 ---
-# New code only (verity-check --tidy passes compat/, server/ outside src/game, tests/). The ported units are never
-# tidied.
+# New code only (verity-clientdev check --tidy passes compat/, server/ outside src/game, tests/). The ported units are
+# never tidied.
+# Two analyzer checkers are off. Each fires only inside library code (EnumCastOutOfRange in MSVC's
+# xfilesystem_abi.h, NewDelete in boost asio's win_thread.ipp) on a path that starts in our code, so neither the
+# header filters nor a NOLINT in our code can reach the report. Our code owns memory through RAII, which the
+# ASan preset checks at run time.
 Checks: >
   -*,
   bugprone-*,
@@ -8,6 +12,8 @@ Checks: >
   -bugprone-narrowing-conversions,
   cert-err58-cpp,
   clang-analyzer-*,
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  -clang-analyzer-cplusplus.NewDelete,
   cppcoreguidelines-init-variables,
   cppcoreguidelines-pro-type-member-init,
   cppcoreguidelines-special-member-functions,

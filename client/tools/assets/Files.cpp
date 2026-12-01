@@ -178,8 +178,9 @@ void need(std::string_view data, std::size_t at, std::size_t size, const char* w
 std::uint16_t U16(std::string_view data, std::size_t at, const char* what)
 {
     need(data, at, 2, what);
-    return static_cast<std::uint16_t>(static_cast<unsigned char>(data[at]) | static_cast<unsigned char>(data[at + 1])
-                                                                                 << 8);
+    const unsigned low = static_cast<unsigned char>(data[at]);
+    const unsigned high = static_cast<unsigned char>(data[at + 1]);
+    return static_cast<std::uint16_t>(low | high << 8U);
 }
 
 std::uint32_t U32(std::string_view data, std::size_t at, const char* what)
@@ -187,21 +188,21 @@ std::uint32_t U32(std::string_view data, std::size_t at, const char* what)
     need(data, at, 4, what);
     std::uint32_t value = 0;
     for (std::size_t i = 4; i-- > 0;) {
-        value = value << 8 | static_cast<unsigned char>(data[at + i]);
+        value = value << 8U | static_cast<unsigned>(static_cast<unsigned char>(data[at + i]));
     }
     return value;
 }
 
 void PutU16(std::string& data, std::size_t at, std::uint16_t value)
 {
-    data[at] = static_cast<char>(value & 0xFF);
-    data[at + 1] = static_cast<char>(value >> 8);
+    data[at] = static_cast<char>(static_cast<unsigned>(value) & 0xFFU);
+    data[at + 1] = static_cast<char>(static_cast<unsigned>(value) >> 8U);
 }
 
 void PutU32(std::string& data, std::size_t at, std::uint32_t value)
 {
     for (std::size_t i = 0; i < 4; ++i) {
-        data[at + i] = static_cast<char>(value >> (8 * i) & 0xFF);
+        data[at + i] = static_cast<char>((value >> (8U * i)) & 0xFFU);
     }
 }
 

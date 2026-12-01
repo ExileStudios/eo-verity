@@ -9,6 +9,7 @@
 // the clock however little CPU it got: a start-up that works for a set time (the flows' server_test).
 #include <chrono>
 #include <cstdio>
+#include <exception>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -39,7 +40,7 @@ long long CpuMilliseconds()
         return 0;
     }
     const auto ticks = [](const FILETIME& t) {
-        return static_cast<long long>((static_cast<unsigned long long>(t.dwHighDateTime) << 32) | t.dwLowDateTime);
+        return static_cast<long long>((static_cast<unsigned long long>(t.dwHighDateTime) << 32U) | t.dwLowDateTime);
     };
     return (ticks(kernel) + ticks(user)) / 10000; // 100 ns ticks
 #else
@@ -49,9 +50,8 @@ long long CpuMilliseconds()
 #endif
 }
 
-} // namespace
-
-int main()
+// main's body, apart so that main can report what escapes it.
+int Echo()
 {
     std::string line;
     while (std::getline(std::cin, line)) {
@@ -85,4 +85,16 @@ int main()
     }
     std::cerr << "bye" << std::flush;
     return 7;
+}
+
+} // namespace
+
+int main()
+{
+    try {
+        return Echo();
+    } catch (const std::exception& error) {                     // a malformed command ("exit x")
+        std::fprintf(stderr, "child_echo: %s\n", error.what()); // stdio: a stream's flush could throw here
+        return 2;
+    }
 }

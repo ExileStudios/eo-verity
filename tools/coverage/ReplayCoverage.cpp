@@ -20,8 +20,16 @@ namespace {
 constexpr unsigned char kInit = 255; // the init packet's family and action
 constexpr double kQueuedWithinMs = 300;
 
-const fs::path kFeatures = fs::path("docs") / "server" / "FEATURES.md";
-const fs::path kStatus = fs::path("docs") / "server" / "features_status.tsv";
+fs::path FeaturesFile()
+{
+    return fs::path("docs") / "server" / "FEATURES.md";
+}
+
+fs::path StatusFile()
+{
+    return fs::path("docs") / "server" / "features_status.tsv";
+}
+
 constexpr const char* kStatusHeader = "# key<TAB>status. Keys come from FEATURES.md. Missing key = untested.";
 
 std::string AsciiLower(std::string text)
@@ -231,7 +239,7 @@ std::string WriteStatuses(const Statuses& statuses)
 {
     std::string out = std::string(kStatusHeader) + "\n";
     for (const auto& [key, status] : statuses) {
-        out += key + "\t" + status + "\n";
+        out.append(key).append("\t").append(status).append("\n");
     }
     return out;
 }
@@ -442,8 +450,8 @@ Options ParseOptions(const std::vector<std::string>& args, const fs::path& repo)
 std::string Cover(const Options& options, const fs::path& repo)
 {
     const Names names = ReadNames(repo);
-    const std::vector<std::string> rows = FeatureRows(tools::ReadFile(repo / kFeatures));
-    const fs::path statusFile = repo / kStatus;
+    const std::vector<std::string> rows = FeatureRows(tools::ReadFile(repo / FeaturesFile()));
+    const fs::path statusFile = repo / StatusFile();
     Statuses statuses = fs::exists(statusFile) ? ReadStatuses(tools::ReadFile(statusFile)) : Statuses{};
     std::string out;
     for (const std::string& run : options.runs) {

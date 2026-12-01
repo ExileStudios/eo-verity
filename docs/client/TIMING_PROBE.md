@@ -7,10 +7,9 @@ original's toolchain, and by Microsoft's documentation where Windows 11 differs 
 ## The probe
 
 - Source: [client/tools/timing_probe/TimingProbe.cpp](../../client/tools/timing_probe/TimingProbe.cpp).
-- Build: `verity-clientdev timing-probe build` ([tools/client/TimingProbe.cpp](../../tools/client/TimingProbe.cpp)).
-  It uses C++Builder 5 Update 1's
-  command-line `bcc32` and `ilink32` (C:/Borland/CBuilder5UP1), with the original project's flags, start-up objects
-  and libraries from `GameClient/src/Endless.mak`:
+- Build: `verity-clientdev timing-probe build` ([tools/client/TimingProbe.cpp](../../tools/client/TimingProbe.cpp)). It
+  uses C++Builder 5 Update 1's command-line `bcc32` and `ilink32` (C:/Borland/CBuilder5UP1), with the original project's
+  flags, start-up objects and libraries from `GameClient/src/Endless.mak`:
   - compile: `-O2 -vi -tWM`, `NO_STRICT`;
   - link: `-Tpe -aa -c -Gn`, `c0w32.obj memmgr.lib sysinit.obj`, then `vcl50.lib cp32mt.lib import32.lib`.
   No IDE and no registry changes.

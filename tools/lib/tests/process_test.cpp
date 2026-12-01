@@ -12,7 +12,7 @@ namespace {
 using namespace verity::tools;
 
 // The child the tests run: CMake's command mode, the same program on every system the build runs on.
-const std::string kCmake = VERITY_CMAKE_COMMAND;
+constexpr const char* kCmake = VERITY_CMAKE_COMMAND;
 
 TEST(Process, ArgumentsReachTheChildAsGiven)
 {

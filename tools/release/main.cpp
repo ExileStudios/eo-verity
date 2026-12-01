@@ -2,9 +2,13 @@
 // with the original's (FontCompare.h). Run from the repository's root:
 //
 //   verity-release [--out DIR] [--no-build] [--no-linux] [--verify PACKAGE [PACKAGE ...]]
-//   verity-release fonts OUT [--fontgen EXE]
+//   verity-release lxc [--out DIR] [--no-build]
+//   verity-release fonts OUT [--fontgen EXE | --faces DIR]
 //   verity-release font-compare ORIGINAL OTHER [--png FILE] [--json FILE]
 //
+// lxc makes the LXC template and its Incus metadata alone (default out/release-lxc/packages, with their SHA256SUMS),
+// from the Linux programs: built in Docker first, or with --no-build those already in out/release-linux-bin. A whole
+// release of 1.3.0 or later makes them too, beside the Linux packages.
 // --no-build packs what is already built (build/windows-clang-release/server, build/client-web-release-operator,
 // build/client-web-release-operator-0.3.29k, out/release-linux-bin, build/client-native-release/verity_fontgen.exe);
 // the fonts are drawn again. --no-linux makes no Linux package (no Docker on this machine). --verify checks packages

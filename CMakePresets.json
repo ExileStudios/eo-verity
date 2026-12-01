@@ -143,17 +143,18 @@
       "hidden": true,
       "inherits": "base",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
-      "cacheVariables": { "VCPKG_INSTALLED_DIR": "${sourceDir}/build/vcpkg_installed_macos" }
+      "cacheVariables": { "VCPKG_INSTALLED_DIR": "${sourceDir}/build/vcpkg_installed_macos",
+                          "CMAKE_OSX_DEPLOYMENT_TARGET": "13.3" }
     },
     {
       "name": "macos-clang",
-      "displayName": "macOS, AppleClang (builds on macOS: not verified on this machine)",
+      "displayName": "macOS, AppleClang (checked by CI: .github/workflows/macos.yml)",
       "inherits": "macos-base",
       "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++" }
     },
     {
       "name": "macos-clang-release",
-      "displayName": "macOS, AppleClang, release with debug information (not verified on this machine)",
+      "displayName": "macOS, AppleClang, release with debug information (the macOS packages)",
       "inherits": ["release", "macos-clang"]
     },
     {
@@ -189,7 +190,7 @@
     },
     {
       "name": "macos-tools",
-      "displayName": "macOS, AppleClang, the developer tools (verity-check; not verified on this machine)",
+      "displayName": "macOS, AppleClang, the developer tools (verity-check)",
       "inherits": ["tools-base", "macos-clang"]
     }
   ],
@@ -224,7 +225,10 @@
     { "name": "windows-clang-release", "configurePreset": "windows-clang-release", "output": { "outputOnFailure": true } },
     { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release", "output": { "outputOnFailure": true } },
     { "name": "windows-clang-hooks", "configurePreset": "windows-clang-hooks", "output": { "outputOnFailure": true } },
-    { "name": "windows-clang-asan", "configurePreset": "windows-clang-asan", "output": { "outputOnFailure": true } },
+    {
+      "name": "windows-clang-asan", "configurePreset": "windows-clang-asan", "output": { "outputOnFailure": true },
+      "environment": { "PATH": "${sourceDir}/build/windows-clang-asan/asan-runtime;$penv{PATH}" }
+    },
     { "name": "windows-clang-ubsan", "configurePreset": "windows-clang-ubsan", "output": { "outputOnFailure": true } },
     { "name": "windows-mingw-gcc", "configurePreset": "windows-mingw-gcc", "output": { "outputOnFailure": true } },
     { "name": "windows-mingw-gcc-release", "configurePreset": "windows-mingw-gcc-release", "output": { "outputOnFailure": true } },

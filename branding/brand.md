@@ -30,9 +30,10 @@ never add glows, bevels or drop shadows to the mark itself.
 | `icon-maskable.svg` → `icon-maskable-512.png` | PWA `purpose: "maskable"`; artwork sits inside the 80% safe circle |
 | `wordmark-horizontal-on-dark/light.svg` | site header, README, docs; default lockup |
 | `wordmark-stacked-on-dark/light.svg` | square-ish spaces: splash, title screen, posters |
-| `readme-banner.svg` | top of README; a self-contained navy card, fine in GitHub light and dark themes |
+| `readme-banner.svg` | top of README; a self-contained navy card over the Play / Host strip, fine in GitHub light and dark themes |
+| `play-host-strip.svg` | the Play / Host strip alone, 1280 wide, for the social preview's foot |
 | `social-1280x640.png` | GitHub social preview, Discord/OG image (source: `tools/social.html`) |
-| `release/release-header-template.svg` | 1600x900 release-notes header (`verity-branding release-header 1.4.0`) |
+| `release/release-header-template.svg` | 1600x900 release-notes header, the Play / Host strip along its foot (`verity-branding release-header 1.4.0`) |
 | `release/framed-*.png` | screenshot frame examples (`verity-branding frame`, see below) |
 | `icons/<tool>/` | product icons: SVG, PNG 16/24/32/48/256, Windows `.ico` |
 
@@ -44,8 +45,8 @@ never add glows, bevels or drop shadows to the mark itself.
 
 ## Sizes and clear space
 
-- **Minimum sizes:** full mark 24 px (below that use `favicon.svg`); horizontal wordmark 64 px tall (below that, the mark alone);
-  stacked wordmark 160 px tall. Below these sizes the ENDLESS ONLINE line gets too thin.
+- **Minimum sizes:** full mark 24 px (below that use `favicon.svg`); horizontal wordmark 64 px tall (below that, the
+  mark alone); stacked wordmark 160 px tall. Below these sizes the ENDLESS ONLINE line gets too thin.
 - **Clear space:** keep a margin of at least **½ the height of the V** around the mark, and around
   the wordmarks measured from the ink. The SVG viewBoxes already include this margin.
 
@@ -57,6 +58,26 @@ never add glows, bevels or drop shadows to the mark itself.
 - Don't recolour, rotate, outline or re-space the letters. Don't set "VERITY" in a font in place of the
   drawn wordmark. Don't separate the V from the moon or move the V out of the cradle.
 - Don't put the stars on the transparent mark. They belong to the tile, banner and social backgrounds only.
+
+## Play / Host strip
+
+The README banner, the social preview and the release header end in a band that says where the game runs, in this
+wording exactly:
+
+- **PLAY**: In your browser on any device, / or download for Windows or Linux
+- **HOST A SERVER**: Windows · macOS · Linux / Docker · LXC
+
+Each pitch is an icon-family badge (play: the client's gold with a globe; host: verity-server's jade with its server
+rack) beside a gold label in tracked capitals and two silver lines. The band is the night deepened (`#060A1C` at 55%)
+under a gold hairline that fades out at both ends, with a faint divider between the pitches.
+
+The words are set in **Inter** (OFL), the face of the social preview's tagline: the labels in SemiBold, the lines in
+Medium, with Inter's own variants cv08 (a capital I with serifs) and cv05 (a lowercase l with a tail), so I, l and 1
+never look alike. `verity-branding` sets them as paths from Inter's outlines (`tools/branding/InterOutlines.cpp`,
+written by `verity-branding faces` from the pinned TTFs), so no SVG needs the font. Never hand-draw letters for it.
+
+Platforms are named in words only: never the Apple, Windows, Linux (Tux), Docker or Proxmox logos, or anything
+imitating them. Each claim is proven before it goes on the strip.
 
 ## Product icon family
 
@@ -78,10 +99,23 @@ hue pair from the same lightness band, never navy or gold.
 
 ## Screenshot frame
 
-Navy mat (2.2% of the width, at least 24 px), 1 px moon-gold hairline at 32% opacity, and a footer
-strip with a caption on the left and the horizontal wordmark on the right. The screenshot is never
-scaled, cropped or covered. `verity-branding frame shot.png x "caption"` writes the page, and
-`tools/render_all.sh frames` shows the render call.
+A shot looks like a genuine window screenshot: the window a desktop shows it in, on a transparent page,
+with no caption, wordmark, mat or border of ours. The screenshot itself is never scaled, cropped or covered.
+
+- **The window** (terminal and browser): 10 px corner radius; a three-layer shadow (a 0.5 px edge at 55%,
+  0 22 56 at 42%, 0 6 16 at 22%) inside a 56 px transparent pad; 12 px traffic lights, 8 px apart, 9 px in.
+- **`--chrome terminal`**: a 28 px title bar `#383838` with the tool's 16 px icon and the title in Inter 600
+  13 px; the body `#1E1E1E`, text `#E6E6E6` in Roboto Mono 13/16 (install it: the page names it, and the
+  window's width is its advance). Lines wrap at `--cols` as a terminal wraps them; a block cursor follows
+  `--prompt`, or the last character.
+- **`--chrome browser`**: the tab strip `#DFE3E8` with one tab (its favicon and `--title`, default EO Verity),
+  back, forward and reload, and the omnibox `#EEF1F5` with `--url` (default `localhost:8080`).
+- **`--chrome none`**: the screenshot alone, for a phone's, which carries its own status bar.
+
+`--tool server|dbtool|worldtool|assets|client` picks the icon (the terminal's default server, the browser's
+client). `verity-branding frame --chrome terminal --tool dbtool --title "..." --cols 100 --prompt '$ ' session.txt`
+writes `work/_frame.html` and prints its size; `tools/shot.sh` renders it at scale 1 and 2 (@2x), and
+`tools/render_all.sh frames` shows both calls.
 
 ## Rebuilding
 

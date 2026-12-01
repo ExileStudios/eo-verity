@@ -16,6 +16,9 @@ namespace {
 
 constexpr std::uint32_t kHigh = 0x80000000U;
 constexpr std::uint32_t kLow = 0x7FFFFFFFU;
+// The resource table's entry among the optional header's data directories (IMAGE_DIRECTORY_ENTRY_RESOURCE, the third;
+// 8 bytes each).
+constexpr std::size_t kResourceDirectory = std::size_t{2} * 8;
 
 std::uint64_t Align(std::uint64_t value, std::uint64_t to)
 {
@@ -79,7 +82,10 @@ struct Pe {
         throw AssetError("not a PE file: an address in no section");
     }
 
-    std::size_t resourceBase() const { return offsetOf(U32(data, directories + 2 * 8, "the data directories")); }
+    std::size_t resourceBase() const
+    {
+        return offsetOf(U32(data, directories + kResourceDirectory, "the data directories"));
+    }
 };
 
 struct Entry {
@@ -93,6 +99,7 @@ std::vector<Entry> Entries(std::string_view data, std::size_t directory)
     const std::size_t count = std::size_t{U16(data, directory + 12, "a resource directory")} +
                               U16(data, directory + 14, "a resource directory");
     std::vector<Entry> out;
+    out.reserve(count);
     for (std::size_t index = 0; index < count; ++index) {
         out.push_back({U32(data, directory + 16 + index * 8, "a resource directory"),
                        U32(data, directory + 20 + index * 8, "a resource directory")});
@@ -309,6 +316,7 @@ std::string BuildResourceSection(const ResourceTree& tree, std::uint32_t section
         }
     };
     std::vector<std::pair<const ResourceKey*, std::uint64_t>> top;
+    top.reserve(types.size());
     for (std::size_t t = 0; t < types.size(); ++t) {
         top.emplace_back(&types[t]->key, kHigh | typeAt[t]);
     }
@@ -316,6 +324,7 @@ std::string BuildResourceSection(const ResourceTree& tree, std::uint32_t section
     std::size_t flat = 0;
     for (std::size_t t = 0; t < types.size(); ++t) {
         std::vector<std::pair<const ResourceKey*, std::uint64_t>> children;
+        children.reserve(items[t].size());
         for (std::size_t i = 0; i < items[t].size(); ++i) {
             children.emplace_back(&items[t][i]->key, kHigh | itemAt[t][i]);
         }
@@ -323,6 +332,7 @@ std::string BuildResourceSection(const ResourceTree& tree, std::uint32_t section
         for (std::size_t i = 0; i < items[t].size(); ++i, ++flat) {
             const ResourceItem& item = *items[t][i];
             std::vector<std::pair<const ResourceKey*, std::uint64_t>> languages;
+            languages.reserve(item.languages.size());
             for (std::size_t l = 0; l < item.languages.size(); ++l) {
                 languages.emplace_back(&item.languages[l].language, entryAt[flat][l]);
             }
@@ -386,8 +396,8 @@ std::string PatchLibrary(std::string_view egf, const std::map<std::uint32_t, std
     PutU32(out, header + 36, 0x40000040U); // IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ, as .rsrc is
     PutU16(out, pe.pe + 6, static_cast<std::uint16_t>(pe.sections + 1));
     PutU32(out, pe.optional + 56, Narrow(Align(sectionRva + section.size(), pe.sectionAlign)));
-    PutU32(out, pe.directories + 2 * 8, sectionRva);
-    PutU32(out, pe.directories + 2 * 8 + 4, Narrow(section.size()));
+    PutU32(out, pe.directories + kResourceDirectory, sectionRva);
+    PutU32(out, pe.directories + kResourceDirectory + 4, Narrow(section.size()));
     return out;
 }
 
@@ -420,7 +430,7 @@ bool UpdateName(const std::string& name, int& library, std::uint32_t& id)
         return false;
     }
     for (std::size_t i = 0; i < 9; ++i) {
-        if (i != 3 && !std::isdigit(static_cast<unsigned char>(name[i]))) {
+        if (i != 3 && std::isdigit(static_cast<unsigned char>(name[i])) == 0) {
             return false;
         }
     }

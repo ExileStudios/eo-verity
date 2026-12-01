@@ -4,10 +4,10 @@
 // 1. verity-dbtool (CHANGELOG 1.1.0 and 1.0.1): init makes the database's folder and the password_hash column; a dump
 //    with a legacy account (no hash) and an argon2id one imports, verifies and exports to a dump that imports to the
 //    same rows, in our form and in mysqldump's (no column lists); a dump with resume-token rows imports them, and an
-//    export leaves endl_resume_tokens out; a dump, database or backup that is not there is named, and nothing is made.
-// 2. verity-server (CHANGELOG 1.0.1): a server folder without logs/ and cache/ gets them before the settings are read.
-//    The run turns both listeners off, which the settings refuse (exit code 2, "nothing to listen on"), so the server
-//    stops before it opens a port; a file named logs or cache stops it with its own message.
+//    export leaves endl_resume_tokens out; every command, run to success and to failure, ends with "exit N".
+// 2. verity-server (CHANGELOG 1.0.1): a server folder without logs/ gets one before the settings are read. The run
+//    turns both listeners off, which the settings refuse (exit code 2, "nothing to listen on"), so the server stops
+//    before it opens a port; a file named logs stops it with its own message.
 //
 // The live flows (verity-flow dbtool and folder, in verity-check --root) do the same with accounts and a token a
 // running server made, and a server that starts and listens.
@@ -16,6 +16,7 @@
 
 #include "verity/tools/Process.h"
 #include "verity/tools/Text.h"
+#include "verity/tools/TextLines.h"
 
 #include <gtest/gtest.h>
 
@@ -23,6 +24,7 @@
 #include <filesystem>
 #include <map>
 #include <regex>
+#include <set>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -39,8 +41,29 @@ using verity::flows::Row;
 using verity::flows::ToolRun;
 using verity::flows::Utf8;
 
-const fs::path kDbtool = PathOf(VERITY_DBTOOL_PROGRAM);
-const fs::path kServer = PathOf(VERITY_SERVER_PROGRAM);
+const fs::path& DbtoolProgram()
+{
+    static const fs::path path = PathOf(VERITY_DBTOOL_PROGRAM);
+    return path;
+}
+
+const fs::path& ServerProgram()
+{
+    static const fs::path path = PathOf(VERITY_SERVER_PROGRAM);
+    return path;
+}
+
+const fs::path& FlowProgram()
+{
+    static const fs::path path = PathOf(VERITY_FLOW_PROGRAM);
+    return path;
+}
+
+const fs::path& RepoRoot()
+{
+    static const fs::path path = PathOf(VERITY_SOURCE_DIR);
+    return path;
+}
 
 constexpr const char* kArgon2Hash =
     "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g";
@@ -48,11 +71,21 @@ constexpr const char* kArgon2Hash =
 // A value of a dump's INSERT: NULL, a number, or text.
 using Literal = std::variant<std::monostate, long long, std::string>;
 
-const std::vector<std::string> kTokenColumns = {"token_hash", "ident_account", "ident_character", "issued", "expires"};
-const std::vector<std::vector<Literal>> kTokens = {
-    {std::string(64, 'a'), 2LL, 5LL, 1700000000LL, 1700000300LL},
-    {std::string(64, 'b'), 1LL, 3LL, 1700000010LL, std::monostate{}},
-};
+const std::vector<std::string>& TokenColumns()
+{
+    static const std::vector<std::string> columns = {"token_hash", "ident_account", "ident_character", "issued",
+                                                     "expires"};
+    return columns;
+}
+
+const std::vector<std::vector<Literal>>& Tokens()
+{
+    static const std::vector<std::vector<Literal>> tokens = {
+        {std::string(64, 'a'), 2LL, 5LL, 1700000000LL, 1700000300LL},
+        {std::string(64, 'b'), 1LL, 3LL, 1700000010LL, std::monostate{}},
+    };
+    return tokens;
+}
 
 std::string Text(const Literal& value)
 {
@@ -74,7 +107,7 @@ std::string Insert(const std::string& table, const std::vector<std::string>& nam
         for (std::size_t i = 0; i < names.size(); ++i) {
             text += (i > 0 ? ",`" : "`") + names[i] + "`";
         }
-        text += ")";
+        text += ')';
     }
     text += " VALUES (";
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -94,6 +127,12 @@ std::string Body(const fs::path& dump)
 bool Contains(const std::string& text, const std::string& part)
 {
     return text.find(part) != std::string::npos;
+}
+
+std::string LastLine(const std::string& text)
+{
+    const std::vector<std::string> lines = verity::tools::SplitLines(text);
+    return lines.empty() ? std::string() : lines.back();
 }
 
 std::vector<Row> Rows(const fs::path& db, const std::string& table)
@@ -153,7 +192,7 @@ protected:
 
     ToolRun Tool(const std::vector<std::string>& args, const verity::tools::Environment* env = nullptr) const
     {
-        std::vector<std::string> command{Utf8(kDbtool)};
+        std::vector<std::string> command{Utf8(DbtoolProgram())};
         command.insert(command.end(), args.begin(), args.end());
         return RunProgram(command, env);
     }
@@ -199,6 +238,7 @@ protected:
                 {"password_hash", hashed},
             };
             std::vector<Literal> row;
+            row.reserve(names.size());
             for (const std::string& name : names) {
                 row.push_back(values.at(name));
             }
@@ -248,6 +288,7 @@ TEST_F(Dbtool, TheAccountsRoundTripWithAndWithoutAHash)
         EXPECT_TRUE(Contains(Ok({"verify", Utf8(dump), Utf8(db)}).out, "verify: OK"));
         const std::vector<Row> got = Rows(db, "endl_accounts");
         std::vector<std::tuple<Literal, std::string, Literal>> seen;
+        seen.reserve(got.size());
         for (const Row& row : got) {
             seen.emplace_back(Stored(row.cells.front()), WithoutTrailingSpaces(row.cells.at(1).bytes),
                               Stored(row.cells.back()));
@@ -274,23 +315,24 @@ TEST_F(Dbtool, TheResumeTokensImportAndTheExportLeavesThemOut)
         SCOPED_TRACE(withColumns ? "1.0.0's export" : "mysqldump's");
         const fs::path dump = folder_ / ("tokens-" + std::to_string(withColumns ? 1 : 0) + ".sql");
         std::string text = verity::tools::ReadFile(accounts);
-        for (const auto& token : kTokens) {
-            text += Insert("endl_resume_tokens", kTokenColumns, token, withColumns);
+        for (const auto& token : Tokens()) {
+            text += Insert("endl_resume_tokens", TokenColumns(), token, withColumns);
         }
         verity::tools::WriteFile(dump, text);
         const fs::path db = WithSuffix(dump, ".sqlite");
         Ok({"import", Utf8(dump), Utf8(db)});
         EXPECT_TRUE(Contains(Ok({"verify", Utf8(dump), Utf8(db)}).out, "verify: OK"));
-        EXPECT_EQ(Columns(db, "endl_resume_tokens"), kTokenColumns);
+        EXPECT_EQ(Columns(db, "endl_resume_tokens"), TokenColumns());
         std::vector<std::vector<Literal>> rows;
         for (const Row& row : Rows(db, "endl_resume_tokens")) {
             std::vector<Literal> values;
+            values.reserve(row.cells.size());
             for (const Cell& cell : row.cells) {
                 values.push_back(Stored(cell));
             }
             rows.push_back(std::move(values));
         }
-        EXPECT_EQ(rows, kTokens);
+        EXPECT_EQ(rows, Tokens());
         const fs::path exported = WithSuffix(dump, ".export.sql");
         Ok({"export", Utf8(db), Utf8(exported)});
         EXPECT_FALSE(Contains(verity::tools::ReadFile(exported), "endl_resume_tokens"));
@@ -298,8 +340,89 @@ TEST_F(Dbtool, TheResumeTokensImportAndTheExportLeavesThemOut)
     }
 }
 
-// --help (or -h) is a request, not a usage error: the usage on stdout, exit 0, as verity-server answers it. None of
-// the commands reads or makes a file of that name.
+// Each command, run to success and to failure, ends with "exit N": the last line of stdout, or of stderr when
+// import-eoserv --report json keeps stdout for the report. Only --version prints nothing more.
+TEST_F(Dbtool, EveryCommandEndsWithItsExitCode)
+{
+    const fs::path db = folder_ / "data" / "endless_db.sqlite";
+    const fs::path target = folder_ / "target.sqlite";
+    const fs::path source = folder_ / "eoserv.sdb";
+    const fs::path salt = folder_ / "salt.txt";
+    const fs::path dump = AccountsDump();
+    const fs::path password = folder_ / "password.txt";
+    const ToolRun made = RunProgram(
+        {Utf8(FlowProgram()), "import-source", "--out", Utf8(folder_ / "source"), "--schema", "eoserv-0.7.0"}, nullptr,
+        RepoRoot());
+    ASSERT_EQ(made.code, 0) << made.out << made.err;
+    fs::rename(folder_ / "source" / "eoserv-0.7.0.sdb", source);
+    fs::rename(folder_ / "source" / "salt.txt", salt);
+    verity::tools::WriteFile(password, "NewSecret#9\n");
+    const std::string missing = Utf8(folder_ / "missing" / "none.sqlite");
+    const auto in = [&](const char* name) { return Utf8(folder_ / name); };
+    const std::vector<std::string> eoserv{"--from",    "sqlite:" + Utf8(source), "--salt-file", Utf8(salt), "--to",
+                                          Utf8(target)};
+    const auto with = [&](std::vector<std::string> head, const std::vector<std::string>& tail) {
+        head.insert(head.end(), tail.begin(), tail.end());
+        return head;
+    };
+    // in order: each success leaves what the next one needs
+    const std::vector<std::vector<std::string>> runs{
+        {"init", Utf8(db)},
+        {"init"},
+        {"import", Utf8(dump), in("imported.sqlite")},
+        {"import", missing, in("no.sqlite")},
+        {"export", Utf8(db), in("out.sql")},
+        {"export", missing, in("no.sql")},
+        {"verify", Utf8(dump), in("imported.sqlite")},
+        {"verify", Utf8(dump), Utf8(db)},
+        {"upgrade-schema", Utf8(db)},
+        {"upgrade-schema", missing},
+        {"migrate-passwords", Utf8(db), "--backup", in("backup.sql")},
+        {"migrate-passwords", Utf8(db)},
+        {"restore-accounts", Utf8(db), in("backup.sql")},
+        {"restore-accounts", missing, missing},
+        {"setup", "--sqlite", Utf8(target)},
+        {"setup"},
+        with({"import-eoserv"}, with(eoserv, {"--accept-loss"})),
+        with({"import-eoserv"}, with(eoserv, {"--check", "--dry-run"})),
+        {"set-password", Utf8(target), "alice"},
+        {"set-password", Utf8(target), "nobody"},
+        {"ban-account", Utf8(target), "bob"},
+        {"ban-account", Utf8(target), "nobody"},
+        {"unban-account", Utf8(target), "bob"},
+        {"unban-account", Utf8(target), "nobody"},
+        {},
+        {"frobnicate"},
+    };
+    verity::tools::Environment env = verity::tools::CurrentEnvironment();
+    env["VERITY_SET_PASSWORD_FILE"] = Utf8(password);
+    std::set<std::string> succeeded;
+    std::set<std::string> failed;
+    for (const auto& args : runs) {
+        const std::string command = args.empty() ? std::string() : args.front();
+        SCOPED_TRACE(command.empty() ? "(none)" : command);
+        const ToolRun done = Tool(args, &env);
+        (done.code == 0 ? succeeded : failed).insert(command);
+        EXPECT_EQ(LastLine(done.out), "exit " + std::to_string(done.code)) << done.err;
+    }
+    // the runs above cover a success and a failure of every command
+    for (const auto& args : runs) {
+        if (!args.empty() && args.front() != "frobnicate") {
+            EXPECT_EQ(succeeded.count(args.front()), 1U) << args.front() << " never succeeded";
+            EXPECT_EQ(failed.count(args.front()), 1U) << args.front() << " never failed";
+        }
+    }
+    // --report json: stdout is the report alone, and the exit line ends stderr
+    const ToolRun report = Tool(with({"import-eoserv"}, with(eoserv, {"--check", "--report", "json"})));
+    const std::string out = verity::tools::Trim(report.out);
+    EXPECT_TRUE(!out.empty() && out.back() == '}') << out.substr(out.size() > 80 ? out.size() - 80 : 0);
+    EXPECT_EQ(LastLine(report.err), "exit " + std::to_string(report.code));
+    const std::string version = LastLine(Ok({"--version"}).out);
+    EXPECT_EQ(version.substr(0, version.find(' ')), "verity-dbtool");
+}
+
+// --help (or -h) is a request, not a usage error: the usage on stdout, exit 0, as verity-server and verity-worldtool
+// answer it. Each command's --help prints that command's usage, and none of them reads or makes a file of that name.
 TEST_F(Dbtool, HelpIsARequestAndExitsZero)
 {
     const std::vector<std::vector<std::string>> asks{{"--help"},
@@ -310,14 +433,25 @@ TEST_F(Dbtool, HelpIsARequestAndExitsZero)
                                                      {"verify", "--help", "x.sqlite"},
                                                      {"upgrade-schema", "--help"},
                                                      {"migrate-passwords", "--help"},
-                                                     {"restore-accounts", "--help", "x.sql"}};
+                                                     {"restore-accounts", "--help", "x.sql"},
+                                                     {"setup", "--help"},
+                                                     {"setup", "--sqlite", "x.sqlite", "--help"},
+                                                     {"import-eoserv", "--help"},
+                                                     {"verify-import", "--help"},
+                                                     {"set-password", "--help"},
+                                                     {"ban-account", "--help"},
+                                                     {"unban-account", "-h"}};
     for (const auto& args : asks) {
         SCOPED_TRACE(args.front() + (args.size() > 1 ? " " + args[1] : std::string()));
-        std::vector<std::string> command{Utf8(kDbtool)};
+        std::vector<std::string> command{Utf8(DbtoolProgram())};
         command.insert(command.end(), args.begin(), args.end());
         const ToolRun done = RunProgram(command, nullptr, folder_); // in the folder: a file named --help would show
         EXPECT_EQ(done.code, 0) << done.out << done.err;
         EXPECT_TRUE(Contains(done.out, "usage: verity-dbtool")) << done.out;
+        if (args.front().rfind('-', 0) != 0) {
+            EXPECT_TRUE(Contains(done.out, args.front())) << done.out;
+        }
+        EXPECT_EQ(LastLine(done.out), "exit 0");
         EXPECT_EQ(done.err, "");
     }
     EXPECT_FALSE(fs::exists(folder_ / "--help"));
@@ -328,8 +462,8 @@ TEST_F(Dbtool, HelpIsARequestAndExitsZero)
     EXPECT_TRUE(Contains(wrong.err, "usage: verity-dbtool"));
 }
 
-// A dump, database or backup that is not there: exit 5 for what the command reads, 4 for the database it changes, a
-// message naming the path, and no file made at that path or the output's.
+// A dump, database or backup that is not there: exit 5 for what the command reads, 4 for the database it changes
+// (import-eoserv's codes), a message naming the path, and no file made at that path or the output's.
 TEST_F(Dbtool, AMissingInputIsNamedAndNothingIsMade)
 {
     const fs::path db = folder_ / "endless_db.sqlite";
@@ -383,7 +517,7 @@ protected:
         }
         env["VERITY_NETWORK_TCP_ENABLED"] = "off";
         env["VERITY_NETWORK_WS_ENABLED"] = "off";
-        std::vector<std::string> command{Utf8(kServer), "--root", Utf8(root)};
+        std::vector<std::string> command{Utf8(ServerProgram()), "--root", Utf8(root)};
         command.insert(command.end(), more.begin(), more.end());
         return RunProgram(command, &env, root_);
     }

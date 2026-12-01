@@ -29,6 +29,7 @@ inline std::string Key(std::string path)
     return path;
 }
 
+// NOLINTNEXTLINE(bugprone-exception-escape): only MSVC's noexcept std::map() allocating its sentinel can throw here
 class Machine final : public Probe {
 public:
     std::map<std::string, std::string> programs; // name (no .exe) -> what its --version prints
@@ -94,10 +95,19 @@ inline std::string Joined(std::initializer_list<std::string> parts)
 inline Machine FullMachine(const std::vector<std::string>& without = {})
 {
     Machine m;
-    m.programs = {
-        {"cmake", "cmake version 3.30.0"},    {"ninja", "1.11.1"},         {"node", "v24.1.0"},
-        {"clang-cl", "clang version 21.1.0"}, {"g++", "g++ (GCC) 13.2.0"}, {"docker", "Docker version 29.0.1"},
-        {"clang", "clang version 23.1.5"}};
+    m.programs = {{"cmake", "cmake version 3.30.0"},
+                  {"ninja", "1.11.1"},
+                  {"node", "v24.1.0"},
+                  {"clang-cl", "clang version 21.1.0"},
+                  {"g++", "g++ (GCC) 13.2.0"},
+                  {"docker", "Docker version 29.0.1"},
+                  {"clang", "clang version 23.1.5"},
+                  {"clang++", "clang version 18.1.3"}};
+    // what vcpkg and its ports run (checked on Linux and macOS)
+    for (const char* tool : {"git", "curl", "zip", "unzip", "tar", "pkg-config", "make", "autoconf", "automake",
+                             "libtoolize", "glibtoolize", "perl"}) {
+        m.programs[tool] = "";
+    }
     for (const std::string& gone : without) {
         m.programs.erase(gone);
     }
@@ -120,7 +130,11 @@ inline Machine FullMachine(const std::vector<std::string>& without = {})
 // The program the server presets need, which a machine without it lacks.
 inline const char* ServerCompiler()
 {
+#if defined(__APPLE__)
+    return "clang++";
+#else
     return kWindows ? "clang-cl" : "g++";
+#endif
 }
 
 } // namespace verity::doctor::test

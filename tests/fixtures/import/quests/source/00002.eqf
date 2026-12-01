@@ -1,0 +1,48 @@
+// Made up for the world import's tests: an errand that translates with differences the report names.
+main
+{
+	questname "Errand"
+	version 1.2
+	hidden
+}
+
+state begin
+{
+	desc "Talk to the farmer"
+	action AddNpcChat(2, "Psst, over here")
+	action ShowHint("The farmer waves at you")
+	action AddNpcText(2, "Take this to the field, and say \"hello\" for me.")
+
+	rule TalkedToNpc(2) goto walk
+}
+
+state walk
+{
+	desc "Go to the field"
+	rule EnterMap(2) goto field
+}
+
+state field
+{
+	desc "Leave the field"
+	action PlaySound(3)
+	action Quake()
+	action SetState("away")
+}
+
+state away
+{
+	desc "desc"
+	rule LeaveMap(2) goto home
+}
+
+state home
+{
+	action GiveKarma(5)
+	action End()
+}
+
+state end
+{
+	action ShowHint("Errand done")
+}

@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+#
+# The server image from a release's Linux programs, with nothing compiled (docs/server/DOCKER.md, "From a release").
+# The build context named `release` is the unpacked eo-verity-VERSION-server-linux-x64.tar.gz: the same
+# verity-server and verity-dbtool that tarball ships, built by verity-release (server/docker/Dockerfile, stage
+# release-bin). The tarball ships this file in its docker/ folder, and its root .dockerignore (release-root.dockerignore
+# here) sends only what is copied below. From that docker/ folder:
+#
+#   docker build -f Dockerfile.release --build-context release=.. -t verity-server:release .
+#
+# or through Compose: docker compose -f compose.yml -f compose.release.yml up (VERITY_RELEASE_DIR names another folder).
+# The runtime is the same as Dockerfile's runtime stage.
+
+ARG UBUNTU=ubuntu:24.04
+
+FROM ${UBUNTU}
+LABEL org.opencontainers.image.title="EO Verity server (release programs)"
+# libquadmath0: gcc's quad-precision maths, which Boost's charconv (used by Boost.MySQL) links dynamically.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libquadmath0 \
+ && rm -rf /var/lib/apt/lists/*
+RUN useradd --system --uid 10001 --home-dir /srv/eo verity \
+ && mkdir -p /srv/eo \
+ && chown verity /srv/eo
+COPY --from=release --chmod=755 verity-server verity-dbtool /usr/local/bin/
+COPY --from=release config/verity.example.ini /usr/share/verity/verity.example.ini
+COPY --from=release sql/ /usr/share/verity/sql/
+WORKDIR /srv/eo
+VOLUME ["/srv/eo"]
+EXPOSE 8078 8079
+USER verity
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["verity-server", "--root", "/srv/eo"]

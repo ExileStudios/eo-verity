@@ -3,7 +3,7 @@
 //
 //   verity-test --only server [-- --preset NAME --jobs N --list]
 //
-//   1. cmake configure and build of one preset (windows-clang on Windows, linux-clang elsewhere).
+//   1. cmake configure and build of one preset (windows-clang, linux-clang or macos-clang).
 //   2. ctest on that build, without the suites that open a socket or start a server (kExcluded; verity-check's gate
 //      runs them on every preset): the compat runtime against the C++Builder 5 measurements, the server's new code,
 //      the original units' rules, world_tests, the whole server in the test process driven through its packets, and

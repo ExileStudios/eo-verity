@@ -323,6 +323,7 @@ std::string SqliteSchema(const std::vector<Table>& tables)
         }
         const bool singleAutoKey = autoColumns == 1 && !t.primaryKey.empty() && t.primaryKey[0] == autoColumn->name;
         std::vector<std::string> lines;
+        lines.reserve(t.columns.size() + 1);
         for (const Column& c : t.columns) {
             lines.push_back(SqliteColumn(c, singleAutoKey));
         }
@@ -359,11 +360,13 @@ std::string MysqlSchema(const std::vector<Table>& tables)
         "-- The tables of endless_db for MariaDB/MySQL, as the original created them (docs/server/SCHEMA.md).", ""};
     for (const Table& t : tables) {
         std::vector<std::string> lines;
+        lines.reserve(t.columns.size() + 1);
         for (const Column& c : t.columns) {
             lines.push_back(MysqlColumn(c));
         }
         if (!t.primaryKey.empty()) {
             std::vector<std::string> quoted;
+            quoted.reserve(t.primaryKey.size());
             for (const std::string& p : t.primaryKey) {
                 quoted.push_back("`" + p + "`");
             }

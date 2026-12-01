@@ -10,7 +10,9 @@ namespace {
 
 using namespace verity::clientdev::dfm;
 
-const std::string kForm = R"(object MainForm: TMainForm
+const std::string& FormText()
+{
+    static const std::string text = R"(object MainForm: TMainForm
   Left = 386
   BorderStyle = bsNone
   Caption = 'Endless Online'
@@ -36,6 +38,8 @@ const std::string kForm = R"(object MainForm: TMainForm
   end
 end
 )";
+    return text;
+}
 
 std::string GenerateOf(const std::string& text)
 {
@@ -56,7 +60,7 @@ bool Has(const std::string& text, const std::string& part)
 
 TEST(ClientDevDfm, ComponentsAreCreatedInOrderAndOwnedByTheForm)
 {
-    const std::string code = GenerateOf(kForm);
+    const std::string code = GenerateOf(FormText());
     const std::size_t first = code.find("form.Caps1 = form.InsertComponent(std::make_unique<TDDSCaps>(&form));");
     const std::size_t second = code.find("form.Desc1 = form.InsertComponent(std::make_unique<TDDSurfaceDesc>(&form));");
     ASSERT_NE(first, std::string::npos);
@@ -66,7 +70,7 @@ TEST(ClientDevDfm, ComponentsAreCreatedInOrderAndOwnedByTheForm)
 
 TEST(ClientDevDfm, PropertiesSetsReferencesAndFlags)
 {
-    const std::string code = GenerateOf(kForm);
+    const std::string code = GenerateOf(FormText());
     EXPECT_TRUE(Has(code, "form.BorderStyle = bsNone;"));
     EXPECT_TRUE(Has(code, "form.Caption = \"Endless Online\";"));
     EXPECT_TRUE(Has(code, "form.ClientHeight = 488;"));
@@ -81,14 +85,14 @@ TEST(ClientDevDfm, PropertiesSetsReferencesAndFlags)
 
 TEST(ClientDevDfm, DesignOnlyPropertiesAreNotEmitted)
 {
-    const std::string code = GenerateOf(kForm);
+    const std::string code = GenerateOf(FormText());
     EXPECT_FALSE(Has(code, "Left"));
     EXPECT_FALSE(Has(code, "OldCreateOrder"));
 }
 
 TEST(ClientDevDfm, EventsBindToFormMethodsAndOnCreateRunsLast)
 {
-    const std::string code = GenerateOf(kForm);
+    const std::string code = GenerateOf(FormText());
     EXPECT_TRUE(Has(code, "form.OnCreate = Handler(form, &TMainForm::FormCreate);"));
     EXPECT_TRUE(Has(code, "form.client->OnRead = Handler(form, &TMainForm::clientRead);"));
     EXPECT_LT(code.find("*reference = &form;"), code.find("InsertComponent"));
@@ -98,7 +102,7 @@ TEST(ClientDevDfm, EventsBindToFormMethodsAndOnCreateRunsLast)
 TEST(ClientDevDfm, UnknownPropertyStopsTheBuild)
 {
     try {
-        GenerateOf(Replaced(kForm, "  Port = 8078\n", "  Port = 8078\n  Service = 'x'\n"));
+        GenerateOf(Replaced(FormText(), "  Port = 8078\n", "  Port = 8078\n  Service = 'x'\n"));
         FAIL() << "an unknown property was emitted";
     } catch (const DfmError& error) {
         EXPECT_TRUE(Has(error.what(), "client.Service")) << error.what();
@@ -107,12 +111,12 @@ TEST(ClientDevDfm, UnknownPropertyStopsTheBuild)
 
 TEST(ClientDevDfm, ReferenceToMissingComponentStopsTheBuild)
 {
-    EXPECT_THROW(GenerateOf(Replaced(kForm, "SCaps = Caps1", "SCaps = Nowhere")), DfmError);
+    EXPECT_THROW(GenerateOf(Replaced(FormText(), "SCaps = Caps1", "SCaps = Nowhere")), DfmError);
 }
 
 TEST(ClientDevDfm, UnbalancedDfmIsAnError)
 {
-    EXPECT_THROW(Parse(kForm.substr(0, kForm.rfind("end"))), DfmError);
+    EXPECT_THROW(Parse(FormText().substr(0, FormText().rfind("end"))), DfmError);
 }
 
 std::string Short(const std::string& text)
@@ -153,7 +157,7 @@ std::string Set(const std::vector<std::string>& names)
     return out + std::string(1, '\0');
 }
 
-// kForm as the IDE saves it in binary (TPF0), behind the 16-bit resource header a .dfm file carries.
+// FormText() as the IDE saves it in binary (TPF0), behind the 16-bit resource header a .dfm file carries.
 std::string BinaryForm()
 {
     const std::string caps = Obj("TDDSCaps", "Caps1",
@@ -185,7 +189,7 @@ TEST(ClientDevBinaryDfm, ABinaryDfmReadsAsItsText)
     EXPECT_TRUE(Has(text, "object MainForm: TMainForm"));
     EXPECT_TRUE(Has(text, "  Caption = 'Endless Online'"));
     EXPECT_TRUE(Has(text, "    Caps_ = [ddscaps_primarysurface, ddscaps_videomemory]"));
-    EXPECT_EQ(GenerateOf(text), GenerateOf(kForm));
+    EXPECT_EQ(GenerateOf(text), GenerateOf(FormText()));
 }
 
 TEST(ClientDevBinaryDfm, StringsAreQuotedAsTheTextDfmWritesThem)

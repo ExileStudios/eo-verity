@@ -106,6 +106,7 @@ TEST(ToolsPackageTest, The0028StepWithASiteServer)
     ASSERT_EQ(done.code, 0) << done.output;
     EXPECT_EQ(root.read("site/assets/config/setup.ini"), "Host=play.example.org\nPort=8079\n");
     EXPECT_TRUE(root.has("site/assets/verity/startup/menu.pack"));
+    EXPECT_NE(done.output.find("\nexit 0"), std::string::npos);
 }
 
 TEST(CommandLineTest, UsageErrorsAreExit2AndFailuresExit1)
@@ -121,9 +122,11 @@ TEST(CommandLineTest, UsageErrorsAreExit2AndFailuresExit1)
                                                {"stray"}}) {
         EXPECT_EQ(RunTool(program, wrong).code, 2) << wrong.front();
     }
-    const tools::ProcessOutput site = RunTool(program, {"--site-server", "eo.example.org:8078", "--from", "x"});
+    const tools::ProcessOutput site =
+        RunTool(program, {"--site-server", "game2.endless-online.com:8078", "--from", "x"});
     EXPECT_EQ(site.code, 1);
-    EXPECT_NE(site.output.find("verity-assets: --site-server: the port must be 1-65535 and not 8078"),
+    EXPECT_NE(site.output.find("verity-assets: --site-server: game2.endless-online.com is an official Endless Online "
+                               "server; name your own server"),
               std::string::npos)
         << site.output;
     EXPECT_EQ(RunTool(program, {"--version", "0.0.28", "--update", "x", "--from", "y"}).code, 1);

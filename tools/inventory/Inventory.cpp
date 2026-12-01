@@ -567,6 +567,7 @@ std::vector<std::string> Source::borland() const
     all.insert(all.end(), headers.begin(), headers.end());
     const std::vector<fs::path> files = SortedByName(std::move(all));
     std::vector<std::string> texts;
+    texts.reserve(files.size());
     for (const fs::path& f : files) {
         texts.push_back(Read(f));
     }

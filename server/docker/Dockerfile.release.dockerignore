@@ -1,0 +1,3 @@
+# Dockerfile.release takes its files from the build context named release; this folder sends nothing (it can
+# hold secrets/).
+*

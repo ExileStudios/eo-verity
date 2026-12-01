@@ -46,7 +46,7 @@ std::int32_t I32At(const std::string& bytes, std::size_t at, const fs::path& pat
     }
     std::uint32_t value = 0;
     for (std::size_t i = 4; i-- > 0;) {
-        value = value << 8 | static_cast<unsigned char>(bytes[at + i]);
+        value = value << 8U | static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at + i]));
     }
     return static_cast<std::int32_t>(value);
 }
@@ -63,7 +63,9 @@ Ink Draw(const Face& face, int width)
         for (int y = 0; y < glyph.rows; ++y) {
             for (int x = 0; x < glyph.width; ++x) {
                 const int column = pen + glyph.left + x;
-                if (glyph.pixels[static_cast<std::size_t>(y * glyph.width + x)] != 0 && column >= 0 && column < width &&
+                const std::size_t pixel =
+                    (static_cast<std::size_t>(y) * static_cast<std::size_t>(glyph.width)) + static_cast<std::size_t>(x);
+                if (glyph.pixels[pixel] != 0 && column >= 0 && column < width &&
                     static_cast<std::size_t>(y) < rows.size()) {
                     rows[static_cast<std::size_t>(y)][static_cast<std::size_t>(column)] = true;
                 }
@@ -78,7 +80,7 @@ void Chunk(std::string& out, std::string_view kind, std::string_view body)
 {
     auto big = [&](std::uint32_t value) {
         for (int shift = 24; shift >= 0; shift -= 8) {
-            out += static_cast<char>((value >> shift) & 0xFF);
+            out += static_cast<char>((value >> static_cast<unsigned>(shift)) & 0xFFU);
         }
     };
     big(static_cast<std::uint32_t>(body.size()));
@@ -244,7 +246,7 @@ std::string Png(const std::vector<std::vector<Rgb>>& pixels)
     std::string header;
     for (const std::uint32_t value : {width, height}) {
         for (int shift = 24; shift >= 0; shift -= 8) {
-            header += static_cast<char>((value >> shift) & 0xFF);
+            header += static_cast<char>((value >> static_cast<unsigned>(shift)) & 0xFFU);
         }
     }
     header.append({8, 2, 0, 0, 0}); // 8 bits, RGB, deflate, no filter, no interlace
@@ -266,7 +268,7 @@ int CompareCommand(const std::vector<std::string>& arguments)
         if ((arguments[i] == "--png" || arguments[i] == "--json") && i + 1 < arguments.size()) {
             fs::path& target = arguments[i] == "--png" ? png : json; // before path() moves past the option
             target = path();
-        } else if (arguments[i].rfind("-", 0) != 0 && folders.size() < 2) {
+        } else if (arguments[i].rfind('-', 0) != 0 && folders.size() < 2) {
             folders.emplace_back(reinterpret_cast<const char8_t*>(arguments[i].c_str()));
         } else {
             throw std::invalid_argument(usage);

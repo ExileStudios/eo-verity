@@ -1,0 +1,8 @@
+# Shipped as .dockerignore at the root of the eo-verity-VERSION-server-linux-x64 folder (verity-release), where it
+# is the build context `release` of Dockerfile.release. Only what that image copies is sent to the builder, never
+# docker/secrets/ or anything else an operator keeps in the folder.
+*
+!verity-server
+!verity-dbtool
+!config/verity.example.ini
+!sql
