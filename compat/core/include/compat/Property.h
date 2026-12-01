@@ -20,7 +20,9 @@ public:
         return *this;
     }
 
-    Property& operator=(const Property& other)
+    // `a->X = b->X` reads b's getter and calls a's setter, as the VCL did: a self-assignment runs both too, with the
+    // setter's side effects, so it is not skipped.
+    Property& operator=(const Property& other) // NOLINT(bugprone-unhandled-self-assignment): the VCL's semantics
     {
         (owner_->*Set)(static_cast<T>(other));
         return *this;

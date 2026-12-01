@@ -26,6 +26,12 @@ public:
 // Players on one map; each needs a socket stand-in for its id.
 class OnlinePlayers : public ::testing::Test {
 protected:
+    OnlinePlayers() = default;
+    OnlinePlayers(const OnlinePlayers&) = delete;
+    OnlinePlayers(OnlinePlayers&&) = delete;
+    OnlinePlayers& operator=(const OnlinePlayers&) = delete;
+    OnlinePlayers& operator=(OnlinePlayers&&) = delete;
+
     Player* add(int id, int map)
     {
         sockets_.push_back(std::make_unique<TCustomWinSocket>(nullptr, std::make_shared<NoConnection>(), id));

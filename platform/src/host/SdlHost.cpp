@@ -14,9 +14,11 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 
 namespace verity::host {
 
@@ -43,6 +45,67 @@ unsigned ShiftFromModifiers(SDL_Keymod modifiers, SDL_MouseButtonFlags buttons)
         shift |= kShiftMiddle;
     return shift;
 }
+
+#if !defined(__EMSCRIPTEN__)
+// Windows-1252 text (the game's) as UTF-8 (SDL's): 0x80-0x9F through the code page's table, the rest as Latin-1; the
+// five bytes the code page leaves undefined as U+FFFD.
+std::string Utf8FromWindows1252(const std::string& text)
+{
+    static constexpr std::array<std::uint16_t, 32> kHigh = {
+        0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+        0x2039, 0x0152, 0xFFFD, 0x017D, 0xFFFD, 0xFFFD, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
+        0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0xFFFD, 0x017E, 0x0178};
+    std::string out;
+    out.reserve(text.size());
+    for (const char c : text) {
+        const auto byte = static_cast<unsigned char>(c);
+        const std::uint32_t code = byte >= 0x80 && byte < 0xA0 ? kHigh[byte - 0x80] : byte;
+        if (code < 0x80) {
+            out += static_cast<char>(code);
+        } else if (code < 0x800) {
+            out += static_cast<char>(0xC0 | (code >> 6));
+            out += static_cast<char>(0x80 | (code & 0x3F));
+        } else {
+            out += static_cast<char>(0xE0 | (code >> 12));
+            out += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (code & 0x3F));
+        }
+    }
+    return out;
+}
+
+// A message box over the window, its buttons as given, `default_button` on Enter and `cancel_button` on Escape;
+// returns the button pressed (the cancel button when the box could not be shown or was closed).
+int ShowBox(SDL_Window* window, const std::string& title, const std::string& text,
+            const std::vector<std::string>& buttons, int default_button, int cancel_button)
+{
+    const std::string title_utf8 = Utf8FromWindows1252(title);
+    const std::string text_utf8 = Utf8FromWindows1252(text);
+    std::vector<std::string> captions;
+    captions.reserve(buttons.size());
+    for (const std::string& caption : buttons)
+        captions.push_back(Utf8FromWindows1252(caption));
+    std::vector<SDL_MessageBoxButtonData> data(buttons.size());
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+        const int id = static_cast<int>(i);
+        data[i].buttonID = id;
+        data[i].text = captions[i].c_str();
+        data[i].flags = (id == default_button ? SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT : 0U) |
+                        (id == cancel_button ? SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT : 0U);
+    }
+    SDL_MessageBoxData box{};
+    box.flags = SDL_MESSAGEBOX_INFORMATION;
+    box.window = window;
+    box.title = title_utf8.c_str();
+    box.message = text_utf8.c_str();
+    box.numbuttons = static_cast<int>(data.size());
+    box.buttons = data.data();
+    int pressed = -1;
+    if (SDL_ShowMessageBox(&box, &pressed) && pressed >= 0)
+        return pressed;
+    return cancel_button;
+}
+#endif
 
 int ButtonIndex(Uint8 sdl_button)
 {
@@ -291,8 +354,9 @@ bool SDLCALL StampKeyEvents(void*, SDL_Event* event)
 
 SdlHost::SdlHost(const Options& options) : options_(options)
 {
-#if !defined(__EMSCRIPTEN__)
-    // Natively the window is never shown: SDL's offscreen driver (or dummy) only.
+#if !defined(__EMSCRIPTEN__) && !defined(VERITY_DESKTOP_CLIENT)
+    // Natively the window is never shown: SDL's offscreen driver (or dummy) only. The desktop client opens the
+    // player's own window and sound device instead (CreateDesktopWindow).
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, options.native_video_driver.c_str());
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
 #endif
@@ -306,7 +370,11 @@ SdlHost::SdlHost(const Options& options) : options_(options)
     InstallWakeListeners();
     SDL_SetEventFilter(StampKeyEvents, nullptr);
 #endif
+#if defined(VERITY_DESKTOP_CLIENT)
+    CreateDesktopWindow();
+#else
     window_ = SDL_CreateWindow("Endless Online", kWindowWidth, kWindowHeight, 0);
+#endif
     if (!window_) {
         error_ = SDL_GetError();
         return;
@@ -351,10 +419,79 @@ SdlHost::~SdlHost()
         SaveFrame(options_.screenshot_path);
     if (audio_)
         SDL_DestroyAudioStream(audio_);
+#if !defined(__EMSCRIPTEN__)
+    if (texture_)
+        SDL_DestroyTexture(texture_);
+    if (renderer_)
+        SDL_DestroyRenderer(renderer_);
+#endif
     if (window_)
         SDL_DestroyWindow(window_);
     SDL_Quit();
 }
+
+#if defined(VERITY_DESKTOP_CLIENT)
+std::string SdlHost::DefaultDataFolder(const std::string& program)
+{
+    const char* base = SDL_GetBasePath(); // ends with the separator; owned by SDL
+    const std::string name = std::filesystem::path(program).filename().string();
+    const bool k = name.find("0.3.29k") != std::string::npos;
+    return std::string(base ? base : "") + (k ? "data-0.3.29k" : "data-0.0.28");
+}
+
+void SdlHost::ShowStartupError(const std::string& title, const std::string& text)
+{
+    const char* driver = SDL_getenv("SDL_VIDEODRIVER");
+    const std::string video = driver ? driver : "";
+    if (video == "offscreen" || video == "dummy")
+        return;
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), text.c_str(), nullptr);
+}
+
+// The desktop client's window: the 640 x 480 picture at the largest whole-number scale that fits the display (the
+// original's pixels, each shown as a square of screen pixels, nothing blurred), resizable, letterboxed at whole
+// numbers. The game sees 640 x 480 whatever the window's size (input is mapped back, PollEvents).
+void SdlHost::CreateDesktopWindow()
+{
+    int scale = 1;
+    SDL_Rect usable{};
+    if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable)) {
+        constexpr int kMargin = 64; // the window's frame and caption
+        while (kWindowWidth * (scale + 1) <= usable.w - kMargin && kWindowHeight * (scale + 1) <= usable.h - kMargin)
+            ++scale;
+    }
+#if defined(__APPLE__)
+    // macOS sizes a window in points, and a Retina display has two pixels to a point. Without a back buffer of the
+    // display's own pixels macOS would stretch the point-sized picture with a smoothing filter; with it the integer
+    // scale below counts in pixels, so each game pixel stays a square of the display's pixels (pointer events are
+    // mapped back through the renderer, which knows the density: PollEvents).
+    constexpr SDL_WindowFlags kWindowFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#else
+    constexpr SDL_WindowFlags kWindowFlags = SDL_WINDOW_RESIZABLE;
+#endif
+    window_ = SDL_CreateWindow("Endless Online", kWindowWidth * scale, kWindowHeight * scale, kWindowFlags);
+    if (!window_)
+        return;
+    SDL_SetWindowMinimumSize(window_, kWindowWidth, kWindowHeight);
+    renderer_ = SDL_CreateRenderer(window_, nullptr);
+    if (renderer_) {
+        texture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, kWindowWidth,
+                                     kWindowHeight);
+        if (texture_) {
+            SDL_SetTextureScaleMode(texture_, SDL_SCALEMODE_NEAREST);
+            SDL_SetRenderLogicalPresentation(renderer_, kWindowWidth, kWindowHeight,
+                                             SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+        } else {
+            SDL_DestroyRenderer(renderer_);
+            renderer_ = nullptr;
+        }
+    }
+    // Boxes need someone to answer them: never under SDL's offscreen or dummy drivers (an unattended run).
+    const char* driver = SDL_GetCurrentVideoDriver();
+    const std::string video = driver ? driver : "";
+    shows_boxes_ = video != "offscreen" && video != "dummy";
+}
+#endif
 
 std::uint64_t SdlHost::NowMs()
 {
@@ -420,6 +557,20 @@ std::vector<Event> SdlHost::PollEvents()
 #endif
     SDL_Event sdl;
     while (SDL_PollEvent(&sdl)) {
+#if !defined(__EMSCRIPTEN__)
+        // The desktop client's window shows the picture scaled: its pointer events in game pixels, as the original's
+        // client area had them, and a move outside the picture (the letterbox) is not the game's.
+        if (renderer_) {
+            SDL_ConvertEventToRenderCoordinates(renderer_, &sdl);
+            if (sdl.type == SDL_EVENT_MOUSE_MOTION &&
+                (sdl.motion.x < 0 || sdl.motion.y < 0 || sdl.motion.x >= kWindowWidth || sdl.motion.y >= kWindowHeight))
+                continue;
+            if (sdl.type == SDL_EVENT_MOUSE_BUTTON_DOWN || sdl.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+                sdl.button.x = std::clamp(sdl.button.x, 0.0F, static_cast<float>(kWindowWidth - 1));
+                sdl.button.y = std::clamp(sdl.button.y, 0.0F, static_cast<float>(kWindowHeight - 1));
+            }
+        }
+#endif
         Event event;
         event.time_ms = sdl.common.timestamp > start_ns_ ? (sdl.common.timestamp - start_ns_) / SDL_NS_PER_MS : 0;
         const SDL_MouseButtonFlags buttons = SDL_GetMouseState(nullptr, nullptr);
@@ -491,6 +642,9 @@ std::vector<Event> SdlHost::PollEvents()
         if (event.type == EventType::kMouseDown || event.type == EventType::kMouseUp ||
             event.type == EventType::kMouseMove)
             RecordPointer(static_cast<int>(event.type), event.x, event.y, event.button);
+#endif
+#if !defined(__EMSCRIPTEN__)
+    PlaySteps(events);
 #endif
     if (options_.exit_after_ms > 0 && NowMs() >= options_.exit_after_ms && !exit_requested_) {
         exit_requested_ = true;
@@ -564,8 +718,9 @@ void SdlHost::Present(const gfx::PixelBuffer& frame, const gfx::Rect& area)
 #else
 void SdlHost::Present(const gfx::PixelBuffer& frame, const gfx::Rect& area)
 {
-    SDL_Surface* surface = SDL_GetWindowSurface(window_);
-    if (!surface)
+    // The window's own surface, unless the desktop client's renderer shows the frame (a window has one or the other).
+    SDL_Surface* surface = renderer_ ? nullptr : SDL_GetWindowSurface(window_);
+    if (!surface && !renderer_)
         return;
     if (!last_frame_ || last_frame_->width() != kWindowWidth || last_frame_->height() != kWindowHeight)
         last_frame_ = std::make_unique<gfx::PixelBuffer>(kWindowWidth, kWindowHeight, gfx::kFormatXrgb32);
@@ -578,6 +733,15 @@ void SdlHost::Present(const gfx::PixelBuffer& frame, const gfx::Rect& area)
             last_frame_->Set(x, y,
                              same ? raw : gfx::FromColorRef(gfx::ToColorRef(raw, frame.format()), gfx::kFormatXrgb32));
         }
+    if (renderer_) {
+        SDL_UpdateTexture(texture_, nullptr, last_frame_->data(), last_frame_->pitch());
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, SDL_ALPHA_OPAQUE);
+        SDL_RenderClear(renderer_);
+        SDL_RenderTexture(renderer_, texture_, nullptr, nullptr);
+        SDL_RenderPresent(renderer_);
+        ++frames_presented_;
+        return;
+    }
     SDL_Surface* source = SDL_CreateSurfaceFrom(kWindowWidth, kWindowHeight, SDL_PIXELFORMAT_XRGB8888,
                                                 last_frame_->data(), last_frame_->pitch());
     if (source) {
@@ -608,6 +772,9 @@ void SdlHost::ShowMessage(const std::string& title, const std::string& text)
     std::fprintf(stderr, "[%s] %s\n", title.c_str(), text.c_str());
 #if defined(__EMSCRIPTEN__)
     EM_ASM({ alert(UTF8ToString($0)); }, text.c_str());
+#else
+    if (shows_boxes_)
+        ShowBox(window_, title, text, {"OK"}, 0, 0);
 #endif
 }
 
@@ -624,12 +791,41 @@ int SdlHost::AskMessage(const std::string& title, const std::string& text, const
         return PageAskMessage(title.c_str(), text.c_str(), captions.c_str(), default_button, cancel_button);
     }
 #endif
+#if !defined(__EMSCRIPTEN__)
+    // The desktop client on a real display: the box, with the original's buttons, its default on Enter and its
+    // cancel on Escape. The game's text is Windows-1252; SDL takes UTF-8.
+    if (shows_boxes_ && !buttons.empty()) {
+        std::fprintf(stderr, "[%s] %s\n", title.c_str(), text.c_str());
+        return ShowBox(window_, title, text, buttons, default_button, cancel_button);
+    }
+#endif
     (void)buttons;
     (void)cancel_button;
     // Natively no box is shown (the program runs without a window of its own): the default button answers.
     ShowMessage(title, text);
     return default_button;
 }
+
+#if !defined(__EMSCRIPTEN__)
+// The steps due by now (VERITY_STEPS): their input joins this poll's, their shots are saved.
+void SdlHost::PlaySteps(std::vector<Event>& events)
+{
+    const std::uint64_t now = NowMs();
+    while (next_step_ < options_.steps.size() && options_.steps[next_step_].at_ms <= now) {
+        const ScriptedInput& step = options_.steps[next_step_++];
+        if (step.kind == ScriptedInput::Kind::kShot) {
+            if (!options_.shots_folder.empty() && !SaveFrame(options_.shots_folder + "/" + step.shot))
+                std::fprintf(stderr, "verity: steps: could not save %s\n", step.shot.c_str());
+            continue;
+        }
+        Event event = step.event;
+        event.time_ms = now;
+        if (event.type == EventType::kCloseRequested)
+            exit_requested_ = true;
+        events.push_back(event);
+    }
+}
+#endif
 
 bool SdlHost::SaveFrame(const std::string& path) const
 {

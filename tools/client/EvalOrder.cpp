@@ -13,6 +13,8 @@
 #include <random>
 #include <set>
 #include <stdexcept>
+#include <system_error>
+#include <utility>
 
 namespace verity::clientdev::evalorder {
 
@@ -32,30 +34,51 @@ int probe(int i, int* a, S& s)
     return j + k + f(s.Next(), s.Next());
 }
 )";
-const std::set<int> kProbeClang = {6, 7, 8};
-const std::set<int> kProbeGcc = {6, 7, 8};
-const std::set<int> kProbeQuery = {9, 10};
+const std::set<int>& ProbeClang()
+{
+    static const std::set<int> probeClang = {6, 7, 8};
+    return probeClang;
+}
+const std::set<int>& ProbeGcc()
+{
+    static const std::set<int> probeGcc = {6, 7, 8};
+    return probeGcc;
+}
+const std::set<int>& ProbeQuery()
+{
+    static const std::set<int> probeQuery = {9, 10};
+    return probeQuery;
+}
 
 // Members named like getters that change state: they stay in the query.
-const std::vector<std::string> kStatefulGetters = {"IsActionDelayElapsed", "CanAct",           "IsRequestDelayDone",
-                                                   "IsFullRedrawPending",  "CountDrawError",   "ReadPost",
-                                                   "CancelDrag",           "CancelCast",       "CancelPath",
-                                                   "GetTotalWeight",       "ReadHeader",       "ReadMapChecksum",
-                                                   "ReadMapName",          "ReadSlotValue",    "GetType",
-                                                   "GetGraphic",           "GetSubItemGraphic"};
+const std::vector<std::string>& StatefulGetters()
+{
+    static const std::vector<std::string> statefulGetters = {
+        "IsActionDelayElapsed", "CanAct",           "IsRequestDelayDone",
+        "IsFullRedrawPending",  "CountDrawError",   "ReadPost",
+        "CancelDrag",           "CancelCast",       "CancelPath",
+        "GetTotalWeight",       "ReadHeader",       "ReadMapChecksum",
+        "ReadMapName",          "ReadSlotValue",    "GetType",
+        "GetGraphic",           "GetSubItemGraphic"};
+    return statefulGetters;
+}
 constexpr const char* kGetterPattern = "::(Get|Is|Has|Can|Read|data|size|begin|end|c_str|Count|Length|SubString|ToInt|"
                                        "Pos|Trim|LowerCase|UpperCase|operator)[A-Za-z_]*$";
 
 // Reviewed query matches (unit, the start of the matched line's text): each operand is a pure function of its
 // arguments, so the order cannot change the result. Client::DeobfuscateString (Packetcontrols.cpp) reads only its
 // argument.
-const std::vector<std::pair<std::string, std::string>> kReviewed = {
-    {"Packetproces.cpp",
-     "MainForm->animation->interface_controller->chat->AddLocalMessage(ChatIcon_Lookup, CHAT_COLOR_DEFAULT,"},
-    {"Sys_keyboard.cpp", "String played_text = IntToStr(hours) +"},
-    {"Sys_keyboard.cpp", "MainForm->animation->interface_controller->chat->AddLocalMessage(ChatIcon_Lookup,"},
-    {"Sys_keyboard.cpp", "MainForm->net_client->DeobfuscateString("},
-};
+const std::vector<std::pair<std::string, std::string>>& ReviewedSites()
+{
+    static const std::vector<std::pair<std::string, std::string>> reviewedSites = {
+        {"Packetproces.cpp",
+         "MainForm->animation->interface_controller->chat->AddLocalMessage(ChatIcon_Lookup, CHAT_COLOR_DEFAULT,"},
+        {"Sys_keyboard.cpp", "String played_text = IntToStr(hours) +"},
+        {"Sys_keyboard.cpp", "MainForm->animation->interface_controller->chat->AddLocalMessage(ChatIcon_Lookup,"},
+        {"Sys_keyboard.cpp", "MainForm->net_client->DeobfuscateString("},
+    };
+    return reviewedSites;
+}
 
 #ifdef _WIN32
 constexpr bool kWindows = true;
@@ -272,7 +295,7 @@ public:
         }
         for (const std::string standard : {"-std:c++20", "-std:c++14"}) {
             const std::set<int> got = scan(entries[0].head, probe, standard);
-            const std::set<int> want = standard == "-std:c++14" ? kProbeClang : std::set<int>{8};
+            const std::set<int> want = standard == "-std:c++14" ? ProbeClang() : std::set<int>{8};
             if (!Contains(got, want)) {
                 throw std::runtime_error("clang probe (" + standard + "): expected lines " + Sorted(want) + ", got " +
                                          Sorted(got));
@@ -321,9 +344,9 @@ public:
         const std::vector<std::vector<std::string>> modes = {{}, {"-fstrong-eval-order=none"}};
         for (const auto& mode : modes) {
             const std::set<int> got = scan(probe, mode, false);
-            if (!Contains(got, kProbeGcc)) {
+            if (!Contains(got, ProbeGcc())) {
                 throw std::runtime_error("gcc probe [" + (mode.empty() ? std::string() : "'" + mode[0] + "'") +
-                                         "]: expected lines " + Sorted(kProbeGcc) + ", got " + Sorted(got));
+                                         "]: expected lines " + Sorted(ProbeGcc()) + ", got " + Sorted(got));
             }
         }
         std::vector<std::string> units;
@@ -385,18 +408,19 @@ public:
         for (const auto& [number, text] : scan(probe)) {
             got.insert(number);
         }
-        if (!Contains(got, kProbeQuery)) {
-            throw std::runtime_error("query probe: expected lines " + Sorted(kProbeQuery) + ", got " + Sorted(got));
+        if (!Contains(got, ProbeQuery())) {
+            throw std::runtime_error("query probe: expected lines " + Sorted(ProbeQuery()) + ", got " + Sorted(got));
         }
         std::vector<std::string> findings;
         for (const Entry& entry : entries) {
             const std::string unit = Basename(entry.source);
             for (const auto& [number, text] : scan(entry.source)) {
-                const bool reviewed = std::any_of(kReviewed.begin(), kReviewed.end(), [&](const auto& site) {
-                    return unit == site.first && text.starts_with(site.second);
-                });
-                findings.push_back(std::string("query") + (reviewed ? " (reviewed)" : "") + ": " + unit + ":" +
-                                   std::to_string(number) + ": " + text);
+                const bool reviewed =
+                    std::any_of(ReviewedSites().begin(), ReviewedSites().end(),
+                                [&](const auto& site) { return unit == site.first && text.starts_with(site.second); });
+                std::string finding = reviewed ? "query (reviewed): " : "query: ";
+                finding.append(unit).append(":").append(std::to_string(number)).append(": ").append(text);
+                findings.push_back(finding);
             }
         }
         return findings;
@@ -450,7 +474,7 @@ fs::path NewWorkFolder()
 std::string QueryText(int maxArguments)
 {
     std::string stateful;
-    for (const std::string& name : kStatefulGetters) {
+    for (const std::string& name : StatefulGetters()) {
         stateful += (stateful.empty() ? "\"" : ", \"") + name + "\"";
     }
     const std::string member =
@@ -503,13 +527,24 @@ int Command(const std::vector<std::string>& args, const fs::path& repo)
     std::fflush(stdout);
     std::vector<std::string> findings;
     const fs::path work = NewWorkFolder();
-    struct Removed {
-        fs::path folder;
+    class Removed {
+    public:
+        explicit Removed(fs::path folder) : folder_(std::move(folder)) {}
+        Removed(const Removed&) = delete;
+        Removed& operator=(const Removed&) = delete;
+        Removed(Removed&&) = delete;
+        Removed& operator=(Removed&&) = delete;
         ~Removed()
         {
-            std::error_code ignored;
-            fs::remove_all(folder, ignored);
+            try {
+                std::error_code ignored;
+                fs::remove_all(folder_, ignored);
+            } catch (const std::exception&) { // NOLINT(bugprone-empty-catch): a folder left behind is only clutter
+            }
         }
+
+    private:
+        fs::path folder_;
     } removed{work};
     const std::string probe = Native(work / "probe.cpp");
     tools::WriteFile(probe, kProbe);

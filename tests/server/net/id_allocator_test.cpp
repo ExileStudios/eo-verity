@@ -36,7 +36,9 @@ TEST(IdAllocator, IssuesEveryIdOnceUpToTheLimitThenFails)
     std::set<int> seen;
     for (int i = 0; i < IdAllocator::kLastId; ++i) {
         const auto id = ids.acquire();
-        ASSERT_TRUE(id.has_value());
+        if (!id.has_value()) {
+            FAIL() << "no id at " << i;
+        }
         ASSERT_GE(*id, 1);
         ASSERT_LE(*id, IdAllocator::kLastId);
         ASSERT_TRUE(seen.insert(*id).second) << *id;

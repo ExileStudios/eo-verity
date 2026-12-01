@@ -813,12 +813,12 @@ void Npcs::SortByPosition()
         swapped = false;
         for (int i = 0; i < (int)(GetCount() - 1); i++)
         {
-            int swap;
+            INT_PTR swap;
             if (npcs[i]->y == npcs[i + 1]->y)
             {
                 if (npcs[i]->x > npcs[i + 1]->x)
                 {
-                    swap = (int)npcs[i];
+                    swap = (INT_PTR)npcs[i];
                     npcs[i] = npcs[i + 1];
                     npcs[i + 1] = (Npc *)swap;
                     swapped = true;
@@ -826,7 +826,7 @@ void Npcs::SortByPosition()
             }
             if (npcs[i]->y > npcs[i + 1]->y)
             {
-                swap = (int)npcs[i];
+                swap = (INT_PTR)npcs[i];
                 npcs[i] = npcs[i + 1];
                 npcs[i + 1] = (Npc *)swap;
                 swapped = true;

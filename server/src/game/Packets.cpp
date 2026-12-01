@@ -6158,6 +6158,7 @@ void Packets::MysqlCallback_Dispatch(mySQLtask *query_result)
         PacketReader_Init(query_result->data, EO_GetBreakByte(EO_BREAK_BYTE));
         String login_account = mysql_controls->Db_SanitizeString(PacketReader_GetBreakString());
         String login_password = mysql_controls->Db_SanitizeString(PacketReader_GetBreakString());
+        verity::port::CheckImportedPassword(GUI->myquery, query_result->data, login_password); // A-IMPORTPW
         if (GUI->myquery->RecordCount < 1)
         {
             Client_SendEncoded(player, AC_RESULT, OP_LOGIN,

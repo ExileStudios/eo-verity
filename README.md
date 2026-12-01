@@ -1,4 +1,4 @@
-<p align="center"><img src="branding/readme-banner.svg" alt="EO Verity" width="100%"></p>
+<p align="center"><img src="branding/readme-banner.svg" alt="EO Verity. Play: in your browser on any device, or download for Windows, macOS or Linux. Host a server: Windows, macOS, Linux, Docker, LXC." width="100%"></p>
 
 # EO Verity
 
@@ -13,7 +13,9 @@ change the game code needed is recorded with its reason and the test that proves
 
 - **Play in the browser.** The client runs as WebAssembly in current Chrome, Edge, Firefox and Safari, with nothing
   to install.
-- **Run the server anywhere.** Windows, Linux or [Docker](docs/server/DOCKER.md), with SQLite or MariaDB/MySQL.
+- **Or play on the desktop.** Clients for Windows, Linux and macOS, each with both game versions.
+- **Run the server anywhere.** Windows, macOS, Linux, [Docker](docs/server/DOCKER.md) or an
+  [LXC container](docs/server/LXC.md) (Proxmox VE, Incus), with SQLite or MariaDB/MySQL.
 - **Two game versions.** 0.0.28 and 0.3.29K are each supported, chosen by a server setting, with drop-in
   presets: base 0.0.28, base 0.3.29K and extended 0.3.29K.
 - **Phones and tablets.** Touch controls, plus buttons that open the phone's keyboard and hold Shift.
@@ -25,7 +27,7 @@ change the game code needed is recorded with its reason and the test that proves
 
 | You want to | Start here |
 | --- | --- |
-| **Run a server** for yourself or for players | Download the packages from [Releases](../../releases): a server package (Windows or Linux), the web package (the page you host for players) and the tools package (it prepares your game data for that page). Each has a `QUICKSTART.md`; the full guide is [docs/OPERATING.md](docs/OPERATING.md). |
+| **Run a server** for yourself or for players | Download the packages from [Releases](../../releases): a server package (Windows, macOS or Linux), the web package (the page you host for players) and the tools package (it prepares your game data for that page). Each has a `QUICKSTART.md`; the full guide is [docs/OPERATING.md](docs/OPERATING.md). |
 | **Develop** on the code | Build `verity-doctor` and `verity-test`, then run them (below). |
 | **Play** on a server someone runs | [PLAYING.md](PLAYING.md) |
 
@@ -38,14 +40,15 @@ build/bootstrap/bin/verity-doctor       # what the tests need: present, missing 
 build/bootstrap/bin/verity-test         # builds once, runs the server's and client's tests, ends with a summary
 ```
 
-Run them from the repository's root. The bootstrap build needs only CMake and a C++ compiler (on Windows, Visual
-Studio finds its own). `verity-test` needs no game data, no browser and no special prompt (it loads Visual Studio's
-environment itself). It runs the server's `ctest` suite too, all but the tests that open a socket or start a process.
-The first build downloads pinned, hash-checked dependencies; after that it needs no network. On a fresh clone the
-first run takes about 11 minutes, later runs about 2. Before it configures anything, `verity-test` checks the tools as
-`verity-doctor` does and stops with the fix if one is missing (such as `clang-cl` not on `PATH`); if an earlier build
-folder's cache names a compiler that is no longer there, it says so, and `verity-test --fresh` configures that folder
-from the start. The browser and release tests are separate; [AGENTS.md](AGENTS.md) says when to run them.
+Run them from the repository's root. The bootstrap build needs only CMake and a C++ compiler (on Windows, Visual Studio
+finds its own). `verity-test` needs no game data, no browser
+and no special prompt (it loads Visual Studio's environment itself). It runs the server's `ctest` suite too, all but the
+tests that open a socket or start a process. The first build downloads pinned, hash-checked dependencies; after that it
+needs no network. On a fresh clone the first run takes about 11 minutes, later runs about 2. Before it configures
+anything, `verity-test` checks the tools as `verity-doctor` does and stops with the fix if one is missing (such as
+`clang-cl` not on `PATH`); if an earlier build folder's cache names a compiler that is no longer there, it says so, and
+`verity-test --fresh` configures that folder from the start. The browser and release tests are separate;
+[AGENTS.md](AGENTS.md) says when to run them.
 
 ## Supported versions
 
@@ -107,6 +110,7 @@ To run and serve what you built, see [docs/OPERATING.md](docs/OPERATING.md#run).
 | [docs/OPERATING.md](docs/OPERATING.md) | running a server and a site: setup, TLS, game versions, releases |
 | [docs/server/CONFIG.md](docs/server/CONFIG.md) | every server setting |
 | [docs/server/BUILD.md](docs/server/BUILD.md), [docs/server/DOCKER.md](docs/server/DOCKER.md) | building the server, and running it in Docker |
+| [docs/server/LXC.md](docs/server/LXC.md) | the LXC template, on Proxmox VE or Incus |
 | [client/README.md](client/README.md) | building the client, its data and its checks |
 | [docs/server/ADAPTATIONS.md](docs/server/ADAPTATIONS.md) | each change to the original server code, with its reason and test |
 | [docs/client/ADAPTATIONS.md](docs/client/ADAPTATIONS.md) | each change to the original client code, with its reason and test |

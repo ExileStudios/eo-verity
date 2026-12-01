@@ -178,7 +178,9 @@ std::string Client::Tick()
         std::chrono::duration_cast<std::chrono::microseconds>(now - std::chrono::system_clock::from_time_t(seconds))
             .count();
     const long long hundredths =
-        (static_cast<long long>(local.tm_hour) * 3600 + local.tm_min * 60 + local.tm_sec) * 100 + micros / 10000;
+        (static_cast<long long>(local.tm_hour) * 3600 + static_cast<long long>(local.tm_min) * 60 + local.tm_sec) *
+            100 +
+        micros / 10000;
     return Encoded(hundredths, 3);
 }
 

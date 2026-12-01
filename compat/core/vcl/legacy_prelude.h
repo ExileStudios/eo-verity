@@ -39,8 +39,12 @@
 
 #if !defined(_WIN32)
 // <filesystem> declares a two-argument remove(), which the remove(path) macro below would break in any file of the
-// same build (the server's tests among them) that includes it after this prelude.
+// same build (the server's tests among them) that includes it after this prelude. The one-argument members
+// std::list::remove and std::forward_list::remove would break the same way: libc++ (macOS) includes <forward_list>
+// from headers libstdc++ keeps it out of.
 #include <filesystem>
+#include <forward_list>
+#include <list>
 #include <unistd.h>
 #define fopen(path, mode) compat::PathFopen(path, mode)
 #define remove(path) compat::PathRemove(path)

@@ -195,7 +195,7 @@ bool KeyBoard::UpdateWalkDirection()
 bool KeyBoard::HandleMenuKeys()
 {
     unsigned int clip_handle;
-    int clip_text;
+    INT_PTR clip_text;
     unsigned int clip_memory;
     if (MainForm->animation->GetScreenMode() != ScreenMode_Menu)
         return true;
@@ -236,7 +236,7 @@ bool KeyBoard::HandleMenuKeys()
             {
                 clip_handle = (unsigned int)Clipboard()->GetAsHandle(CF_TEXT);
                 clip_memory = clip_handle;
-                clip_text = (int)GlobalLock((void *)clip_memory);
+                clip_text = (INT_PTR)GlobalLock((void *)clip_memory);
                 pasted = (char *)clip_text;
                 GlobalUnlock((void *)clip_memory);
             }
@@ -452,7 +452,7 @@ bool KeyBoard::HandleMenuKeys()
 bool KeyBoard::HandleGameKeys()
 {
     unsigned int clip_handle;
-    int clip_text;
+    INT_PTR clip_text;
     unsigned int clip_memory;
     if (MainForm->animation->GetScreenMode() != ScreenMode_Game)
         return true;
@@ -675,7 +675,7 @@ bool KeyBoard::HandleGameKeys()
                         {
                             clip_handle = (unsigned int)Clipboard()->GetAsHandle(CF_TEXT);
                             clip_memory = clip_handle;
-                            clip_text = (int)GlobalLock((void *)clip_memory);
+                            clip_text = (INT_PTR)GlobalLock((void *)clip_memory);
                             pasted = (char *)clip_text;
                             GlobalUnlock((void *)clip_memory);
                         }

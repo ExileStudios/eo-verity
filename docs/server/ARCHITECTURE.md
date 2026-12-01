@@ -3,7 +3,7 @@
 The port runs the 0.0.28 GameServer's own game code, unchanged except for the hunks listed in ADAPTATIONS.md. It
 runs on a small portable runtime that stands in for the parts of C++ Builder 5 the code was written against: VCL,
 BDE, ScktComp and the Borland RTL. Everything below `server/src/game` is the original. Everything else exists so
-that code runs on Windows, Linux and Docker, from clang, MSVC and gcc, and behaves as it did under BCB5.
+that code runs on Windows, Linux, macOS and Docker, from clang, MSVC and gcc, and behaves as it did under BCB5.
 
 ## Layers
 
@@ -16,7 +16,7 @@ that code runs on Windows, Linux and Docker, from clang, MSVC and gcc, and behav
 | database | `server/src/db/` | The `Db` interface behind `TQuery`: SQLite (default) or MariaDB/MySQL. The game's SQL text is unchanged. On SQLite, `MysqlDialect` translates the MySQL 4/5 text the statements use (S-SQL), and `Sqlite.cpp` registers the MySQL functions and collation they need (`ENCODE`/`DECODE` from `MysqlCrypt`, `MYSQL_CI`, ...). `PasswordStore` and `security/` hold the opt-in password hashing. |
 | resume | `server/src/resume/` | The seamless reconnect for WebSocket clients (A-RESUME, PROTOCOL-EXT.md). WebSocket text frames carry its messages, which the game never sees. It issues and checks tokens (stored as SHA-256 in `endl_resume_tokens`) and the content ids. A valid resume grants one password-free LOGIN to the token's account; the units reach it through `verity::port` (`vcl/PortResume.cpp`). |
 | application | `server/src/app/` | `main.cpp` builds the runtime in the order `Application->CreateForm` did, then runs the loop. `Settings` reads `config/verity.ini` (CONFIG.md). `Timers` is the `TTimer` stand-in (S-TIMER). `Console` replaces the window. `Seh` turns access violations into the exceptions BCB5 raised (S-AV). `ZeroedHeap` makes every allocation start zeroed, as the BCB5 heap's fresh pages did (S-UNINIT). `TestHooks` is the lockstep replay's control surface, in test builds only. |
-| tools | `server/src/tools/`, `tools/` | `verity-dbtool` (init, import/export/verify a MySQL dump, upgrade-schema, migrate-passwords, restore-accounts). The developer tools: `verity-check` (the gate, tools/check), `verity-flow` (tools/flows: the live flows, `verity-flow packets`, `verity-flow replay`, `verity-flow fuzz`). |
+| tools | `server/src/tools/`, `server/tools/` | `verity-dbtool` (init, import/export/verify a MySQL dump, upgrade-schema, migrate-passwords, restore-accounts). The live flows, the packet tests, the fuzzer and the lockstep replay: `verity-flow` (tools/flows). C++ developer tools in `tools/`: `verity-check` (the gate). |
 
 ## Threads
 
@@ -63,7 +63,7 @@ The server folder has the original's layout: `config/`, `maps/`, `pub/`, `quests
 - The original files are read as they were, including `server.ini`, whose MySQL keys are read and not used.
 - Port-only settings (listeners, the database backend, TLS, proxies, opt-in fixes) live in `config/verity.ini` and
   can be overridden by `VERITY_*` environment variables (CONFIG.md).
-- The schema is the original's MySQL script, from which the SQLite version is derived (SCHEMA.md).
+- The schema is the original's MySQL script, from which the SQLite and MariaDB versions are derived (SCHEMA.md).
 
 ## Behaviour decisions
 
@@ -85,5 +85,5 @@ The server folder has the original's layout: `config/`, `maps/`, `pub/`, `quests
   - `test.*` console commands drive it. They exist only in that build.
 - **`verity-flow packets`:** runs the normal build against fixed packet files, including trace-confirmed ones taken from
   the oracle runs.
-- **`verity-check`:** runs the whole gate in order: format, builds and tests on each compiler, packet
+- **`verity-check`** (tools/check)**:** runs the whole gate in order: format, builds and tests on each compiler, packet
   tests and replays.

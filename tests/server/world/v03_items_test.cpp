@@ -8,12 +8,14 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 namespace verity::test {
 namespace {
 
 // The items, by id: 1 static (type 0), 2 a transformation to skin 2 (type 5), 3 a skill book of spell 1 (type 7),
 // 4 a title certificate (type 28), 5 a hair tool to style 5 (type 29), 6 a shaver (type 29, spec value 0).
-enum Item { kStatic = 1, kTransform, kBook, kCertificate, kHairTool, kShaver };
+enum Item : std::uint8_t { kStatic = 1, kTransform, kBook, kCertificate, kHairTool, kShaver };
 
 World::Options Items()
 {
@@ -30,7 +32,12 @@ World::Options Items()
     return o;
 }
 
-const std::map<std::string, std::string> kHeld{{"invblob", "1:2:2:1:3:1:4:1:5:1:6:2:EOF"}, {"title", "Ann's;X"}};
+const std::map<std::string, std::string>& heldItems()
+{
+    static const std::map<std::string, std::string> fields{{"invblob", "1:2:2:1:3:1:4:1:5:1:6:2:EOF"},
+                                                           {"title", "Ann's;X"}};
+    return fields;
+}
 
 std::string n(int value, int width)
 {
@@ -63,7 +70,7 @@ std::string ShownTitle(InGame& p)
 TEST(WorldV03Items, EachZeroThreeTypeDoesWhatTheClientShowsAndAStaticItemIsKept)
 {
     World world(Items());
-    InGame p = Join(world, "items", kHeld, 0, 3, 29);
+    InGame p = Join(world, "items", heldItems(), 0, 3, 29);
     EXPECT_EQ(ShownTitle(p), "Ann'sX") << "A-V03-TITLE: as saved, without the ';'";
 
     EXPECT_TRUE(Only(Use(p, AC_DO, n(kStatic, 2)), OP_ITEM, AC_RESULT).empty()) << "a static item: no reply";
@@ -113,7 +120,7 @@ TEST(WorldV03Items, EachZeroThreeTypeDoesWhatTheClientShowsAndAStaticItemIsKept)
 TEST(WorldV03Items, AZeroZeroPlayerGetsTheOriginalsCutTitleAndADroppedConnectionForAStaticItem)
 {
     World world(Items());
-    InGame p = Join(world, "oldie", kHeld);
+    InGame p = Join(world, "oldie", heldItems());
     EXPECT_EQ(ShownTitle(p), "annsx");
     Use(p, AC_DO, n(kStatic, 2));
     p.client->during(kActionGapTicks * 4);

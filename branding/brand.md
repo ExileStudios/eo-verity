@@ -28,7 +28,8 @@ never add glows, bevels or drop shadows to the mark itself.
 | `favicon.svg`, `favicon-16.png`, `favicon-32.png` | browser tab; simplified mark (no serifs, flat colour, thicker moon) |
 | `apple-touch-icon.svg` → `apple-touch-icon-180.png` | iOS home screen (full-bleed square; iOS rounds it) |
 | `icon-maskable.svg` → `icon-maskable-512.png` | PWA `purpose: "maskable"`; artwork sits inside the 80% safe circle |
-| `readme-banner.svg` | top of README; a self-contained navy card, fine in GitHub light and dark themes |
+| `readme-banner.svg` | top of README; a self-contained navy card over the Play / Host strip, fine in GitHub light and dark themes |
+| `play-host-strip.svg` | the Play / Host strip alone, 1280 wide, for the social preview's foot |
 | `social-1280x640.png` | GitHub social preview, Discord/OG image |
 | `icons/<tool>/` | product icons: SVG, PNG 16/24/32/48/256, Windows `.ico` |
 
@@ -53,6 +54,26 @@ never add glows, bevels or drop shadows to the mark itself.
   drawn wordmark. Don't separate the V from the moon or move the V out of the cradle.
 - Don't put the stars on the transparent mark. They belong to the tile, banner and social backgrounds only.
 
+## Play / Host strip
+
+The README banner, the social preview and the release header end in a band that says where the game runs, in this
+wording exactly:
+
+- **PLAY**: In your browser on any device, / or download: Windows · macOS · Linux
+- **HOST A SERVER**: Windows · macOS · Linux / Docker · LXC
+
+Each pitch is an icon-family badge (play: the client's gold with a globe; host: verity-server's jade with its server
+rack) beside a gold label in tracked capitals and two silver lines. The band is the night deepened (`#060A1C` at 55%)
+under a gold hairline that fades out at both ends, with a faint divider between the pitches.
+
+The words are set in **Inter** (OFL), the face of the social preview's tagline: the labels in SemiBold, the lines in
+Medium, with Inter's own variants cv08 (a capital I with serifs) and cv05 (a lowercase l with a tail), so I, l and 1
+never look alike. They are set as paths from Inter's outlines, so no SVG needs the font. Never hand-draw letters for
+it.
+
+Platforms are named in words only: never the Apple, Windows, Linux (Tux), Docker or Proxmox logos, or anything
+imitating them. Each claim is proven before it goes on the strip.
+
 ## Product icon family
 
 The crescent+V never changes. Each program gets **one tile colour and one accent badge**
@@ -73,6 +94,16 @@ hue pair from the same lightness band, never navy or gold.
 
 ## Screenshot frame
 
-Navy mat (2.2% of the width, at least 24 px), 1 px moon-gold hairline at 32% opacity, and a footer
-strip with a caption on the left and the horizontal wordmark on the right. The screenshot is never
-scaled, cropped or covered.
+A shot looks like a genuine window screenshot: the window a desktop shows it in, on a transparent page,
+with no caption, wordmark, mat or border of ours. The screenshot itself is never scaled, cropped or covered.
+
+- **The window** (terminal and browser): 10 px corner radius; a three-layer shadow (a 0.5 px edge at 55%,
+  0 22 56 at 42%, 0 6 16 at 22%) inside a 56 px transparent pad; 12 px traffic lights, 8 px apart, 9 px in.
+- **A terminal**: a 28 px title bar `#383838` with the program's 16 px icon and the title in Inter 600 13 px; the
+  body `#1E1E1E`, text `#E6E6E6` in Roboto Mono 13/16. Lines wrap as a terminal wraps them; a block cursor follows
+  the prompt, or the last character.
+- **A browser**: the tab strip `#DFE3E8` with one tab (its favicon and the page's title, default EO Verity), back,
+  forward and reload, and the omnibox `#EEF1F5` with the address (default `localhost:8080`).
+- **No window**: the screenshot alone, for a phone's, which carries its own status bar.
+
+The icon is the program's: by default verity-server's in a terminal, the client's in a browser.

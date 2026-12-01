@@ -208,11 +208,13 @@ EndpointVerdict CheckEndpoint(std::string_view host, int port, GuardPolicy polic
 {
     if (host.empty())
         return EndpointVerdict::EmptyHost;
+    if (IsOfficialHost(host))
+        return EndpointVerdict::OfficialHost;
     if (!IsValidHost(host))
         return EndpointVerdict::InvalidHost;
     if (port < kMinPort || port > kMaxPort)
         return EndpointVerdict::PortOutOfRange;
-    if (port == kForbiddenPort)
+    if (port == kForbiddenPort && !DialsPort8078(policy))
         return EndpointVerdict::ForbiddenPort;
     switch (policy) {
     case GuardPolicy::Operator:
@@ -238,9 +240,11 @@ const char* DescribeVerdict(EndpointVerdict verdict)
     case EndpointVerdict::PortOutOfRange:
         return "port out of range";
     case EndpointVerdict::ForbiddenPort:
-        return "port 8078 is never dialled";
+        return "this build never dials port 8078";
     case EndpointVerdict::HostNotAllowed:
         return "this build only connects to this machine (and, in the play build, a private LAN address)";
+    case EndpointVerdict::OfficialHost:
+        return "the official Endless Online servers are never dialled";
     }
     return "unknown verdict";
 }

@@ -1,6 +1,7 @@
 #include "verity/tools/Child.h"
 
 #include <algorithm>
+#include <cmath>
 #include <condition_variable>
 #include <deque>
 #include <fstream>
@@ -20,6 +21,11 @@
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <libproc.h>
+#include <mach/kern_return.h>
+#include <mach/mach_time.h>
+#endif
 #endif
 
 namespace verity::tools {
@@ -67,7 +73,7 @@ struct Pipe {
 
 std::chrono::milliseconds Milliseconds(Duration d)
 {
-    return std::chrono::milliseconds(static_cast<long long>(std::max(0.0, d.count()) * 1000.0 + 0.5));
+    return std::chrono::milliseconds(std::llround(std::max(0.0, d.count()) * 1000.0));
 }
 
 } // namespace
@@ -97,9 +103,9 @@ namespace {
 
 void ReadAll(HANDLE handle, Pipe& pipe)
 {
-    std::vector<char> buffer(1 << 14);
+    std::vector<char> buffer(std::size_t{1} << 14U);
     DWORD got = 0;
-    while (::ReadFile(handle, buffer.data(), static_cast<DWORD>(buffer.size()), &got, nullptr) && got > 0) {
+    while (::ReadFile(handle, buffer.data(), static_cast<DWORD>(buffer.size()), &got, nullptr) != FALSE && got > 0) {
         pipe.Add(std::string_view(buffer.data(), got));
     }
     pipe.End();
@@ -111,7 +117,7 @@ void MakePipe(win32::Handle& childEnd, win32::Handle& parentEnd, bool childReads
     SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE readEnd = nullptr;
     HANDLE writeEnd = nullptr;
-    if (!CreatePipe(&readEnd, &writeEnd, &inherit, 0)) {
+    if (CreatePipe(&readEnd, &writeEnd, &inherit, 0) == FALSE) {
         throw std::runtime_error("cannot make a pipe: " + win32::SystemMessage(GetLastError()));
     }
     childEnd.reset(childReads ? readEnd : writeEnd);
@@ -155,9 +161,9 @@ ChildProcess::ChildProcess(const std::vector<std::string>& arguments, const Chil
     InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
     std::vector<unsigned char> attributes(size);
     auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.data());
-    if (!InitializeProcThreadAttributeList(list, 1, 0, &size) ||
-        !UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), nullptr,
-                                   nullptr)) {
+    if (InitializeProcThreadAttributeList(list, 1, 0, &size) == FALSE ||
+        UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, static_cast<void*>(inherited),
+                                  sizeof(inherited), nullptr, nullptr) == FALSE) {
         throw std::runtime_error("cannot set up the child's handles: " + win32::SystemMessage(GetLastError()));
     }
     STARTUPINFOEXW startup{};
@@ -177,7 +183,7 @@ ChildProcess::ChildProcess(const std::vector<std::string>& arguments, const Chil
                        folder.empty() ? nullptr : folder.c_str(), &startup.StartupInfo, &info);
     const DWORD startError = GetLastError();
     DeleteProcThreadAttributeList(list);
-    if (!started) {
+    if (started == FALSE) {
         throw std::runtime_error("cannot run " + arguments[0] + ": " + win32::SystemMessage(startError));
     }
     state_->process.reset(info.hProcess);
@@ -194,8 +200,8 @@ bool ChildProcess::Write(std::string_view bytes)
 {
     while (!bytes.empty()) {
         DWORD wrote = 0;
-        if (state_->input.get() == nullptr ||
-            !::WriteFile(state_->input.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &wrote, nullptr)) {
+        if (state_->input.get() == nullptr || ::WriteFile(state_->input.get(), bytes.data(),
+                                                          static_cast<DWORD>(bytes.size()), &wrote, nullptr) == FALSE) {
             return false;
         }
         bytes.remove_prefix(wrote);
@@ -241,11 +247,11 @@ std::optional<Duration> ChildProcess::CpuTime() const
     FILETIME exited{};
     FILETIME kernel{};
     FILETIME user{};
-    if (!GetProcessTimes(state_->process.get(), &created, &exited, &kernel, &user)) {
+    if (GetProcessTimes(state_->process.get(), &created, &exited, &kernel, &user) == FALSE) {
         return std::nullopt;
     }
     const auto ticks = [](const FILETIME& t) {
-        return (static_cast<unsigned long long>(t.dwHighDateTime) << 32) | t.dwLowDateTime;
+        return (static_cast<unsigned long long>(t.dwHighDateTime) << 32U) | t.dwLowDateTime;
     };
     return Duration(static_cast<double>(ticks(kernel) + ticks(user)) / 1e7); // 100 ns ticks
 }
@@ -410,8 +416,29 @@ long long ChildProcess::pid() const
     return static_cast<long long>(state_->pid);
 }
 
+#if defined(__APPLE__)
+// proc_pid_rusage's user and system times, in Mach absolute time units (nanoseconds on Intel, not on Apple
+// Silicon): mach_timebase_info's ratio makes them nanoseconds.
+std::optional<Duration> ChildProcess::CpuTime() const
+{
+    if (state_->exitCode) {
+        return std::nullopt;
+    }
+    rusage_info_v2 usage{};
+    if (proc_pid_rusage(state_->pid, RUSAGE_INFO_V2, reinterpret_cast<rusage_info_t*>(&usage)) != 0) {
+        return std::nullopt;
+    }
+    mach_timebase_info_data_t timebase{};
+    if (mach_timebase_info(&timebase) != KERN_SUCCESS || timebase.denom == 0) {
+        return std::nullopt;
+    }
+    const double ticks = static_cast<double>(usage.ri_user_time) + static_cast<double>(usage.ri_system_time);
+    return Duration(ticks * static_cast<double>(timebase.numer) / static_cast<double>(timebase.denom) / 1e9);
+}
+#else
 // /proc/PID/stat: utime and stime, the 14th and 15th fields, in clock ticks; the 2nd field, the program's name in
-// parentheses, may hold blanks, so the count starts after its closing parenthesis.
+// parentheses, may hold blanks, so the count starts after its closing parenthesis. A system without /proc (a BSD)
+// gives none.
 std::optional<Duration> ChildProcess::CpuTime() const
 {
     if (state_->exitCode) {
@@ -435,6 +462,7 @@ std::optional<Duration> ChildProcess::CpuTime() const
     }
     return Duration(static_cast<double>(user + system) / static_cast<double>(hz));
 }
+#endif
 
 #endif
 

@@ -52,7 +52,8 @@ std::string quoted(const std::string& value)
 std::string nextAddress()
 {
     static int n = 0;
-    return "10.7." + std::to_string(++n / 250) + "." + std::to_string(n % 250 + 1);
+    ++n;
+    return "10.7." + std::to_string(n / 250) + "." + std::to_string(n % 250 + 1);
 }
 
 } // namespace
@@ -84,8 +85,11 @@ std::string Column(World& world, int characterId, const std::string& column)
         db->open();
         const auto result =
             db->query("SELECT " + column + " FROM endl_characters WHERE ident = " + std::to_string(characterId));
-        if (!result->rows.empty() && !result->rows[0].empty() && result->rows[0][0]) {
-            return *result->rows[0][0];
+        if (!result->rows.empty() && !result->rows[0].empty()) {
+            const auto& cell = result->rows[0][0];
+            if (cell) {
+                return *cell;
+            }
         }
     } catch (const std::exception& e) {
         ADD_FAILURE() << column << ": " << e.what();
@@ -181,10 +185,12 @@ View Refresh(World& world, InGame& p)
 
 std::vector<Packet> Step(World& world, InGame& p, int direction, int fromX, int fromY)
 {
+    const int toX = fromX + kStepX[direction];
+    const int toY = fromY + kStepY[direction];
     p.client->send(OP_MOVE, AC_SET,
                    eo::EncodeNumber(static_cast<unsigned long>(direction), 1) + ActionClock() +
-                       eo::EncodeNumber(static_cast<unsigned long>(fromX + kStepX[direction]), 1) +
-                       eo::EncodeNumber(static_cast<unsigned long>(fromY + kStepY[direction]), 1));
+                       eo::EncodeNumber(static_cast<unsigned long>(toX), 1) +
+                       eo::EncodeNumber(static_cast<unsigned long>(toY), 1));
     (void)world;
     return p.client->during(kActionGapTicks);
 }

@@ -16,7 +16,10 @@ using verity::tools::ToolMain;
 std::string contents(std::FILE* f)
 {
     std::fflush(f);
-    std::rewind(f);
+    if (std::fseek(f, 0, SEEK_SET) != 0) {
+        ADD_FAILURE() << "the stream does not seek";
+        return {};
+    }
     std::string out;
     for (int c = std::fgetc(f); c != EOF; c = std::fgetc(f)) {
         out += static_cast<char>(c);
@@ -33,6 +36,8 @@ struct Streams {
     }
     Streams(const Streams&) = delete;
     Streams& operator=(const Streams&) = delete;
+    Streams(Streams&&) = delete;
+    Streams& operator=(Streams&&) = delete;
     std::FILE* out;
     std::FILE* err;
 };

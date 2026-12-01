@@ -1,16 +1,21 @@
-// Port settings the adapted units read (ADAPTATIONS.md A-LICENCE, A-PWHASH, A-RESUME, A-STEPSYNC, A-VERSIONS). Set
-// once by the application from config/verity.ini.
+// Port settings the adapted units read (ADAPTATIONS.md A-IMPORTPW, A-LICENCE, A-PWHASH, A-RESUME, A-STEPSYNC,
+// A-VERSIONS). Set once by the application from config/verity.ini.
 #pragma once
 
+#include <cstddef>
 #include <ctime>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace System {
 class AnsiString;
 }
 namespace Scktcomp {
 class TCustomWinSocket;
+}
+namespace Dbtables {
+class TQuery;
 }
 
 namespace verity::port {
@@ -78,6 +83,28 @@ AnsiString PasswordHashAssignment(const AnsiString& password);
 // `upgradedHash` receives the new PHC string; otherwise it is left empty.
 bool PasswordMatches(const AnsiString& typed, const AnsiString& legacyDecoded, const AnsiString& storedHash,
                      AnsiString& upgradedHash);
+
+// --- A-IMPORTPW: a password carried from EOSERV or etheos (docs/server/EOSERV_IMPORT.md 2.3), checked once. ---
+
+// The carried passwords verity-server read from endl_import_passwords at start-up (accounts with no hash yet).
+struct ImportedPassword {
+    int ident = 0;
+    std::string account;
+    std::string scheme;
+    std::string salt;
+    std::string stored;
+};
+void SetImportedPasswords(const std::vector<ImportedPassword>& passwords);
+std::size_t ImportedPasswordCount();
+// The login callback, before its checks: `query` holds the account's row (its ident and password_hash), `packet`
+// the LOGIN packet as the client sent it (the account, a break, the password as the player typed it, before the
+// original's sanitising) and `sanitized` the password the original goes on with. When the account has no
+// password_hash and a carried password, and the typed one is the one the source server stored, the very next
+// PasswordMatches (a few lines on, in the same callback) is true and gives the Argon2id of `sanitized` (the
+// original's rule, as for every argon2id password) as the hash to write. The carried password stays until a login
+// finds that hash written (a login refused after the password check writes none).
+// Under legacy, and for every other account, it does nothing.
+void CheckImportedPassword(Dbtables::TQuery* query, const AnsiString& packet, const AnsiString& sanitized);
 
 // --- A-RESUME: seamless reconnect for WebSocket clients (docs/server/PROTOCOL-EXT.md). With [network] resume = off,
 // or for a client that never sent `hello` (every TCP client), each is a no-op and ResumeGranted is false. ---

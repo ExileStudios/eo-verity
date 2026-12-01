@@ -20,14 +20,14 @@ constexpr std::size_t kRecord = 20 * kBlock;
 
 void PutU16(std::string& out, std::uint32_t value)
 {
-    out += static_cast<char>(value & 0xFF);
-    out += static_cast<char>((value >> 8) & 0xFF);
+    out += static_cast<char>(value & 0xFFU);
+    out += static_cast<char>((value >> 8U) & 0xFFU);
 }
 
 void PutU32(std::string& out, std::uint32_t value)
 {
-    PutU16(out, value & 0xFFFF);
-    PutU16(out, value >> 16);
+    PutU16(out, value & 0xFFFFU);
+    PutU16(out, value >> 16U);
 }
 
 std::uint32_t U16At(std::string_view bytes, std::size_t at)
@@ -36,12 +36,12 @@ std::uint32_t U16At(std::string_view bytes, std::size_t at)
         throw ArchiveError("the archive is cut short");
     }
     return static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at])) |
-           static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at + 1])) << 8;
+           static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at + 1])) << 8U;
 }
 
 std::uint32_t U32At(std::string_view bytes, std::size_t at)
 {
-    return U16At(bytes, at) | U16At(bytes, at + 2) << 16;
+    return U16At(bytes, at) | U16At(bytes, at + 2) << 16U;
 }
 
 std::uint32_t Size32(std::size_t size)
@@ -84,12 +84,12 @@ bool IsAscii(std::string_view text)
     return std::all_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80; });
 }
 
-// An octal number field of `digits` bytes: digits - 1 octal digits, then NUL (tarfile's itn for the ustar range).
+// An octal number field of `digits` bytes: digits - 1 octal digits, then NUL (the ustar range).
 std::string Octal(std::uint64_t value, std::size_t digits)
 {
     std::string out(digits - 1, '0');
-    for (std::size_t i = digits - 1; i-- > 0 && value != 0; value >>= 3) {
-        out[i] = static_cast<char>('0' + (value & 7));
+    for (std::size_t i = digits - 1; i-- > 0 && value != 0; value >>= 3U) {
+        out[i] = static_cast<char>('0' + (value & 7U));
     }
     if (value != 0) {
         throw ArchiveError("a number too large for a ustar field");
@@ -97,7 +97,7 @@ std::string Octal(std::uint64_t value, std::size_t digits)
     return out + '\0';
 }
 
-// One ustar header block: the fields tarfile's _create_header writes for a member with no owner, link or device.
+// One ustar header block: the fields ustar holds for a member with no owner, link or device.
 std::string UstarHeader(std::string_view name, unsigned mode, std::uint64_t size, std::int64_t mtime, char type)
 {
     std::string block(kBlock, '\0');
@@ -112,7 +112,7 @@ std::string UstarHeader(std::string_view name, unsigned mode, std::uint64_t size
         }
     }
     block.replace(0, std::min<std::size_t>(ascii.size(), 100), ascii, 0, 100);
-    block.replace(100, 8, Octal(mode & 07777, 8));
+    block.replace(100, 8, Octal(mode & 07777U, 8));
     block.replace(108, 8, Octal(0, 8));
     block.replace(116, 8, Octal(0, 8));
     block.replace(124, 12, Octal(size, 12));
@@ -144,7 +144,7 @@ void Pad(std::string& out, std::size_t unit)
     }
 }
 
-// A member's header, with a pax header before it when ustar cannot hold its name (tarfile's create_pax_header).
+// A member's header, with a pax header before it when ustar cannot hold its name.
 void AddMember(std::string& out, const std::string& name, unsigned mode, std::string_view data, std::int64_t mtime,
                char type)
 {
@@ -176,7 +176,7 @@ std::string Inflated(std::string_view data, int windowBits, bool members)
         throw ArchiveError("zlib: cannot start inflating");
     }
     std::string out;
-    std::array<unsigned char, 1 << 16> buffer{};
+    std::array<unsigned char, 1U << 16U> buffer{};
     std::size_t at = 0;
     int result = Z_OK;
     for (;;) {
@@ -208,13 +208,13 @@ std::string Inflated(std::string_view data, int windowBits, bool members)
     return out;
 }
 
-// tarfile's nts: the bytes up to the first NUL.
+// A text field: the bytes up to the first NUL.
 std::string Nts(std::string_view field)
 {
     return std::string(field.substr(0, field.find('\0')));
 }
 
-// tarfile's nti: an octal number field, or base-256 when its first byte is 0x80 or 0xFF.
+// A number field: octal, or base-256 when its first byte is 0x80 or 0xFF.
 std::uint64_t Nti(std::string_view field)
 {
     const auto first = static_cast<unsigned char>(field[0]);
@@ -224,7 +224,7 @@ std::uint64_t Nti(std::string_view field)
         }
         std::uint64_t value = 0;
         for (std::size_t i = 1; i < field.size(); ++i) {
-            value = value << 8 | static_cast<unsigned char>(field[i]);
+            value = value << 8U | static_cast<unsigned char>(field[i]);
         }
         return value;
     }
@@ -239,7 +239,7 @@ std::uint64_t Nti(std::string_view field)
         if (text[i] < '0' || text[i] > '7') {
             throw ArchiveError("a number in a tar header is not octal");
         }
-        value = value << 3 | static_cast<std::uint64_t>(text[i] - '0');
+        value = value << 3U | static_cast<std::uint64_t>(text[i] - '0');
     }
     return value;
 }
@@ -247,8 +247,8 @@ std::uint64_t Nti(std::string_view field)
 bool HeaderChecksumMatches(std::string_view block)
 {
     const std::uint64_t stored = Nti(block.substr(148, 8));
-    std::uint64_t unsignedSum = 8 * ' ';
-    std::int64_t signedSum = 8 * ' ';
+    std::uint64_t unsignedSum = 8 * static_cast<std::uint64_t>(' ');
+    std::int64_t signedSum = 8 * static_cast<std::int64_t>(' ');
     for (std::size_t i = 0; i < kBlock; ++i) {
         if (i >= 148 && i < 156) {
             continue;
@@ -299,7 +299,7 @@ std::string Deflate(std::string_view data, int level)
         throw ArchiveError("zlib: cannot start deflating");
     }
     std::string out;
-    std::array<unsigned char, 1 << 16> buffer{};
+    std::array<unsigned char, 1U << 16U> buffer{};
     std::size_t at = 0;
     for (;;) {
         const std::size_t chunk = std::min<std::size_t>(data.size() - at, std::numeric_limits<uInt>::max());
@@ -340,12 +340,14 @@ std::uint32_t Crc32(std::string_view data)
 std::string WriteZip(const std::string& stem, const Files& files, std::int64_t when)
 {
     const CivilTime t = UtcOf(std::max(when, kFirstZipTime));
-    const auto dosDate = static_cast<std::uint32_t>((t.year - 1980) << 9 | t.month << 5 | t.day);
-    const auto dosTime = static_cast<std::uint32_t>(t.hour << 11 | t.minute << 5 | t.second / 2);
+    const auto field = [](auto value) { return static_cast<std::uint32_t>(value); };
+    const std::uint32_t dosDate = field(t.year - 1980) << 9U | field(t.month) << 5U | field(t.day);
+    const std::uint32_t dosTime = field(t.hour) << 11U | field(t.minute) << 5U | field(t.second / 2);
     std::string out;
     std::string central;
     for (const auto& [path, data] : files) {
-        const std::string name = stem + "/" + path;
+        std::string name = stem;
+        name.append("/").append(path);
         const std::string packed = Deflate(data, 9);
         const std::uint32_t crc = Crc32(data);
         const std::uint32_t flags = IsAscii(name) ? 0 : 0x800; // bit 11: the name is UTF-8
@@ -382,7 +384,7 @@ std::string WriteZip(const std::string& stem, const Files& files, std::int64_t w
         PutU16(central, 0); // comment
         PutU16(central, 0); // disk
         PutU16(central, 0); // internal attributes
-        PutU32(central, 0100644U << 16);
+        PutU32(central, 0100644U << 16U);
         PutU32(central, offset);
         central += name;
     }
@@ -405,17 +407,25 @@ std::string WriteZip(const std::string& stem, const Files& files, std::int64_t w
 std::string WriteTar(const std::string& stem, const Files& files, std::int64_t when,
                      const std::function<bool(const std::string&)>& executable)
 {
-    std::set<std::string> folders{stem};
+    const std::string prefix = stem.empty() ? std::string() : stem + "/";
+    std::set<std::string> folders;
+    if (!stem.empty()) {
+        folders.insert(stem);
+    }
     for (const auto& entry : files) {
-        const std::string full = stem + "/" + entry.first;
-        folders.insert(full.substr(0, full.rfind('/')));
+        const std::string full = prefix + entry.first;
+        if (full.find('/') != std::string::npos) {
+            folders.insert(full.substr(0, full.rfind('/')));
+        }
     }
     std::string out;
     for (const std::string& folder : folders) {
         AddMember(out, folder + "/", 0755, {}, when, '5');
     }
     for (const auto& [path, data] : files) {
-        AddMember(out, stem + "/" + path, executable(path) ? 0755 : 0644, data, when, '0');
+        std::string name = prefix;
+        name.append(path);
+        AddMember(out, name, executable(path) ? 0755 : 0644, data, when, '0');
     }
     out.append(2 * kBlock, '\0');
     Pad(out, kRecord);
@@ -472,7 +482,7 @@ std::vector<Entry> ReadZip(std::string_view bytes)
         Entry entry;
         entry.name = std::string(bytes.substr(at + 46, nameLength));
         at += 46 + nameLength + extraLength + commentLength;
-        if ((flags & 1) != 0) {
+        if ((flags & 1U) != 0) {
             throw ArchiveError(entry.name + ": encrypted");
         }
         if (U32At(bytes, local) != 0x04034B50) {
@@ -508,6 +518,7 @@ std::vector<Entry> ReadTar(std::string_view bytes)
     std::map<std::string, std::string> global;
     std::map<std::string, std::string> next;
     std::optional<std::string> longName;
+    std::optional<std::string> longLink;
     std::size_t at = 0;
     while (at + kBlock <= bytes.size()) {
         const std::string_view block = bytes.substr(at, kBlock);
@@ -521,7 +532,9 @@ std::vector<Entry> ReadTar(std::string_view bytes)
         std::string name = Nts(block.substr(0, 100));
         std::uint64_t size = Nti(block.substr(124, 12));
         char type = block[156];
-        const std::string prefix = Nts(block.substr(345, 155));
+        // ustar's name prefix; a GNU header (magic "ustar  ") keeps times there instead
+        const bool posix = block.substr(257, 6) == std::string_view("ustar\0", 6);
+        const std::string prefix = posix ? Nts(block.substr(345, 155)) : std::string();
         const bool gnuType = type == 'L' || type == 'K' || type == 'S';
         if (type == '\0' && !name.empty() && name.back() == '/') {
             type = '5';
@@ -532,15 +545,13 @@ std::vector<Entry> ReadTar(std::string_view bytes)
             }
         }
         if (!prefix.empty() && !gnuType) {
-            name = prefix + "/" + name;
+            name.insert(0, prefix + "/");
         }
         const bool hasData = type == '0' || type == '\0' || type == '7' ||
                              std::string_view("123456LKSxgX").find(type) == std::string_view::npos;
         const bool special = type == 'L' || type == 'K' || type == 'x' || type == 'g' || type == 'X';
-        if (special || hasData) {
-            if (size > bytes.size() - at) {
-                throw ArchiveError("the tar is cut short");
-            }
+        if ((special || hasData) && size > bytes.size() - at) {
+            throw ArchiveError("the tar is cut short");
         }
         const std::string_view data = special || hasData ? bytes.substr(at, static_cast<std::size_t>(size)) : "";
         if (special || hasData) {
@@ -551,6 +562,7 @@ std::vector<Entry> ReadTar(std::string_view bytes)
             continue;
         }
         if (type == 'K') {
+            longLink = Nts(data);
             continue;
         }
         if (type == 'x' || type == 'X') {
@@ -578,6 +590,17 @@ std::vector<Entry> ReadTar(std::string_view bytes)
             name = path->second;
         }
         Entry entry;
+        entry.mode = static_cast<unsigned>(Nti(block.substr(100, 8)) & 07777U);
+        entry.uid = Nti(block.substr(108, 8));
+        if (const auto uid = pax.find("uid"); uid != pax.end() && !uid->second.empty() &&
+                                              uid->second.find_first_not_of("0123456789") == std::string::npos) {
+            entry.uid = std::stoull(uid->second);
+        }
+        entry.target = longLink ? *longLink : Nts(block.substr(157, 100));
+        longLink.reset();
+        if (const auto link = pax.find("linkpath"); link != pax.end()) {
+            entry.target = link->second;
+        }
         if (type == '0' || type == '\0' || type == '7') {
             entry.kind = Entry::Kind::File;
             entry.data = std::string(data);
@@ -588,6 +611,7 @@ std::vector<Entry> ReadTar(std::string_view bytes)
             }
         } else if (type == '1' || type == '2') {
             entry.kind = Entry::Kind::Link;
+            entry.hardLink = type == '1';
         } else {
             entry.kind = Entry::Kind::Other;
         }
@@ -606,6 +630,33 @@ std::string Gunzip(std::string_view bytes)
     return Inflated(bytes, 16 + 15, true);
 }
 
+std::string Xz(std::string_view data)
+{
+    lzma_stream stream = LZMA_STREAM_INIT;
+    if (lzma_easy_encoder(&stream, 6, LZMA_CHECK_CRC64) != LZMA_OK) {
+        throw ArchiveError("liblzma: cannot start encoding");
+    }
+    std::string out;
+    std::array<std::uint8_t, 1U << 16U> buffer{};
+    stream.next_in = reinterpret_cast<const std::uint8_t*>(data.data());
+    stream.avail_in = data.size();
+    for (;;) {
+        stream.next_out = buffer.data();
+        stream.avail_out = buffer.size();
+        const lzma_ret result = lzma_code(&stream, LZMA_FINISH);
+        out.append(reinterpret_cast<const char*>(buffer.data()), buffer.size() - stream.avail_out);
+        if (result == LZMA_STREAM_END) {
+            break;
+        }
+        if (result != LZMA_OK) {
+            lzma_end(&stream);
+            throw ArchiveError("liblzma: encoding failed");
+        }
+    }
+    lzma_end(&stream);
+    return out;
+}
+
 std::string Unxz(std::string_view bytes)
 {
     lzma_stream stream = LZMA_STREAM_INIT;
@@ -613,7 +664,7 @@ std::string Unxz(std::string_view bytes)
         throw ArchiveError("liblzma: cannot start decoding");
     }
     std::string out;
-    std::array<std::uint8_t, 1 << 16> buffer{};
+    std::array<std::uint8_t, 1U << 16U> buffer{};
     stream.next_in = reinterpret_cast<const std::uint8_t*>(bytes.data());
     stream.avail_in = bytes.size();
     for (;;) {
@@ -663,7 +714,7 @@ std::vector<Entry> ReadAr(std::string_view bytes)
         const auto size = static_cast<std::size_t>(sizeValue);
         member.data = std::string(bytes.substr(at + 60, size));
         members.push_back(std::move(member));
-        at += 60 + size + (size & 1);
+        at += 60 + size + (size & 1U);
     }
     return members;
 }

@@ -401,7 +401,10 @@ Settings LoadSettings(const std::string& path, const Environment& environment)
                 }
                 section = lower(trim(text.substr(1, text.size() - 2)));
                 if (!knownSection(section)) {
-                    throw std::runtime_error(where + ": unknown section [" + section + "] (" + sectionList() + ")");
+                    std::string problem = where;
+                    problem.append(": unknown section [").append(section).append("] (").append(sectionList());
+                    problem += ')';
+                    throw std::runtime_error(problem);
                 }
                 continue;
             }

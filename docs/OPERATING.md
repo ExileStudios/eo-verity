@@ -78,8 +78,8 @@ build/bootstrap/bin/verity-clientdev build web --config Release --operator    # 
 ```
 
 It differs from the other builds in one thing: its connection guard dials whatever host the site's `setup.ini` names,
-a DNS name or an address, on any port but 8078 (the official servers' port, refused by every build). It keeps no
-test hooks. Everything else is configured, not built in:
+a DNS name or an address, on any port, but never an official Endless Online server (endless-online.com and every
+name under it, refused by every build). It keeps no test hooks. Everything else is configured, not built in:
 
 1. **Where the server is.** `assets/config/setup.ini`, in the original's format: `Host=eo.example.org` and
    `Port=443` (or the server's own `ws_port`). The page reads `config/` fresh on every visit.
@@ -139,7 +139,8 @@ test hooks. Everything else is configured, not built in:
   lists them all, how a line is read, and what the player switches in game.
 - **Connection guard.** Every build checks the host first: a DNS name or an address, nothing that could change the
   URL. Development and test builds connect only to this machine (loopback); the play build also to a private LAN
-  address; the operator release to any host. No build ever dials port 8078.
+  address; the operator release to any host on any port. No build dials an official server (endless-online.com and
+  every name under it), and the development and test builds never dial port 8078.
 - **Page options.** `?prefetch=0` turns off the idle download of sounds and music.
 
 ## Site configuration
@@ -248,6 +249,20 @@ Each step's source-build form follows it.
 | `0.3.29` | the 0.3.29K client | a 0.0.28 client or an older 0.3 one is told to get 0.3.29; any other gets "Incompatible server protocol" |
 | `0.0.28, 0.3.29` | both at once: each connection's version is read from its first packet, and it gets that client's behaviour | an older 0.3 client is told to get 0.3.29; any other goes through the original's version check |
 
+**An imported world on the site.** The server sends a client any pub part or map it lacks or has different, so a
+world the site does not carry is downloaded by every new browser from the game server. The world import writes the
+new folder's client pubs and maps again under `client-overlay/`; build the site's assets with it laid over the
+client's data, then check the two match byte for byte:
+
+```
+verity-assets --from CLIENT_DIR --out ASSETS_DIR --overlay NEW_DIR/client-overlay [--site-server HOST:PORT]
+verity-worldtool verify --server NEW_DIR --site ASSETS_DIR
+```
+
+A pub kind the overlay has keeps only the overlay's parts on the site, and `maps/` keeps only the overlay's maps.
+Without `--map-index`, the map index is made from the overlay's maps. Run both again whenever the server's pubs or maps
+change.
+
 **A mixed server's pub files.** One world folder serves both clients, so its `pub/` files must be ones the 0.0.28
 client reads: every part but the last holds 900 records (250 for classes), as the 0.0.28 Pub Studio saves them. The
 0.3 Pub Studio writes parts of any size, which the 0.0.28 client misreads. A mixed server checks this at start-up and
@@ -283,25 +298,43 @@ build/windows-tools/tools/release/verity-release   # from the repository's root,
 - `eo-verity-VERSION-server-linux-x64.tar.gz` (built in Docker, `server/docker/Dockerfile` stage `release-bin`;
   `--no-linux` without Docker);
 - `eo-verity-VERSION-web.zip` (the operator release: `site/` the 0.0.28 page, `site-0.3.29k/` the 0.3.29K one);
-- `eo-verity-VERSION-tools-windows-x64.zip` and `eo-verity-VERSION-tools-linux-x64.tar.gz` (the asset step, built
-  for each system, below; the Linux one comes from the same Docker build, so `--no-linux` leaves it out too);
+- `eo-verity-VERSION-tools-windows-x64.zip` and `eo-verity-VERSION-tools-linux-x64.tar.gz` (the asset step and
+  the world tool, built for each system, below);
+- from 1.3.0, `eo-verity-VERSION-lxc-amd64.tar.xz` and `eo-verity-VERSION-lxc-incus-metadata.tar.xz`, the LXC
+  container template for Proxmox VE and Incus (built in Docker, `server/lxc/Dockerfile`, from the Linux package's
+  programs; `verity-release lxc` makes it alone; [docs/server/LXC.md](server/LXC.md));
+- from 1.3.0, the desktop clients `eo-verity-VERSION-client-windows-x86.zip` and
+  `eo-verity-VERSION-client-linux-x86.tar.gz` (both game versions; Linux's built in Docker, `client/docker`);
 - `SHA256SUMS`.
 
-Each holds a `QUICKSTART.md` (from `tools/release/`), the changelog, the example configs, and the licence and notice
-files at the repository's root. A package holds only the files on its allow-list and nothing on the deny-list (game
-data, fonts, sound banks, the TDx library, databases, keys, debug files, and any font face but the ones the run drew
-from the free fonts); either stops the packing. Each carries `MANIFEST.txt` (every file's SHA-256), and the archives
-are reproducible. `--verify PACKAGE...` checks finished packages; `tools/release/tests/` (in `devtools_tests`)
-unpacks packages into a scratch folder and checks them. `AGENTS.md`, `CLAUDE.md`, `verity-doctor` and `verity-test`
-(`tools/doctor/`, `tools/test/`) are for working on the repository, so no package holds them (the allow-lists leave
-them out on purpose).
+On macOS, `verity-release --macos` makes the macOS packages, for Apple Silicon: `server-macos-arm64.tar.gz`,
+`tools-macos-arm64.tar.gz` and the desktop clients' `client-macos-arm64.tar.gz`, into `out/release-macos/`. The release
+workflow (`.github/workflows/release-macos.yml`) builds them on GitHub's macOS runner and signs and notarizes their
+programs.
 
-The tools packages are the asset step for operators, one per system with nothing else to install (on macOS, build
-the programs with the `macos-tools` preset): `verity-assets` with `verity-soundfont`, `startup-assets.json` and a
-`fonts/` folder (from 1.1.0 also `verity-egfpatch` and `startup-assets-0.3.29k.json`, for the 0.3.29K client;
-`--out` names the site's `assets/`, `--site-server HOST:PORT` its server). Their fonts are the client's two faces
-drawn from freely licensed fonts (`verity-release fonts`, `tools/release/Fonts.cpp`: Wine's MS Sans Serif replacement
-and Liberation Sans, from pinned Debian packages, through the same GDI path, Liberation set in Arial's cells), with
-their licences; no original font ships. From the repository, without `--fonts`, `verity-assets` still draws the
-machine's own MS Sans Serif and Arial. `verity-release font-compare` measures the difference
+Each holds a `QUICKSTART.md` (from `tools/release/`), the changelog, the example configs, and the licence and notice
+files at the repository's root; from 1.3.0 the server and tools packages also hold the migration guide,
+`MIGRATING_FROM_EOSERV.md`. A package holds only the files on its allow-list and nothing on the deny-list (game data,
+fonts, sound banks, the TDx library, databases, keys, debug files, and any font face but the ones the run drew from the
+free fonts); either stops the packing. Each carries `MANIFEST.txt` (every file's SHA-256), and the archives are
+reproducible. `--verify PACKAGE...` checks finished packages; its tests (`tools/release/tests`, in the server gate)
+pack stand-in packages, unpack them again and check them. `AGENTS.md`, `CLAUDE.md`, `verity-doctor` and `verity-test`
+(tools/doctor, tools/test) are for working on the repository, so no package holds them (the allow-lists leave them out
+on purpose).
+
+The tools packages are the asset step for operators, one per system, from the same builds as the server packages
+(the Windows build, and the Docker build's stage `release-bin`): `verity-assets` with `verity-soundfont`,
+`startup-assets.json` and a `fonts/` folder, and `verity-egfpatch` with `startup-assets-0.3.29k.json` for the 0.3.29K
+client (`--out` names the site's `assets/`, `--site-server HOST:PORT` its server). They also hold the world tool,
+`verity-worldtool`, which both server packages carry too: it moves an EOSERV, etheos or REOSERV world into a new
+0.0.28 GameServer folder, its quests translated into the original's language where its engine can run them (the rest
+copied to `quests-source/`, each reason in the report), and checks a server folder as the original reads it
+(`verity-worldtool verify --server DIR`); docs/server/EOSERV_IMPORT.md is its design.
+[docs/MIGRATING_FROM_EOSERV.md](MIGRATING_FROM_EOSERV.md) walks through a whole move from EOSERV, etheos or REOSERV,
+step by step. A program that is not built, or has no CMake target, stops the release with its name.
+Its fonts are the client's two faces drawn from freely licensed fonts (`verity-release fonts`,
+`tools/release/Fonts.cpp`: Wine's MS Sans Serif replacement and Liberation Sans, from pinned Debian packages, through
+the same GDI path, Liberation set in Arial's cells), with their licences; no original font ships. From the
+repository, without `--fonts`, `verity-assets` still draws the machine's own MS Sans Serif and Arial.
+`verity-release font-compare ORIGINAL OTHER [--png FILE] [--json FILE]` measures the difference
 ([docs/client/ADAPTATIONS.md](client/ADAPTATIONS.md), "The release's fonts").

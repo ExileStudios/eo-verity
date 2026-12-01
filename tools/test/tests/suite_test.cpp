@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -22,7 +23,7 @@ using verity::doctor::test::FullMachine;
 using verity::doctor::test::Machine;
 using verity::tools::test::Folder;
 
-const std::string kCmake = VERITY_CMAKE_COMMAND;
+constexpr const char* kCmake = VERITY_CMAKE_COMMAND;
 
 class Suite : public ::testing::Test {
 protected:
@@ -38,7 +39,7 @@ protected:
     // A half that runs `command` (and the half's options) in the repository, its output passed through.
     static Half Command(const std::string& name, std::vector<std::string> command)
     {
-        return {name, [command](const HalfRun& run) {
+        return {name, [command = std::move(command)](const HalfRun& run) {
                     std::vector<std::string> arguments = command;
                     arguments.insert(arguments.end(), run.args.begin(), run.args.end());
                     verity::tools::RunOptions options;

@@ -2,8 +2,8 @@
 
 Each row of ADAPTATIONS.md and each client item of CHANGELOG.md, with the in-process test that covers it: the file
 and the start of the test case's name (doctest `-tc="<start>*"`, `node --test --test-name-pattern`, or the GoogleTest
-name, `--gtest_filter`). **gate**: only a browser flow can prove it (the e2e named in ADAPTATIONS.md); **none**: nothing observable
-changes, and the build proves it.
+name, `--gtest_filter`). **gate**: only a browser flow can prove it (the e2e named in ADAPTATIONS.md); **none**: nothing
+observable changes, and the build proves it.
 
 Files: `G/` tests/client/game, `L/` tests/client/legacy, `R/` tests/client/res, `N/` tests/client/net,
 `A/` tests/client/audio, `T/` tools/client/tests (devtools_tests), `U/` tests/e2e/unit (`.test.mjs` left out).
@@ -57,6 +57,11 @@ Programs: `g` client_game_tests, `k` client_game_tests_0329k, `c` client_tests.
 | A033 | G/FixesTest03.cpp (k) "A033 fkeySpellFallback: ..." (through `UseHotkey` and `UseSlot`) |
 | A034 | G/FixesTest03.cpp (k) "A034 spellIconUntilCast: ..." (`IsTargetIconShown` through `UseSpell`, `Tick`, `CancelCast`); the draw: gate |
 | A035 | G/FixesTest03.cpp (k) "A035: the others' TP shows ..."; the dispatch line: gate |
+| A036 | G/PointerWidthTest03.cpp (k) "A036: HalfBlendBlt reaches both surfaces' pixels..." |
+| A037 | G/PointerWidthTest03.cpp (k) "A037: Npcs::SortByPosition swaps the npc pointers whole..." |
+| A038 | G/PointerWidthTest03.cpp (k) "A038: K's paste reads the clipboard's text..." (K's statements; the key handling around them: gate) |
+| A039 | G/PointerWidthTest03.cpp (k) "A039: the offscreen DC that TMainForm keeps in an INT_PTR..." (through `DrawGroupHealthBars`) |
+| A040 | G/PointerWidthTest03.cpp (k) "A040: the experience to the next level is a 32-bit long..." (through `SetExperience`) |
 | No Forte | T/font_faces_test.cpp `ClientDevKFontFaces.*` |
 
 (*) Windows also opens `.\pub\dtn001.enf` as `pub/dtn001.enf`, natively and in node's NODERAWFS, so only the
@@ -84,8 +89,9 @@ browser's file system shows the old separator failing (k-mobile-controls.steps).
 | Form creation | T/dfm_test.cpp `ClientDevDfm.EventsBindToFormMethodsAndOnCreateRunsLast` |
 | Large data files | R/AssetEgfTest.cpp (c) "a graphics library opens with LoadLibraryA..."; R/PeResourcesTest.cpp |
 | System menu (K) | G/MenuTest03.cpp (k) "K's window menu: WM_SYSCOMMAND sent to a form..." |
+| Handles kept in an int | R/AssetEgfTest.cpp (c) (modules); G/PointerWidthTest03.cpp (k) "K's window menu: a submenu passed as K passes it...", "A038: ...", "A039: ..." |
 | K-only Win32 names | none: declarations the K units compile against; the K build and link |
-| clock() (K) | G/ClockTest03.cpp (k) "K's clock() counts the program clock's milliseconds..." |
+| clock() (K) | G/ClockTest03.cpp (k) "K's clock() counts the program clock's milliseconds..."; G/PointerWidthTest03.cpp (k) "K's clock() is BCB5's 32-bit count..." |
 | TScreen size | none: two constants the K units read; the K build (open: a one-line check would be cheap) |
 | TRegIniFile text | L/StandInTest.cpp (c) "TRegIniFile keeps text values beside the integers..." |
 | Canvas Pixels | L/StandInTest.cpp (c) "Canvas Pixels can be written..." |

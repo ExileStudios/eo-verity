@@ -75,6 +75,8 @@ public:
     virtual std::optional<MapIds> map(int id) const = 0; // nullopt: no such map
 };
 
+struct Message;
+
 class Service {
 public:
     using Key = const void*;                     // one connection
@@ -121,7 +123,7 @@ private:
         int liveAccount = -1;
     };
 
-    std::string resume(Session& session, Key connection, const std::string& line);
+    std::string resume(Session& session, Key connection, const Message& m);
     bool claimedElsewhere(Key connection, const std::string& hash) const;
 
     Settings settings_;

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Endless Online 0.0.28 (EO Verity)
+Comment=The Endless Online 0.0.28 client
+# Exec and Icon name this folder: QUICKSTART.md, "A launcher entry", writes them in when the entry is installed.
+Exec=verity_client
+Icon=verity-client
+Terminal=false
+Categories=Game;RolePlaying;
+StartupWMClass=verity_client

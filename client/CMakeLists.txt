@@ -55,6 +55,15 @@ function(verity_form_source tree output)
         VERBATIM)
 endfunction()
 
+# The desktop client's programs on Windows are windowed programs, as the original was: no console opens beside them.
+# The entry stays main (Entry.cpp), so the linker is told where it starts.
+function(verity_desktop_program target)
+    if(VERITY_DESKTOP_CLIENT AND WIN32)
+        set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
+        target_link_options(${target} PRIVATE /ENTRY:mainCRTStartup)
+    endif()
+endfunction()
+
 # The 0.0.28 game units, as they are in client/game (each change from the archive is in docs/client/ADAPTATIONS.md).
 option(VERITY_CLIENT_GAME "Build the game units" ON)
 if(VERITY_CLIENT_GAME)
@@ -84,6 +93,7 @@ if(VERITY_CLIENT_GAME)
     verity_client_target_options(verity_client)
     verity_add_icon(verity_client "${CMAKE_CURRENT_LIST_DIR}/../branding/icons/verity-client/verity-client.ico"
         DESCRIPTION "Endless Online 0.0.28 (EO Verity client)")
+    verity_desktop_program(verity_client)
     if(EMSCRIPTEN)
         # What the page reads from the game in every browser build (client/web_hooks): the text boxes, for the phone
         # keyboard (verity-touch.js), and whether the own character sits, for the Sit control (verity-controls.js); and
@@ -180,6 +190,7 @@ if(VERITY_CLIENT_GAME_0329K)
     verity_client_target_options(verity_client_0329k)
     verity_add_icon(verity_client_0329k "${CMAKE_CURRENT_LIST_DIR}/../branding/icons/verity-client/verity-client.ico"
         DESCRIPTION "Endless Online 0.3.29K (EO Verity client)")
+    verity_desktop_program(verity_client_0329k)
     if(EMSCRIPTEN)
         # The same hooks as 0.0.28's (client/web_hooks: the phone keyboard follows the game's boxes, the Sit control
         # follows the sitting, a click draws its result), compiled against K's units, whose Edit, box ids and sit state

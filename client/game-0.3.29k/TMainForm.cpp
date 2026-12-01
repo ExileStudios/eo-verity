@@ -3010,7 +3010,7 @@ void TMainForm::RenderGame_ViewPort_Frame()
 void TMainForm::RenderGame_BottomPanel()
 {
     int seconds;
-    int dc;
+    INT_PTR dc;
     int status_change;
     if (animation->interface_controller->TakeInvalidated())
     {

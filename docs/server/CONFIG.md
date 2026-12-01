@@ -182,7 +182,7 @@ from.
 | key | default | meaning |
 |---|---|---|
 | `backend` | `sqlite` | `sqlite` or `mysql`. `mariadb` is accepted as another name for `mysql`. |
-| `sqlite_path` | `./data/endless_db.sqlite` | The SQLite file. Create it with `verity-dbtool init <file>`. |
+| `sqlite_path` | `./data/endless_db.sqlite` | The SQLite file. Create it with `verity-dbtool init <file>`. It holds the accounts and their password values, so `init`, `import` and `setup --sqlite` create it owner-only: mode 0600 on Linux and macOS, and on Windows a file only the user who made it can open. Run the server as that user. A server that runs as another user needs that user to have access: on Linux `sudo chown verity: data/endless_db.sqlite` (with `verity` as the server's user; it also needs write access to `data/` for SQLite's journal), on Windows `icacls data\endless_db.sqlite /grant "<user>:(M)"`. |
 | `mysql_host` | `127.0.0.1` | The MariaDB/MySQL server. |
 | `mysql_port` | `3306` | |
 | `mysql_database` | `endless_db` | Create its tables with `server/sql/schema.mysql.sql`. |
@@ -208,8 +208,95 @@ from.
   - A dump that does have token rows (an export by 1.0.0 or 1.0.1, or a mysqldump) still imports: the table is made
     with the server's own schema and the rows go in. The server deletes the expired ones when it starts.
   - `verity-dbtool upgrade-schema`, `migrate-passwords` and `restore-accounts`: see [security] below.
-  - A missing dump, database or backup is named and nothing is made: exit code 5 for what a command reads, 4 for the
-    database it changes (SCHEMA.md, "Tools").
+  - From EOSERV, etheos or REOSERV: `verity-dbtool setup`, `import-eoserv` and then `verify-import`, in the order
+    [MIGRATING_FROM_EOSERV.md](../MIGRATING_FROM_EOSERV.md) gives ([EOSERV_IMPORT.md](EOSERV_IMPORT.md), section 8).
+    `verify-import` takes the import's own source, salt, world map and target. It maps the source again, compares
+    it with the target field by field, and writes nothing. It exits 0 when the target matches, and 1 for a
+    difference, each named on a `differs` line. For wrong arguments, a target or a source it cannot use, it gives
+    `import-eoserv`'s own codes (2, 4, 5). It replaces the `--dry-run --compare` of the import's first design.
+  - `verity-dbtool setup --sqlite <db.sqlite>` makes a new database for an import from EOSERV, etheos or REOSERV: the
+    original's tables, the `password_hash` column and the import tables (SCHEMA.md). With `--check` it only
+    reports what is there.
+  - `verity-dbtool setup --mysql --user <name> [--host 127.0.0.1] [--port 3306] [--database endless_db]
+    [--user-host %] [--admin-user root] [--new-password-file <file>] [--check] [--write-config <verity.ini>]` makes
+    a MariaDB database for the server and for an import, as the admin user, whose password it reads from
+    `VERITY_SETUP_ADMIN_PASSWORD` or the file `VERITY_SETUP_ADMIN_PASSWORD_FILE` names (never an argument).
+    - It first calls `DECODE()`, which the login query needs: a server without it (MySQL 8 and later) is refused
+      with exit code 4, whatever its version string says.
+    - It creates the database in latin1 (`latin1_swedish_ci`, the original's), every table the server and the import
+      use (the original's seven, `password_hash`, `endl_resume_tokens` and the two import tables), and a user that
+      may only SELECT, INSERT, UPDATE and DELETE in it. The server then needs no other right: it creates nothing
+      that is there.
+    - The user's password comes from `VERITY_DB_PASSWORD` or `VERITY_DB_PASSWORD_FILE`, as the server's does. With
+      neither, setup generates one and writes it to `--new-password-file`, a new file only the current user can read
+      (mode 0600; on Windows an access list that allows that user alone, with nothing inherited).
+    - A user that is there keeps its password, and gets the four rights. Setup warns when it holds more, and when
+      the password given does not log in as it (the server would be refused). Running setup again changes nothing.
+      `--check` reports what is missing and changes nothing (exit 4 when anything is).
+    - `--write-config` adds the `[database]` keys (never the password) and `[security] password_hash = argon2id` to
+      the settings file, only those that are missing; a key with another value is left as it is, with a warning.
+    - Names that go into SQL (`--database`, `--user`, `--admin-user`) must be 1 to 32 of A-Z, a-z, 0-9 and `_`.
+  - `verity-dbtool import-eoserv --from sqlite:<database.sdb> --to <db.sqlite> [--source-dir <folder>]
+    [--world-map <world-map.json>]` (or `--from dump:<file.sql>`) fills that database from an EOSERV, etheos or
+    REOSERV one. `--source-dir` is an EOSERV or etheos server's folder, read for `PasswordSalt` and `SeoseCompat` (or
+    give the salt with `--salt-file`); a REOSERV source needs neither, since REOSERV hashes with no salt. A REOSERV
+    database must be one its own migrations have brought up to date (start REOSERV once); its ids are kept, its text
+    is encoded to Windows-1252, and its quest progress is carried through `--world-map`'s `source_states`. `--check`
+    reports and `--dry-run` converts into a scratch copy; neither writes the target. Every run that would lose data
+    stops with exit code 3 unless given `--accept-loss`, or `--accept-loss-file
+    <file.json>` listing the losses accepted (docs/server/accept-loss.schema.json; the run goes on only when the list
+    covers every loss, and otherwise names what it leaves out); `--report json` prints the
+    report (docs/server/import-report.schema.json) and `--report-file` saves it, readable by the current user alone
+    (it names accounts; 0600, on Windows an owner-only access list). The import takes a backup first
+    (`--backup`, else `backups/import-<time>.sqlite`) and writes in one transaction. **Stop the server first:** the
+    original keeps no lock, so the import warns when the server's `logs/` changed in the last ten minutes, and
+    `--replace` refuses while a character is online.
+  - Into MariaDB, `import-eoserv --config config/verity.ini` (with `[database] backend = mysql`, the database made by
+    `setup --mysql`, the user's password from `VERITY_DB_PASSWORD` or `VERITY_DB_PASSWORD_FILE`) refuses a server
+    without `DECODE()` (exit 4), as setup does. The original's tables are MyISAM, without transactions, so the
+    import goes in two steps (EOSERV_IMPORT.md 8.4):
+    - the backup, `--backup` or else `backups/import-<time>.sql`: every `endl_` table as INSERT statements, which
+      `verity-dbtool import` reads;
+    - the converted rows into a SQLite staging file beside the backup (`import-<fingerprint>.staging.sqlite`), then
+      into the target in batches of 500 by key, each finished batch recorded in `endl_import_runs`. The staging file
+      is deleted when the load is done.
+    - A load that stopped (a crash, a lost connection) leaves its run in `endl_import_runs`. The next run stops with
+      exit code 6 until it is given `--resume`, which finishes the same import from its last finished batch, or
+      `--replace`, which backs up and starts again (and drops the interrupted run's record, even from a target with
+      no rows). `--resume` of another source or other options is exit 4. A `--resume` takes no new backup: the
+      interrupted run's holds the target as it was before the import. Give the same `--backup` (the file or its
+      folder), so the staging file is found and its rows are loaded as they are; without it, the rows are converted
+      again.
+  - `verity-dbtool set-password <db.sqlite> <account>` (MySQL: `--config config/verity.ini <account>`) sets an
+    account's password under argon2id. It reads the password from stdin's first line, or from the file named by
+    `VERITY_SET_PASSWORD_FILE`, never from an argument, which other users of the host could read.
+  - `verity-dbtool ban-account <db.sqlite> <account>` (MySQL: `--config config/verity.ini <account>`) bans an
+    account as the original's permanent ban does (`endl_accounts.banned = 1`: the login refuses it), and
+    `unban-account` lifts it. An unknown account is an error that names it. Stop the server first: both refuse
+    while a character is online, as the import does.
+  - An etheos database on SQL Server is read from a folder of CSV files (`--from csv:DIR`), for both
+    `import-eoserv` and `verify-import`, exported with PowerShell 7 as the guide's step 2 shows. A file that cannot
+    be read is exit 5, naming the file and line.
+  - `import-eoserv --boards-to FILE` carries a REOSERV source's message boards into the original's
+    `pub/dbb001.ebf`: boards 1 to 8, each board's newest 28 posts. The admin board's posts are not carried, for
+    privacy. Posts that are not carried are `board_post_dropped` losses. The file is never written over existing
+    posts, into a missing folder or into a running server's folder (exit 4).
+  - `import-eoserv --merge` adds a second server to a database that has rows. It loads the source after the
+    target's rows, with every ident moved past the target's highest. A name the target has already (an account, a
+    character, a guild's tag or name, ignoring case and trailing spaces) is `duplicate_name`: exit 4, before the
+    backup, with nothing written. It cannot be combined with `--replace` (exit 2). On MariaDB an interrupted merge
+    resumes only with `--merge --resume`, from the staging file beside the backup; without that file, restore the
+    target from the backup and merge again. `verify-import --merge`, with the merge's own flags, then checks only
+    the rows that merge added: exit 0 when they match, 1 for a difference, 4 when the target holds no finished
+    merge of that source with those options. Plain `verify-import` is for an import into an empty target. The
+    guide's "Adding a second server" has the steps.
+  - Every `verity-dbtool` command ends with the line `exit N` (`--version` prints only the version). A missing input
+    is named on standard error and nothing is made:
+    - exit 5 when a file the command reads is missing: `import`'s dump, `export`'s and `verify`'s database,
+      `verify`'s dump, or `restore-accounts`' backup file;
+    - exit 4 when the database a command changes is missing: `upgrade-schema`, `migrate-passwords`,
+      `restore-accounts`, `set-password`, `ban-account` or `unban-account`. Make the database with `verity-dbtool init`
+      or `setup` first.
 
 ### [security]
 
@@ -245,6 +332,13 @@ public server, have the browser client connect with wss:// (`wss_enabled`, or a 
 The password that is hashed is the one the original compared: `Db_SanitizeString` lower-cases it and drops
 `' % [ * ] ( , ) & { # } " : ; = / \` and the bytes 0xC8 and 0xFF, at create, login and change alike. Passwords therefore
 stay case-insensitive under argon2id, exactly as in 0.0.28.
+
+**Imported accounts.** An account from `verity-dbtool import-eoserv` has no password of the original's and no
+hash yet; its EOSERV value waits in `endl_import_passwords` (SCHEMA.md). Under argon2id the server reads that table
+at start-up and checks the account's first login against it, with the password as the player typed it (EOSERV's
+passwords are case-sensitive and keep every character). That login stores the hash of the sanitised form above,
+and from then on the account logs in like any other. Under legacy the carried passwords are not used: run imported
+databases under argon2id.
 
 Hashing runs on the game loop, like every other part of a login. One hash at the defaults takes tens of milliseconds;
 raise `memory_kib` and `iterations` only as far as your logins per second allow.

@@ -37,6 +37,7 @@ World::Options Lookups()
                                   n(1, 3) + n(2, 3) + n(640, 2);
         std::ofstream(root / "pub" / "dtd001.edf", std::ios::binary) << drops;
     };
+    // NOLINTNEXTLINE(clang-analyzer-core.StackAddressEscape): MSVC's std::function points into its own buffer
     return o;
 }
 

@@ -5,6 +5,17 @@ repository; where a step needs something that is not, this file says so.
 
 ## First steps
 
+First CMake and a C++ compiler, the bootstrap build's only needs:
+
+- **Windows:** `winget install Kitware.CMake`, and Visual Studio 2022 or 18 with the C++ workload.
+- **Linux:** Debian or Ubuntu: `sudo apt-get update && sudo apt-get install -y cmake g++ make`. Fedora:
+  `sudo dnf install -y cmake gcc-c++ make`. Arch: `sudo pacman -S --needed cmake gcc make`.
+- **macOS:** `xcode-select --install`, then `brew install cmake`. macOS builds from source, checked by CI
+  (`.github/workflows/macos.yml`); its packages (the server, the tools and the client) are built, signed and
+  notarized in CI only (`.github/workflows/release-macos.yml`).
+
+Then, on every system:
+
 ```
 cmake --preset bootstrap                 # verity-doctor and verity-test: needs only CMake and a C++ compiler
 cmake --build --preset bootstrap
@@ -13,7 +24,10 @@ build/bootstrap/bin/verity-test         # the developer suite: build once, every
 ```
 
 Run them from the repository's root. The bootstrap build needs no vcpkg, Ninja or `PATH` setup (Visual Studio
-finds its own compiler), so it works on a fresh clone; rebuild it after a change under `tools/`. `verity-test`
+finds its own compiler), so it works on a fresh clone; rebuild it after a change under `tools/`. `verity-doctor`
+gives each missing tool's exact install command for the system: winget on Windows; apt, dnf or pacman on Linux (by
+the os-release file); Homebrew on macOS. On Linux and macOS it also prints one line that installs every missing
+package: run that first, then its clone steps (vcpkg, emsdk), then run `verity-doctor` again. `verity-test`
 needs no game data and no browser. A first run builds the server and the client's test programs,
 then runs every test. On Windows the client's tests build natively, both game trees in one tree, test programs
 only (`verity-clientdev build --client both --tests-only`). `--web` also builds them with Emscripten and runs them under
@@ -97,10 +111,11 @@ tools and tests.
 | `client/web/` | the page: loader, touch, controls, settings, presentation, service worker | ours |
 | `client/tools/` | `assets/` (verity-assets, verity-soundfont, verity-egfpatch) | ours |
 | `presets/0.0.28/`, `presets/0.3.29k/` | drop-in server fragment and site files per client version | ours |
-| `tools/` | the developer tools, one folder each (`tools/doctor/`, `tools/client/` (verity-clientdev: the client's build, gate and form generator), `tools/test/`, `tools/check/`, `tools/release/` and the rest) | ours |
+| `tools/` | the C++ developer tools, one folder each (`tools/doctor/`, `tools/client/` (verity-clientdev: the client's build, gate and form generator), `tools/test/`, `tools/check/`, `tools/release/` and the rest) | ours |
 | `tests/client/`, `tests/server/` | unit tests (client: doctest; server: GoogleTest), packet scripts, golden files | ours |
 | `tests/e2e/` | the browser harness: `client.mjs`, `mobile.mjs`, `tests/e2e/flows/*.steps`, `tests/e2e/unit/*.test.mjs` | ours |
-| `tools/*/tests/`, `client/tools/assets/tests/` | the tools' own tests (`devtools_tests`, `assets_tests`), the package checks among them (`tools/release/tests/`) | ours |
+| `tests/tools/` | the world tool's tests (`tests/tools/cpp/`: `worldtool_tests` on its code, `worldtool_program_tests` on the built program) and its fixture worlds (`world_fixture.h`; `verity-worldfixture` writes them as folders) | ours |
+| `tests/migration/` | the fresh-agent migration test: its prompts, expected results and `migration_tests` (the harness is `verity-flow migration-sandbox`, `migration-scripted` and `migration-accept`) | ours |
 | `docs/` | architecture, adaptations, semantics, quirks, config, schema | ours |
 
 What changes together:
@@ -182,7 +197,7 @@ walk (`client/game/Sys_mouse.cpp`, `tests/e2e/lib/tiles.mjs` `npcTakesClick`), t
   - its row in `docs/server/CONFIG.md`, and for a ranged key its line in the start-up error table;
   - the ADAPTATIONS row of the feature it switches;
   - `tests/server/app/settings_test.cpp` (in the developer suite), and the behaviour in `verity-flow v03`
-    (`tools/flows/V03Flow.cpp`; a live stage: it needs `verity-check --root` and game data);
+    (tools/flows/V03Flow.cpp) (a live stage: it needs `verity-check --root` and game data);
   - a CHANGELOG line (see "Hard rules" for where it goes).
   - Red before green: write the test and the struct field first, then run the server half. The new test fails, and
     so do the tests that read the example ini and the presets (`TheExampleFileIsTheDefaults` and the like) once
@@ -192,8 +207,8 @@ walk (`client/game/Sys_mouse.cpp`, `tests/e2e/lib/tiles.mjs` `npcTakesClick`), t
     is a live stage's job, which is a release gate.
 - **A 0.3 server packet pair.**
   - The handler goes in `server/src/v03/V03Packets.cpp`, reached from the one A-V03-PAIRS hunk in `Packets.cpp`.
-  - The script goes in `tests/server/packets/v03_pairs.json` (`verity-flow packets`, `tools/flows/PacketTests.cpp`).
-  - Add the pair to the fuzzer (`verity-flow fuzz`, `tools/flows/FuzzFlow.cpp`).
+  - The script goes in `tests/server/packets/v03_pairs.json` (`verity-flow packets`, tools/flows/PacketTests.cpp).
+  - Add the pair to the fuzzer (`verity-flow fuzz`, tools/flows/FuzzFlow.cpp).
 - **A client adaptation.** Follow A029:
   - one added line in `client/game-0.3.29k/Ctrl_game.cpp`;
   - its row in `docs/client/ADAPTATIONS.md`;

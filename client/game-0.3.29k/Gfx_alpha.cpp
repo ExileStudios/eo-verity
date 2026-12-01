@@ -2976,8 +2976,8 @@ int ExtBlts::HalfBlendBlt(int dest_x, int dest_y, TDx_DrawSurface *dest_surface,
                 odd_width = 0;
                 width /= 2;
             }
-            dest_words = (char *)(int)dest_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
-            rgb555_source = (char *)(int)source_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
+            dest_words = (char *)(INT_PTR)dest_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
+            rgb555_source = (char *)(INT_PTR)source_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
             do
             {
                 remaining = width;
@@ -3029,8 +3029,8 @@ int ExtBlts::HalfBlendBlt(int dest_x, int dest_y, TDx_DrawSurface *dest_surface,
                 odd_width = 0;
                 width /= 2;
             }
-            dest_words = (char *)(int)dest_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
-            rgb555_source = (char *)(int)source_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
+            dest_words = (char *)(INT_PTR)dest_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
+            rgb555_source = (char *)(INT_PTR)source_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
             do
             {
                 remaining = width;
@@ -3090,8 +3090,8 @@ int ExtBlts::HalfBlendBlt(int dest_x, int dest_y, TDx_DrawSurface *dest_surface,
                     ((short)dest_desc->Internal_DDSURFACEDESC2_Ptr->ddpfPixelFormat.dwBBitMask &
                         2 * (short)dest_desc->Internal_DDSURFACEDESC2_Ptr->ddpfPixelFormat.dwBBitMask);
             packed_half_mask = half_mask | (half_mask << 16);
-            dest_words = (char *)(int)dest_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
-            rgb555_source = (char *)(int)source_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
+            dest_words = (char *)(INT_PTR)dest_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
+            rgb555_source = (char *)(INT_PTR)source_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
             do
             {
                 remaining = width;
@@ -3134,8 +3134,8 @@ int ExtBlts::HalfBlendBlt(int dest_x, int dest_y, TDx_DrawSurface *dest_surface,
         {
             pitch_gap = dest_desc->Pitch - 3 * width;
             source_gap = source_desc->Pitch - 3 * width;
-            dest_words = (char *)(int)dest_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
-            rgb555_source = (char *)(int)source_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
+            dest_words = (char *)(INT_PTR)dest_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
+            rgb555_source = (char *)(INT_PTR)source_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
             do
             {
                 remaining = width;
@@ -3163,8 +3163,8 @@ int ExtBlts::HalfBlendBlt(int dest_x, int dest_y, TDx_DrawSurface *dest_surface,
         {
             pitch_gap = dest_desc->Pitch - 4 * width;
             source_gap = source_desc->Pitch - 4 * width;
-            dest_words = (char *)(int)dest_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
-            rgb555_source = (char *)(int)source_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
+            dest_words = (char *)(INT_PTR)dest_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
+            rgb555_source = (char *)(INT_PTR)source_desc->Internal_DDSURFACEDESC2_Ptr->lpSurface;
             do
             {
                 remaining = width;

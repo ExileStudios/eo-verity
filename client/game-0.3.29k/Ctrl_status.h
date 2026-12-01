@@ -17,8 +17,8 @@ struct StatusController
     int weight;
     int max_weight;
     short level;
-    long experience_to_next_level;
-    long next_level_experience;
+    LONG experience_to_next_level;
+    LONG next_level_experience;
     bool skip_next_exp_gain;
     int last_exp_gain;
     int best_exp_gain;
@@ -32,7 +32,7 @@ struct StatusController
     String stamina_check_text;
     String max_stamina_check_text;
     int unused_value;
-    long experience;
+    LONG experience;
     int gold;
     int usage_minutes;
     TDateTime usage_start_time;

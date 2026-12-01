@@ -26,7 +26,7 @@ std::string Deflate(std::string_view data, int windowBits)
     }
     const std::unique_ptr<z_stream, int (*)(z_stream*)> guard(&stream, deflateEnd);
     std::string out;
-    std::string buffer(1 << 16, '\0');
+    std::string buffer(std::size_t{1} << 16U, '\0');
     std::size_t done = 0;
     int flush = Z_NO_FLUSH;
     for (;;) {
@@ -81,7 +81,7 @@ std::optional<std::string> Inflate(std::string_view data, int windowBits, std::s
     stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(data.data()));
     stream.avail_in = static_cast<uInt>(data.size());
     std::string out;
-    std::string buffer(1 << 16, '\0');
+    std::string buffer(std::size_t{1} << 16U, '\0');
     for (;;) {
         stream.next_out = reinterpret_cast<Bytef*>(buffer.data());
         stream.avail_out = static_cast<uInt>(buffer.size());
@@ -123,7 +123,7 @@ std::optional<std::string> Unbrotli(std::string_view data, std::size_t limit)
     }
     const std::unique_ptr<BrotliDecoderState, void (*)(BrotliDecoderState*)> guard(state, BrotliDecoderDestroyInstance);
     std::string out;
-    std::string buffer(1 << 16, '\0');
+    std::string buffer(std::size_t{1} << 16U, '\0');
     const auto* next = reinterpret_cast<const std::uint8_t*>(data.data());
     std::size_t available = data.size();
     for (;;) {
@@ -156,7 +156,7 @@ std::string Brotli(std::string_view data, int quality, int lgwin)
     BrotliEncoderSetParameter(state, BROTLI_PARAM_LGWIN, static_cast<std::uint32_t>(lgwin));
     BrotliEncoderSetParameter(state, BROTLI_PARAM_LGBLOCK, 0);
     std::string out;
-    std::string buffer(1 << 16, '\0');
+    std::string buffer(std::size_t{1} << 16U, '\0');
     const auto* next = reinterpret_cast<const std::uint8_t*>(data.data());
     std::size_t available = data.size();
     // The input as one piece to process, then the finish: brotli's streaming interface, as the step has always used.
@@ -164,7 +164,8 @@ std::string Brotli(std::string_view data, int quality, int lgwin)
         for (;;) {
             auto* outNext = reinterpret_cast<std::uint8_t*>(buffer.data());
             std::size_t outAvailable = buffer.size();
-            if (!BrotliEncoderCompressStream(state, operation, &available, &next, &outAvailable, &outNext, nullptr)) {
+            if (BrotliEncoderCompressStream(state, operation, &available, &next, &outAvailable, &outNext, nullptr) ==
+                BROTLI_FALSE) {
                 throw AssetError("brotli: the encoder failed");
             }
             out.append(buffer.data(), buffer.size() - outAvailable);

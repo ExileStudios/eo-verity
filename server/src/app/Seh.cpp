@@ -49,12 +49,14 @@ std::string moduleOf(const void* address)
         const auto target = record->NumberParameters >= 2 ? record->ExceptionInformation[1] : 0;
         const char* access = kind == 1 ? "Write" : "Read";
         const std::string module = moduleOf(record->ExceptionAddress);
+        // NOLINTNEXTLINE(performance-no-int-to-ptr): the faulting address arrives as a ULONG_PTR; %p prints it
+        void* const address = reinterpret_cast<void*>(target);
         if (!module.empty()) {
             std::snprintf(text, sizeof text, "Access violation at address %p in module '%s'. %s of address %p",
-                          record->ExceptionAddress, module.c_str(), access, reinterpret_cast<void*>(target));
+                          record->ExceptionAddress, module.c_str(), access, address);
         } else {
             std::snprintf(text, sizeof text, "Access violation at address %p. %s of address %p",
-                          record->ExceptionAddress, access, reinterpret_cast<void*>(target));
+                          record->ExceptionAddress, access, address);
         }
         throw Sysutils::EAccessViolation(text);
     }

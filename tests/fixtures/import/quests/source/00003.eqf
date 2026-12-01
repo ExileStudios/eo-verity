@@ -1,0 +1,19 @@
+// Made up for the world import's tests: a branch, which the original's states cannot express.
+main
+{
+	questname "Branches"
+	version 1
+}
+
+state begin
+{
+	action AddNpcText(3, "Halt!")
+	rule TalkedToNpc(3) goto check
+}
+
+state check
+{
+	if IsClass(2) GiveExp(10)
+	else GiveExp(5)
+	action End()
+}

@@ -23,8 +23,8 @@ if [ ! -f build/linux-clang-asan/build.ninja ]; then
   cmake --preset linux-clang-asan -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed > /out/configure.log 2>&1 \
     || { tail -50 /out/configure.log; exit 1; }
 fi
-nice -n 19 cmake --build --preset linux-clang-asan --target verity-server verity-dbtool verity-flow > /out/build.log 2>&1 \
-  || { grep -E "error|FAILED" /out/build.log | head -40; exit 1; }
+nice -n 19 cmake --build --preset linux-clang-asan --target verity-server verity-dbtool verity-flow \
+  > /out/build.log 2>&1 || { grep -E "error|FAILED" /out/build.log | head -40; exit 1; }
 bin=/work/src/build/linux-clang-asan/server
 export UBSAN_OPTIONS="print_stacktrace=1"
 export ASAN_SYMBOLIZER_PATH=/usr/bin/llvm-symbolizer-18
@@ -37,8 +37,9 @@ while [ "$i" -lt "$workers" ]; do
     rm -rf "/work/run$i" && mkdir -p "/work/run$i" && cp -r /run-root/. "/work/run$i/" && mkdir -p "/work/run$i/data"
     mkdir -p "/out/w$i"
     ASAN_OPTIONS="log_path=/out/w$i/asan:detect_leaks=0:symbolize=1" nice -n 19 \
-      /work/src/build/linux-clang-asan/tools/flows/verity-flow fuzz --exe "$bin/verity-server" --dbtool "$bin/verity-dbtool" \
-      --root "/work/run$i" --out "/out/w$i" --families "$share" --seed "$((i + 1))" "$@" > "/out/w$i/fuzz.log" 2>&1 &
+      /work/src/build/linux-clang-asan/tools/flows/verity-flow fuzz --exe "$bin/verity-server" \
+      --dbtool "$bin/verity-dbtool" --root "/work/run$i" --out "/out/w$i" --families "$share" --seed "$((i + 1))" \
+      "$@" > "/out/w$i/fuzz.log" 2>&1 &
     pids="$pids $!"
   fi
   i=$((i + 1))

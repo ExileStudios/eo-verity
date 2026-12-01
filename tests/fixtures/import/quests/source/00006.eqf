@@ -1,0 +1,11 @@
+// Made up for the world import's tests: a state that never closes, which EOSERV does not load either.
+main
+{
+	questname "Broken"
+	version 1
+}
+
+state begin
+{
+	action AddNpcText(6, "Hello")
+	rule TalkedToNpc(6) End()

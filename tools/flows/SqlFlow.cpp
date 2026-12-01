@@ -28,14 +28,18 @@ constexpr Seconds kWrite{30.0}; // how long a check waits for the database queue
 // Four bytes at least: GUILD RANK drops a connection whose name is shorter (data under 9 bytes).
 // x' OR ident_rank='5 is the one that kicks: the lookup then finds a member who is not the leader, and the UPDATE that
 // follows, with the same text, kicks every rank-5 member of the guild.
-const std::vector<std::string> kPayloads = {
-    "ab'c", "ab\\c", "ends\\", "x' OR '1'='1", "x' OR ident_rank='5", "x'; DROP TABLE endl_characters; --"};
+const std::vector<std::string>& Payloads()
+{
+    static const std::vector<std::string> payloads = {
+        "ab'c", "ab\\c", "ends\\", "x' OR '1'='1", "x' OR ident_rank='5", "x'; DROP TABLE endl_characters; --"};
+    return payloads;
+}
 
 constexpr int OP_CHAT = 18;
 constexpr long long kHighGameMaster = 4; // AdminLevel_HighGameMaster: the `$>` ban's level
 constexpr int kInitBanned = 3;           // Server_BuildInitBanReply's reply code
 // A hardware id (32 bytes at most: serial_h is CHAR(32)) that would end its literal and add a row of its own.
-const std::string kVictimHdid = "h'1\\'),(NOW(),1,'x','1.2.3.4'";
+constexpr const char* kVictimHdid = "h'1\\'),(NOW(),1,'x','1.2.3.4'";
 
 struct Options {
     fs::path exe;
@@ -64,7 +68,9 @@ void Insert(const fs::path& db, const std::string& table, const std::vector<Colu
             marks += marks.empty() ? "?" : ", ?";
             values.push_back(value);
         }
-        con.Rows("INSERT INTO " + table + " (" + names + ") VALUES (" + marks + ")", values);
+        std::string insert = "INSERT INTO ";
+        insert.append(table).append(" (").append(names).append(") VALUES (").append(marks).append(")");
+        con.Rows(insert, values);
     }
     con.Script(trigger);
     con.Script("COMMIT");
@@ -202,9 +208,11 @@ void GuildText(const Options& o, Checks& check)
                 const std::string tokenBytes =
                     tools::EncodeEoNumber(static_cast<std::uint64_t>(token.empty() ? 0 : token.front()), 4);
                 const std::string rank3 = tools::EncodeEoNumber(3, 1);
-                for (const std::string& payload : kPayloads) {
+                for (const std::string& payload : Payloads()) {
                     GuildRequest(c, AC_REMOVE, tokenBytes + payload);
-                    GuildRequest(c, AC_RANK, tokenBytes + rank3 + payload);
+                    std::string ranked = tokenBytes;
+                    ranked.append(rank3).append(payload);
+                    GuildRequest(c, AC_RANK, ranked);
                 }
                 // A plain kick after them: once it shows, every write the payloads made has run (Written)
                 GuildRequest(c, AC_REMOVE, tokenBytes + "bobby");

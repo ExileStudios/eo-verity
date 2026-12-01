@@ -10,6 +10,7 @@
 #include <array>
 #include <filesystem>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,6 +50,9 @@ protected:
     // git -C REPO ARGS: its exit code and its stdout and stderr together.
     verity::tools::ProcessOutput Git(std::vector<std::string> args) const
     {
+        if (!git_.has_value()) {
+            throw std::logic_error("git was not found");
+        }
         args.insert(args.begin(), {Utf8(*git_), "-C", Utf8(Repo())});
         return verity::tools::CaptureProcess(args);
     }

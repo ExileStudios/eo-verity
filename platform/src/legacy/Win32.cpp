@@ -34,6 +34,20 @@ struct GlobalMemory {
     std::string bytes;
 };
 
+// The global memory blocks (the clipboard's CF_TEXT), each HGLOBAL a number here: K keeps the clipboard's handle in an
+// `unsigned int` (Sys_keyboard.cpp, `clip_handle = (unsigned int)Clipboard()->GetAsHandle(CF_TEXT)`).
+verity::legacy::HandleTable<GlobalMemory>& GlobalBlocks()
+{
+    // Never destroyed: an object destroyed at exit (a TBitmap's canvas DC, say) may still free its handle.
+    static auto* table = new verity::legacy::HandleTable<GlobalMemory>();
+    return *table;
+}
+
+GlobalMemory* FindGlobalMemory(HANDLE memory)
+{
+    return GlobalBlocks().Find(verity::legacy::HandleNumber(memory));
+}
+
 } // namespace
 
 // kernel32
@@ -44,11 +58,10 @@ HMODULE LoadLibraryA(LPCSTR file_name)
         return nullptr;
     const std::string path = compat::ResolvePath(file_name);
     auto module = std::make_unique<verity::legacy::ModuleObject>();
-    // NOLINTBEGIN(performance-no-int-to-ptr): an HMODULE is a module table number (Runtime.h, AddModule)
     // In the browser a library in the page's bitmap index opens at once; its bitmaps come as the game loads them.
     if (verity::asset::IsBitmapLibrary(path)) {
         module->bitmap_library = path;
-        return reinterpret_cast<HMODULE>(verity::legacy::AddModule(std::move(module)));
+        return verity::legacy::ToHandle<HMODULE>(verity::legacy::AddModule(std::move(module)));
     }
     // Otherwise the whole file, read and parsed once per path: Windows mapped a library once and counted its loads.
     static std::map<std::string, std::shared_ptr<const verity::res::PeResources>> opened;
@@ -69,13 +82,12 @@ HMODULE LoadLibraryA(LPCSTR file_name)
         kept = std::move(resources);
     }
     module->resources = kept;
-    return reinterpret_cast<HMODULE>(verity::legacy::AddModule(std::move(module)));
-    // NOLINTEND(performance-no-int-to-ptr)
+    return verity::legacy::ToHandle<HMODULE>(verity::legacy::AddModule(std::move(module)));
 }
 
 BOOL FreeLibrary(HMODULE module)
 {
-    return verity::legacy::RemoveModule(reinterpret_cast<std::uintptr_t>(module));
+    return verity::legacy::RemoveModule(verity::legacy::HandleNumber(module));
 }
 
 void Sleep(DWORD milliseconds)
@@ -194,7 +206,7 @@ int MultiByteToWideChar(UINT, DWORD, LPCSTR multi_byte, int multi_byte_length, W
 
 LPVOID GlobalLock(HANDLE memory)
 {
-    auto* block = static_cast<GlobalMemory*>(memory);
+    auto* block = FindGlobalMemory(memory);
     return block ? block->bytes.data() : nullptr;
 }
 
@@ -207,49 +219,28 @@ namespace verity::legacy {
 
 namespace {
 
-struct ModuleTable {
-    std::vector<std::unique_ptr<ModuleObject>> slots; // slot i is handle i + 1
-    std::vector<std::size_t> free;                    // freed slots, reused last freed first
-};
-
-ModuleTable& Modules()
+HandleTable<ModuleObject>& Modules()
 {
-    static ModuleTable table;
-    return table;
+    // Never destroyed: an object destroyed at exit (a TBitmap's canvas DC, say) may still free its handle.
+    static auto* table = new HandleTable<ModuleObject>();
+    return *table;
 }
 
 } // namespace
 
 std::uintptr_t AddModule(std::unique_ptr<ModuleObject> module)
 {
-    ModuleTable& table = Modules();
-    std::size_t slot = table.slots.size();
-    if (!table.free.empty()) {
-        slot = table.free.back();
-        table.free.pop_back();
-        table.slots[slot] = std::move(module);
-    } else {
-        table.slots.push_back(std::move(module));
-    }
-    return slot + 1;
+    return Modules().Add(std::move(module));
 }
 
 bool RemoveModule(std::uintptr_t handle)
 {
-    ModuleTable& table = Modules();
-    if (handle == 0 || handle > table.slots.size() || !table.slots[handle - 1])
-        return false;
-    table.slots[handle - 1].reset();
-    table.free.push_back(handle - 1);
-    return true;
+    return Modules().Remove(handle);
 }
 
 const ModuleObject* FindModule(std::uintptr_t handle)
 {
-    const ModuleTable& table = Modules();
-    if (handle == 0 || handle > table.slots.size())
-        return nullptr;
-    return table.slots[handle - 1].get();
+    return Modules().Find(handle);
 }
 
 std::span<const std::uint8_t> ModuleObject::FindBitmap(std::uint16_t id, std::vector<std::uint8_t>& holder) const
@@ -263,12 +254,12 @@ std::span<const std::uint8_t> ModuleObject::FindBitmap(std::uint16_t id, std::ve
 // A CF_TEXT global block holding `text` and its terminating NUL (owned by the clipboard stand-in).
 HANDLE MakeTextGlobal(const std::string& text)
 {
-    return new GlobalMemory{text + '\0'};
+    return ToHandle<HANDLE>(GlobalBlocks().Add(std::make_unique<GlobalMemory>(GlobalMemory{text + '\0'})));
 }
 
 void FreeTextGlobal(HANDLE memory)
 {
-    delete static_cast<GlobalMemory*>(memory);
+    GlobalBlocks().Remove(HandleNumber(memory));
 }
 } // namespace verity::legacy
 

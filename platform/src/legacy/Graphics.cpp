@@ -53,7 +53,7 @@ ColorRef ToRgb(Graphics::TColor color)
 
 PixelBuffer* Target(HDC dc)
 {
-    auto* context = static_cast<DeviceContext*>(dc);
+    auto* context = verity::legacy::FindDeviceContext(dc);
     return context ? context->target.get() : nullptr;
 }
 
@@ -291,7 +291,7 @@ TBitmap::TBitmap() = default;
 TBitmap::~TBitmap()
 {
     if (canvas_dc_)
-        delete static_cast<DeviceContext*>(canvas_dc_);
+        verity::legacy::RemoveDeviceContext(canvas_dc_);
 }
 
 int TBitmap::GetWidth() const
@@ -414,8 +414,8 @@ TCanvas* TBitmap::GetCanvas()
     if (!canvas_)
         canvas_ = std::make_unique<TCanvas>();
     if (!canvas_dc_)
-        canvas_dc_ = new DeviceContext{};
-    static_cast<DeviceContext*>(canvas_dc_)->target = pixels_;
+        canvas_dc_ = verity::legacy::AddDeviceContext(std::make_unique<DeviceContext>());
+    verity::legacy::FindDeviceContext(canvas_dc_)->target = pixels_;
     canvas_->Handle = canvas_dc_;
     return canvas_.get();
 }

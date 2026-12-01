@@ -1,0 +1,32 @@
+# EO Verity's game server in the LXC container (docs/server/LXC.md). The container holds no game data: until
+# /srv/eo holds the GameServer's files the unit is skipped at boot ("start condition unmet"), not failed. Start it
+# with `systemctl start verity-server` once they are in; change it with `systemctl edit verity-server`.
+[Unit]
+Description=EO Verity game server
+Documentation=file:/usr/share/verity/QUICKSTART.md
+# Ordering only, and only after network.target: ifupdown has run (with no DHCP answer, after dhcpcd's 30 seconds, it
+# carries on and keeps asking), and at shutdown the server stops, saving the game, before the network goes down. No
+# network-online.target: the server listens on every address, 127.0.0.1 too, and needs none of them to be up first.
+After=network.target
+ConditionPathExists=/srv/eo/config/server.ini
+
+[Service]
+Type=simple
+User=verity
+Group=verity
+WorkingDirectory=/srv/eo
+# The two ports compose.yml uses, whatever server.ini's Port and config/verity.ini say (docs/server/DOCKER.md).
+Environment=VERITY_NETWORK_TCP_PORT=8078
+Environment=VERITY_NETWORK_WS_PORT=8079
+ExecStart=/usr/local/bin/verity-server --root /srv/eo
+StandardInput=null
+# SIGTERM runs what closing the original's window did: every player is told, the game is saved, the server exits.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+# A crash, and the console's `restart` (exit code 75, docs/server/PROTOCOL-EXT.md), start it again.
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

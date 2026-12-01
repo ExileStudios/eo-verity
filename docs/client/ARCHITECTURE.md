@@ -73,9 +73,9 @@ the DirectMusic loader and the font library. Natively they read the file. On the
 (`Module.verityAssets`, `client/web/verity-loader.js`) and the game's call waits for the bytes with JSPI, as it
 waited for the disk; no game code changed.
 
-- **Manifest.** `verity-assets` writes `assets/verity/manifest.json`: every file with its size and a content
-  hash. The small files are downloaded before `main`; the large ones (`gfx/`, `sfx/`, `mfx/`, `jbox/`) are 0-byte
-  placeholders in `/game` (the start-up check only needs them to exist).
+- **Manifest.** `verity-assets` (`client/tools/assets/`) writes `assets/verity/manifest.json`: every file with its size
+  and a content hash. The small files are downloaded before `main`; the large ones (`gfx/`, `sfx/`, `mfx/`, `jbox/`) are
+  0-byte placeholders in `/game` (the start-up check only needs them to exist).
 - **Bitmap packs.** Opening a library downloads nothing. Each library has a pack (`assets/verity/egf/gfxNNN.pack`)
   holding every bitmap compressed on its own (raw deflate), located by `assets/verity/egf-index.json`; the first
   bitmap the game asks for is one HTTP Range request for its compressed slice, inflated in the page
@@ -170,9 +170,10 @@ glyphs with GDI's advances and underline. Arial's smoothing is the named `TextQu
 
 `TClientSocket` keeps Delphi 5's non-blocking event order (connect, read, disconnect, error) over a transport: TCP
 natively, a WebSocket in the browser carrying the same bytes to the server's listener. Every non-release build
-refuses port 8078 and any host that is not loopback (`ConnectionGuard`). The play build (`verity-clientdev build web --config Release
---play-lan`, CMake option `VERITY_GUARD_ALLOW_LAN`) also dials a private or link-local IPv4 literal, so a phone on the
-same network reaches a server bound to this machine's LAN address; host names, public addresses and 8078 stay refused.
+refuses port 8078 and any host that is not loopback (`ConnectionGuard`). The play build (`verity-clientdev build web
+--config Release --play-lan`, CMake option `VERITY_GUARD_ALLOW_LAN`) also dials a private or link-local IPv4 literal, so
+a phone on the same network reaches a server bound to this machine's LAN address; host names, public addresses and 8078
+stay refused.
 
 On a touch device (coarse pointer) `client/web/verity-touch.js` brings up the on-screen keyboard through a hidden
 text field when one of the game's text boxes takes the focus (the program sends them, `client/web_hooks/EditFocus.cpp`)
@@ -203,7 +204,13 @@ the choice as `Module.verityDrawRate` and keeps it in localStorage.
 `client/CMakeLists.txt` builds on its own, or from the top-level `CMakeLists.txt` with `VERITY_BUILD_CLIENT=ON`. Web:
 Emscripten 7.0.1, `-sJSPI`, `-fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0` (exnref), SDL3 3.4.2 port. Native: clang-cl
 (LLVM 23.1.5) for 32-bit x86 (the original's ILP32 data model, SEMANTICS.md #21) with the MSVC libraries, SDL3 3.4.2
-built from the same archive the port pins, `VERITY_SANITIZE="address;undefined"` for ASan+UBSan.
+built from the same archive the port pins, `VERITY_SANITIZE="address;undefined"` for ASan+UBSan. The Linux desktop
+client is clang `-m32` in Docker (`client/docker/linux-client.sh`); the macOS one is AppleClang, 64-bit arm64
+(SEMANTICS.md #21, the handle tables and A036 to A040).
 `verity-clientdev build web|native` builds with every process at Idle priority.
 
-The web Release build (and the play build) is optimised for size, `-Oz` at compile and link (`verity-clientdev build --opt O3|Os` for another level). Measured on the same source, Nov 26: the wasm is 1.998 MB against 2.530 MB at `-O3` (469 KB against 522 KB with brotli, 613 KB against 711 KB with gzip); walking in game (`flows/perf.steps`, 20 s at each CPU throttle) the main thread's script share was 1.6%, 5.6% and 9.9% at 1x, 4x and 6x against 1.9%, 5.1% and 8.9%, and the game made 6.0, 5.0 and 5.4 frames a second against 5.6, 5.6 and 2.9: the same speed within run-to-run noise.
+The web Release build (and the play build) is optimised for size, `-Oz` at compile and link (`verity-clientdev build
+--opt O3|Os` for another level). Measured on the same source, Nov 26: the wasm is 1.998 MB against 2.530 MB at `-O3`
+(469 KB against 522 KB with brotli, 613 KB against 711 KB with gzip); walking in game (`flows/perf.steps`, 20 s at each
+CPU throttle) the main thread's script share was 1.6%, 5.6% and 9.9% at 1x, 4x and 6x against 1.9%, 5.1% and 8.9%, and
+the game made 6.0, 5.0 and 5.4 frames a second against 5.6, 5.6 and 2.9: the same speed within run-to-run noise.

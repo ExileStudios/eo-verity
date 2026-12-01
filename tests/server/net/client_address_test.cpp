@@ -29,7 +29,7 @@ std::string parseError(const std::string& list)
 std::string v2(unsigned char command, unsigned char family, const std::string& addresses)
 {
     std::string h("\r\n\r\n\0\r\nQUIT\n", 12);
-    h += static_cast<char>(0x20 | command);
+    h += static_cast<char>(0x20U | command);
     h += static_cast<char>(family);
     h += static_cast<char>((addresses.size() >> 8U) & 0xFFU);
     h += static_cast<char>(addresses.size() & 0xFFU);

@@ -48,6 +48,8 @@ if(TARGET verity_game)
         target_link_options(client_game_tests PRIVATE -sENVIRONMENT=node -sNODERAWFS=1)
     endif()
     add_test(NAME client_game_tests COMMAND client_game_tests)
+    # ConfigTest.cpp and ConfigTest03.cpp both write and remove config/setup.ini in the shared working folder.
+    set_tests_properties(client_game_tests PROPERTIES RESOURCE_LOCK client_config_setup_ini)
 endif()
 
 # The same draw rate, packet and pub file tests on the 0.3.29K units (client/adapt/DrawRate.cpp built for that tree,
@@ -56,6 +58,7 @@ if(TARGET verity_game_0329k)
     add_executable(client_game_tests_0329k $<TARGET_OBJECTS:client_tests_main>
         $<TARGET_OBJECTS:client_tests_no_dialogs> game/DrawRateTest.cpp game/ConfigTest03.cpp game/ClockTest03.cpp
         game/MenuTest03.cpp game/PacketTest.cpp game/PubTest.cpp game/HunkTest03.cpp game/FixesTest03.cpp
+        game/PointerWidthTest03.cpp
         ${VERITY_GAME_TEST_HEAP})
     target_compile_definitions(client_game_tests_0329k PRIVATE
         VERITY_PRESETS_DIR="${CMAKE_CURRENT_LIST_DIR}/../../presets")
@@ -66,6 +69,7 @@ if(TARGET verity_game_0329k)
         target_link_options(client_game_tests_0329k PRIVATE -sENVIRONMENT=node -sNODERAWFS=1)
     endif()
     add_test(NAME client_game_tests_0329k COMMAND client_game_tests_0329k)
+    set_tests_properties(client_game_tests_0329k PROPERTIES RESOURCE_LOCK client_config_setup_ini)
 endif()
 
 # The GDI oracle: compares the platform's GDI rules with this machine's GDI (Windows only, run by verity-clientdev

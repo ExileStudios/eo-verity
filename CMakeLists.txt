@@ -79,10 +79,22 @@ endif()
 
 add_subdirectory(compat/core)
 
+# before server/ and client/, whose tools link verity_toollib
 if(VERITY_BUILD_TOOLS)
     add_subdirectory(tools)
+    # verity-worldtool, the world tool the server packages ship (docs/server/EOSERV_IMPORT.md), and its tests.
+    add_subdirectory(server/src/tools/world)
     # verity-assets, verity-soundfont and verity-egfpatch: the asset step the tools packages ship, and its tests.
     add_subdirectory(client/tools/assets)
+    # the world fixtures (verity-worldfixture; verity-flow's migration sandbox writes its worlds with them), and the
+    # world tool's tests
+    add_subdirectory(tests/tools/cpp)
+    if(VERITY_BUILD_TESTS)
+        # the fresh-agent migration test's harness, on the world and asset tools above
+        add_subdirectory(tests/migration)
+    endif()
+elseif(VERITY_BUILD_SERVER)
+    message(FATAL_ERROR "VERITY_BUILD_SERVER needs VERITY_BUILD_TOOLS: verity-dbtool links verity_toollib")
 endif()
 
 if(VERITY_BUILD_SERVER)
@@ -101,3 +113,6 @@ endif()
 if(VERITY_BUILD_CLIENT)
     add_subdirectory(client)
 endif()
+
+# The clang-cl ASan build: its runtime beside every program (cmake/VeritySanitizers.cmake).
+verity_copy_asan_runtime()

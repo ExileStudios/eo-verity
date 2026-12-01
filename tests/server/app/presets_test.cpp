@@ -3,7 +3,7 @@
 // behaviour. presets/0.3.29k-extended is that preset with its opt-in keys on: the base fragment, unchanged, then
 // show_others_tp at the end of its [v03] section and a [server] section with activity_log, each key with its comment.
 // (SettingsFile.The0329kExtendedPresetFragmentAddsItsKeys loads both and checks every other setting is the same.)
-#include "verity/tools/Sha256.h"
+#include "verity/tools/Fingerprint.h"
 #include "verity/tools/Text.h"
 
 #include <gtest/gtest.h>
@@ -15,14 +15,19 @@
 
 namespace {
 
-const std::filesystem::path kPresets = VERITY_PRESETS_DIR;
+const std::filesystem::path& PresetsDir()
+{
+    static const std::filesystem::path dir = VERITY_PRESETS_DIR;
+    return dir;
+}
+
 // presets/0.3.29k/verity.ini.fragment as in 1.1.0 (98ed262), line endings as LF.
 constexpr const char* kBase0329kSha256 = "e710c9af54d4d8e7bbcb0c77bef3458ec8fc0641928ee5edd2b026bd6008b007";
 
 // The fragment of preset `name`, CRLF as LF.
 std::string Fragment(const std::string& name)
 {
-    std::string text = verity::tools::ReadFile(kPresets / name / "verity.ini.fragment");
+    std::string text = verity::tools::ReadFile(PresetsDir() / name / "verity.ini.fragment");
     for (std::size_t at = text.find("\r\n"); at != std::string::npos; at = text.find("\r\n", at)) {
         text.erase(at, 1);
     }

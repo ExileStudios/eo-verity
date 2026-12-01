@@ -86,7 +86,7 @@ std::int64_t SeededRandom::Below(std::int64_t n)
         throw std::out_of_range("a range of 1 to 2^32 - 1 numbers, not " + std::to_string(n));
     }
     int bits = 0;
-    for (std::int64_t rest = n; rest > 0; rest >>= 1) {
+    for (std::int64_t rest = n; rest > 0; rest /= 2) {
         ++bits;
     }
     for (;;) {

@@ -48,7 +48,7 @@ std::vector<std::string> Utf8Arguments(int argc, char** argv)
         }
         out.push_back(std::move(text));
     }
-    LocalFree(wide);
+    LocalFree(static_cast<HLOCAL>(wide));
     return out;
 #else
     return std::vector<std::string>(argv + 1, argv + argc);
@@ -58,7 +58,7 @@ std::vector<std::string> Utf8Arguments(int argc, char** argv)
 namespace {
 
 constexpr const char* kAssetsUsage =
-    R"(usage: verity-assets [--from DIR] [--out DIR] [--version 0.0.28|0.3.29k] [--update DIR]
+    R"(usage: verity-assets [--from DIR] [--out DIR] [--version 0.0.28|0.3.29k] [--update DIR] [--overlay DIR]
                      [--server HOST:PORT | --site-server HOST:PORT] [--map-index DIR] [--music-bank FILE]
                      [--fonts DIR] [--text-quality nonantialiased|antialiased|cleartype] [--fonts-only]
                      [--manifest-only]
@@ -74,10 +74,12 @@ reads.
   --update DIR       with --version 0.3.29k: the 0.3.29K release folder (default VERITY_GAME_DATA_03); its gfx/,
                      data/ and sfx/ files are copied in and its gfx-update/ bitmaps written into the libraries. No
                      program of the release is run. May be given more than once, applied in order.
+  --overlay DIR      a world's client pubs and maps (the world tool's client-overlay/) laid over the data
   --site-server HOST:PORT  config/setup.ini's Host= and Port= for an operator's site: HOST a DNS name or an IPv4
-                     address, PORT the one the page dials (443 behind an https proxy, or the server's ws_port)
+                     address, PORT the one the page dials (443 behind an https proxy, or the server's ws_port) or
+                     the desktop client's (the server's tcp_port, 8078 included); never an official server
   --server HOST:PORT the same two lines for the local verity-server: a loopback host and a high port
-  --map-index DIR    verity/map-index.json from the server's maps/
+  --map-index DIR    verity/map-index.json from the server's maps/ (default: the overlay's maps/)
   --music-bank FILE  a local copy of the music's SoundFont (GeneralUser GS, checked by its SHA-256) instead of the
                      download
   --fonts DIR        the faces to copy (.eofont files with their licences; default: fonts/ beside this program,
@@ -88,14 +90,14 @@ reads.
 )";
 
 constexpr const char* kSoundfontUsage =
-    R"(usage: verity-soundfont [--bank FILE] [--out DIR]
+    R"(usage: verity-soundfont [--bank FILE] [--assets DIR] [--out DIR]
 
 The music bank: GeneralUser GS at its pinned commit, downloaded (four tries) or read from --bank and checked by its
-SHA-256, cut to the presets and notes the game's MIDI files (assets/mfx/ and assets/jbox/) play, and written with
-its licence.
+SHA-256, cut to the presets and notes the game's MIDI files play, and written with its licence.
 
   --bank FILE    a local copy of GeneralUser-GS.sf2 instead of the download
-  --out DIR      where the bank goes (default: assets/verity/music/)
+  --assets DIR   the assets folder whose mfx/ and jbox/ hold the music (default: assets/)
+  --out DIR      where the bank goes (default: the assets folder's verity/music/)
 )";
 
 constexpr const char* kEgfpatchUsage =
@@ -113,6 +115,7 @@ struct Option {
     std::vector<std::string> choices;
 };
 
+// NOLINTNEXTLINE(bugprone-exception-escape): only MSVC's noexcept std::map() allocating its sentinel can throw here
 struct Given {
     std::map<std::string, std::vector<std::string>> values; // every value, in order
     std::vector<std::string> flags;
@@ -190,7 +193,10 @@ std::optional<Given> ReadOptions(const std::vector<std::string>& args, const std
             for (const std::string& choice : option->choices) {
                 choices += (choices.empty() ? "" : ", ") + choice;
             }
-            Usage("argument " + name + ": invalid choice: '" + value + "' (choose from " + choices + ")");
+            std::string message = "argument ";
+            message.append(name).append(": invalid choice: '").append(value);
+            message.append("' (choose from ").append(choices).append(")");
+            Usage(message);
         }
         given.values[name].push_back(value);
     }
@@ -251,6 +257,7 @@ int AssetsTool(const std::vector<std::string>& args, const char* version)
         {"--music-bank", true, {}},
         {"--version", true, {"0.0.28", "0.3.29k"}},
         {"--update", true, {}},
+        {"--overlay", true, {}},
     };
     const std::optional<Given> given = ReadOptions(args, options);
     if (!given) {
@@ -319,9 +326,18 @@ int AssetsTool(const std::vector<std::string>& args, const char* version)
             fonts = ProgramFolder() / "fonts"; // the tools package's faces
         }
         LowerOwnPriority();
+        std::optional<fs::path> overlay;
+        if (const std::optional<std::string> folder = given->value("--overlay")) {
+            overlay = PathFromUtf8(*folder);
+            if (!IsFolder(*overlay)) {
+                throw AssetError("--overlay " + *folder + " is not a folder");
+            }
+        }
         AssetStep step(out, Say);
         if (const std::optional<std::string> maps = given->value("--map-index")) {
             step.WriteMapIndex(PathFromUtf8(*maps));
+        } else if (overlay && IsFolder(*overlay / "maps")) {
+            step.WriteMapIndex(*overlay / "maps");
         }
         const fs::path startupList = Beside(startupName, repository / "client" / "tools");
         if (manifestOnly) {
@@ -334,6 +350,9 @@ int AssetsTool(const std::vector<std::string>& args, const char* version)
                 for (const std::string& update : updates) {
                     step.ApplyUpdate(PathFromUtf8(update));
                 }
+            }
+            if (overlay) {
+                step.ApplyOverlay(*overlay);
             }
             BankStep bank;
             bank.assets = out;
@@ -370,7 +389,8 @@ int SoundfontTool(const std::vector<std::string>& args, const char* version)
         std::printf("verity-soundfont %s\n", version);
         return 0;
     }
-    const std::optional<Given> given = ReadOptions(args, {{"--bank", true, {}}, {"--out", true, {}}});
+    const std::optional<Given> given =
+        ReadOptions(args, {{"--bank", true, {}}, {"--assets", true, {}}, {"--out", true, {}}});
     if (!given) {
         std::printf("verity-soundfont %s\n%s", version, kSoundfontUsage);
         return 0;
@@ -380,7 +400,7 @@ int SoundfontTool(const std::vector<std::string>& args, const char* version)
     }
     return Run([&] {
         BankStep bank;
-        bank.assets = fs::absolute("assets");
+        bank.assets = fs::absolute(PathFromUtf8(given->value("--assets").value_or("assets")));
         bank.out = given->value("--out") ? PathFromUtf8(*given->value("--out")) : bank.assets / "verity" / "music";
         if (const std::optional<std::string> local = given->value("--bank")) {
             bank.local = PathFromUtf8(*local);

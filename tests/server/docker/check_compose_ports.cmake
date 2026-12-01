@@ -1,0 +1,56 @@
+# cmake -DSOURCE_DIR=<repository> -P check_compose_ports.cmake
+#
+# server/docker/compose.yml publishes container ports; the server in the container listens on server.ini's Port
+# unless VERITY_NETWORK_TCP_PORT (and verity.ini's ws_port unless VERITY_NETWORK_WS_PORT) says otherwise. Each
+# published port of the server service must therefore be the port its environment makes the server listen on, or an
+# operator's server.ini with another Port leaves the published port with nothing behind it (docs/server/DOCKER.md).
+set(compose "${SOURCE_DIR}/server/docker/compose.yml")
+file(STRINGS "${compose}" lines)
+
+set(in_server FALSE)
+set(published "")
+set(tcp "")
+set(ws "")
+foreach(line IN LISTS lines)
+    if(line MATCHES "^  [a-z]+:$")
+        if(line STREQUAL "  server:")
+            set(in_server TRUE)
+        else()
+            set(in_server FALSE)
+        endif()
+    elseif(line MATCHES "^[a-z]")
+        set(in_server FALSE)
+    endif()
+    if(NOT in_server)
+        continue()
+    endif()
+    # - "127.0.0.1:${VERITY_TCP_PORT:-8078}:8078": the host's side, then the container's
+    if(line MATCHES "^ *- \"[^\"]*\\$\\{VERITY_(TCP|WS)_PORT:-[0-9]+\\}:([0-9]+)\"")
+        list(APPEND published "${CMAKE_MATCH_1}=${CMAKE_MATCH_2}")
+    endif()
+    if(line MATCHES "^ *VERITY_NETWORK_TCP_PORT: *\"?([0-9]+)\"?$")
+        set(tcp "${CMAKE_MATCH_1}")
+    endif()
+    if(line MATCHES "^ *VERITY_NETWORK_WS_PORT: *\"?([0-9]+)\"?$")
+        set(ws "${CMAKE_MATCH_1}")
+    endif()
+endforeach()
+
+if(NOT published)
+    message(FATAL_ERROR "${compose}: the server service publishes no VERITY_TCP_PORT or VERITY_WS_PORT port")
+endif()
+foreach(entry IN LISTS published)
+    string(REPLACE "=" ";" pair "${entry}")
+    list(GET pair 0 kind)
+    list(GET pair 1 port)
+    if(kind STREQUAL "TCP")
+        set(listens "${tcp}")
+    else()
+        set(listens "${ws}")
+    endif()
+    if(NOT listens STREQUAL port)
+        message(FATAL_ERROR "${compose}: the server publishes container port ${port} (${kind}), but its environment "
+            "sets VERITY_NETWORK_${kind}_PORT to '${listens}': the server listens where server.ini or verity.ini says")
+    endif()
+endforeach()
+message(STATUS "compose.yml: the server listens on each published port (${published})")

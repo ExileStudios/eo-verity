@@ -2,8 +2,8 @@
 // /persist (IndexedDB) for settings, then the program's main, as soon as the page has them (no click first). The
 // browser holds sound back until the first input on the page; that input also reaches the game (see unlockSound).
 //
-// assets/verity/manifest.json (verity-assets: client/tools/assets/) lists every file with its size and content hash. The small
-// files the game reads itself with the C library are downloaded before main starts. The large ones ("lazy":
+// assets/verity/manifest.json (verity-assets: client/tools/assets/) lists every file with its size and content hash.
+// The small files the game reads itself with the C library are downloaded before main starts. The large ones ("lazy":
 // graphics libraries, sounds, music, fonts) are only placeholders in /game (the start-up file check looks for them
 // with access()); the platform asks Module.verityAssets for their bytes when the game opens one, and the game's call
 // waits for them (JSPI; platform/src/asset/Assets.cpp). The original opens most graphics libraries at start-up and

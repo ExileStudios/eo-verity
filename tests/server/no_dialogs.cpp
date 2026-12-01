@@ -43,7 +43,7 @@ int report(int type, char* message, int* /*result*/)
 #endif
 
 struct NoDialogs {
-    NoDialogs()
+    NoDialogs() noexcept
     {
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 #if defined(_DEBUG)

@@ -125,7 +125,7 @@ public:
     // The in-process tests (tests/server/world): no listener opens; Active = true only marks the server active, and
     // each connection is handed in by acceptInProcess, as a listener's accept would hand it.
     void attachInProcess(Poster post);
-    void acceptInProcess(std::shared_ptr<verity::net::Connection> connection) { accepted(std::move(connection)); }
+    void acceptInProcess(const std::shared_ptr<verity::net::Connection>& connection) { accepted(connection); }
     void disconnected(TCustomWinSocket* socket); // after OnClientDisconnect: release the id, free later
     std::size_t clientCount() const { return clients_.size(); }
     // The WebSocket extension channel (docs/server/PROTOCOL-EXT.md): each text frame, and the end of each
@@ -142,7 +142,7 @@ public:
 #endif
 
 private:
-    void accepted(std::shared_ptr<verity::net::Connection> connection);
+    void accepted(const std::shared_ptr<verity::net::Connection>& connection);
     void fireError(TCustomWinSocket* socket, TErrorEvent event, int code);
 
     bool active_ = false;

@@ -26,13 +26,18 @@ struct MapRead {
 };
 std::optional<MapRead> ReadMap(std::string_view data);
 
-// A site's server address (--site-server): HOST a DNS name or a dotted IPv4 address, PORT 1-65535 but 8078. Throws
+// A site's server address (--site-server): HOST a DNS name or a dotted IPv4 address but never an official server
+// (verity/net/OfficialHost.h), PORT 1-65535, 8078 included (the client's rule, ConnectionGuard.h). Throws
 // AssetError.
 std::pair<std::string, int> SiteAddress(const std::string& server);
-// The local server (--server): 127.0.0.1 or localhost, a port 1024-65535 but 8078. Throws AssetError.
+// The local server (--server): 127.0.0.1 or localhost, a port 1024-65535 (8078 included). Throws AssetError.
 std::pair<std::string, int> LocalAddress(const std::string& server);
 // config/setup.ini with only its Host= and Port= lines changed, each keeping its line ending.
 std::string PointedAt(std::string_view setupIni, const std::string& host, int port);
+
+// A client pub's part (dat001.eif, dtn001.enf, dsl001.esf, dat001.ecf and their later parts, any case): its kind
+// ("eif", "enf", "esf", "ecf"), or nullopt.
+std::optional<std::string> PubKind(const std::string& name);
 
 // The whole step on one assets folder. Every piece writes under `assets`, and says what it did through `say`.
 class AssetStep {
@@ -46,6 +51,9 @@ public:
     // A 0.3 release folder over the copied 0.0.28 data: its gfx/, data/ and sfx/ files (no program) copied in, then
     // its gfx-update/ bitmaps written into the copied libraries. Nothing in it is run.
     void ApplyUpdate(const std::filesystem::path& update);
+    // A world's client pubs and maps over the copied data (the world tool's client-overlay/): a pub kind the overlay
+    // has keeps only the overlay's parts, maps/ only its maps.
+    void ApplyOverlay(const std::filesystem::path& overlay);
     // The faces in `folder` (.eofont files and their licences) in place of verity/fonts/'s.
     void CopyFonts(const std::filesystem::path& folder);
     // The faces drawn by verity_fontgen through GDI on this machine (the repository, on Windows).

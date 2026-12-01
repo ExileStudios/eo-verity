@@ -13,6 +13,7 @@
 #include "verity/tools/Text.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -31,15 +32,15 @@ namespace {
 
 inline constexpr int OP_CHAT = 18;
 inline constexpr int AC_PLAY = 15;
-const std::vector<int> kFamilies = {1,  2,  3,  4,  5,  6,  7,  8,  9,  11, 12, 13, 14, 16,      17,        18, 19,
-                                    21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,      35,        36, 37,
-                                    38, 39, 40, 41, 42, 43, 45, 46, 47, 48, 49, 50, 51, OP_BOSS, OP_CAPTCHA};
-const std::vector<int> kActions = {1,  2,  3,  4,  5,  6,  7,  8,  9,       10,        11,      12,
-                                   13, 14, 15, 16, 17, 18, 20, 21, 22,      23,        24,      25,
-                                   26, 27, 28, 29, 30, 31, 33, 34, AC_SWAP, AC_CONFIG, AC_ERROR};
+constexpr std::array kFamilies = {1,  2,  3,  4,  5,  6,  7,  8,  9,  11, 12, 13, 14, 16,      17,        18, 19,
+                                  21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,      35,        36, 37,
+                                  38, 39, 40, 41, 42, 43, 45, 46, 47, 48, 49, 50, 51, OP_BOSS, OP_CAPTCHA};
+constexpr std::array kActions = {1,  2,  3,  4,  5,  6,  7,  8,  9,       10,        11,      12,
+                                 13, 14, 15, 16, 17, 18, 20, 21, 22,      23,        24,      25,
+                                 26, 27, 28, 29, 30, 31, 33, 34, AC_SWAP, AC_CONFIG, AC_ERROR};
 // --short: the families the 0.3 work reads or answers (ACCOUNT, CHARACTER, LOGIN, MAGIC, ITEM, CHAT, PAPERDOLL,
 // BARBER, GAMEBAR, ADMIN, BOSS, CAPTCHA)
-const std::vector<int> kShortFamilies = {2, 3, 4, 12, 14, 18, 30, 38, 42, 48, OP_BOSS, OP_CAPTCHA};
+constexpr std::array kShortFamilies = {2, 3, 4, 12, 14, 18, 30, 38, 42, 48, OP_BOSS, OP_CAPTCHA};
 // Every payload of the 0.3 pairs and parsers, and this many of the random ones for each family and action: a run of a
 // few minutes (a dropped connection costs a new login), stopped as a failure after kShortMinutes.
 inline constexpr long long kShortPerAction = 2;
@@ -47,13 +48,25 @@ inline constexpr double kShortMinutes = 20;
 inline constexpr Version kV03 = {0, 3, 29};
 // The 0.3 item types and spec values the fuzzing characters hold (A-V03-ITEMS): a transformation, a skill book, a
 // title certificate, a hair tool and a shaver
-const std::vector<std::pair<long long, long long>> kV03ItemTypes = {{5, 2}, {7, 1}, {28, 0}, {29, 5}, {29, 0}};
+const std::vector<std::pair<long long, long long>>& V03ItemTypes()
+{
+    static const std::vector<std::pair<long long, long long>> types = {{5, 2}, {7, 1}, {28, 0}, {29, 5}, {29, 0}};
+    return types;
+}
 inline constexpr Seconds kSlow{5.0}; // a packet (with the new login and enter before it, if any) that takes longer
-const std::vector<std::string> kAccounts = {"fuzzaa", "fuzzbb", "fuzzcc", "fuzzdd",
-                                            "fuzzee", "fuzzff", "fuzzgg", "fuzzhh"};
+const std::vector<std::string>& Accounts()
+{
+    static const std::vector<std::string> accounts = {"fuzzaa", "fuzzbb", "fuzzcc", "fuzzdd",
+                                                      "fuzzee", "fuzzff", "fuzzgg", "fuzzhh"};
+    return accounts;
+}
 inline constexpr std::string_view kPassword = "fuzzpass1";
 inline constexpr std::string_view kCommandLetters = "abcdfghijklmpqrstuvwxyz";
-const std::string kBreakText(1, static_cast<char>(kBreak));
+const std::string& BreakText()
+{
+    static const std::string text(1, static_cast<char>(kBreak));
+    return text;
+}
 
 std::string Enc(long long value, int width)
 {
@@ -168,7 +181,7 @@ std::vector<std::string> Payloads(Draws& rng)
     std::string joined;
     for (int i = 0; i < 5; ++i) {
         const long long length = rng.Int(0, 6);
-        joined += (i == 0 ? "" : kBreakText) + rng.Bytes(length, 1, 254);
+        joined += (i == 0 ? "" : BreakText()) + rng.Bytes(length, 1, 254);
     }
     out.push_back(joined);
     return out;
@@ -185,7 +198,7 @@ std::vector<std::string> EdgeNumbers(int width)
 // The 0.3 parsers' payloads: each fields' edges, then junk after them.
 std::vector<Packet3> V03Payloads(Draws& rng, const v03::Retyped& items)
 {
-    std::vector<std::string> junk{"", kBreakText};
+    std::vector<std::string> junk{"", BreakText()};
     const long long length = rng.Int(1, 40);
     junk.push_back(rng.Bytes(length, 0, 255));
     std::vector<Packet3> out;
@@ -203,18 +216,21 @@ std::vector<Packet3> V03Payloads(Draws& rng, const v03::Retyped& items)
                                     std::string(21, 'a'),
                                     std::string(300, 'x'),
                                     std::string(1, '\0'),
-                                    "a\xff"
-                                    "b"};
+                                    std::string{'a', '\xff', 'b'}};
     const long long titleLength = rng.Int(1, 60);
     titles.push_back(rng.Bytes(titleLength, 1, 255));
     for (const std::string& title : titles) {
-        out.push_back({OP_ITEM, AC_PUBLIC, certificate + kBreakText + title});
+        std::string titled = certificate;
+        titled.append(BreakText()).append(title);
+        out.push_back({OP_ITEM, AC_PUBLIC, titled});
         out.push_back({OP_ITEM, AC_PUBLIC, certificate + title});
     }
     for (int kind = 0; kind < 5; ++kind) {
         for (const std::string& number : EdgeNumbers(2)) {
             for (const std::string& tail : junk) {
-                out.push_back({OP_ADMIN, AC_GET, Enc(kind, 1) + number + tail});
+                std::string data = Enc(kind, 1);
+                data.append(number).append(tail);
+                out.push_back({OP_ADMIN, AC_GET, data});
             }
         }
     }
@@ -262,15 +278,23 @@ std::vector<std::string> CommandPayloads(Draws& rng, const std::vector<std::stri
         out.push_back(base);
         out.push_back(base + " ");
         for (const std::string& name : all) {
-            out.push_back(base + " " + name);
-            out.push_back(base + " " + name + " " + std::to_string(rng.Int(0, 70000)));
+            std::string named = base;
+            named.append(" ").append(name);
+            out.push_back(named);
+            std::string line = named;
+            line.append(" ").append(std::to_string(rng.Int(0, 70000)));
+            out.push_back(line);
             const long long amount = rng.Int(1, 300);
             const long long x = rng.Int(0, 99);
             const long long y = rng.Int(0, 99);
-            out.push_back(base + " " + name + " " + std::to_string(amount) + " " + std::to_string(x) + " " +
-                          std::to_string(y));
+            line = named;
+            line.append(" ").append(std::to_string(amount)).append(" ").append(std::to_string(x));
+            line.append(" ").append(std::to_string(y));
+            out.push_back(line);
             const long long length = rng.Int(1, 12);
-            out.push_back(base + " " + name + " " + rng.Bytes(length, 1, 254));
+            line = named;
+            line.append(" ").append(rng.Bytes(length, 1, 254));
+            out.push_back(line);
         }
     }
     return out;
@@ -434,13 +458,13 @@ public:
 
     void MakeAccounts()
     {
-        for (const std::string& name : kAccounts) {
+        for (const std::string& name : Accounts()) {
             Session s = Connect();
             const Json result = account::Create(s, name, kPassword);
             s.Close();
             const Json* create = result.find("create");
-            const Json* code = create ? create->find("code") : nullptr;
-            if (!code || code->numberText != "3") {
+            const Json* code = create != nullptr ? create->find("code") : nullptr;
+            if (code == nullptr || code->numberText != "3") {
                 throw FlowError("account " + name + ": " + ResultText(result));
             }
         }
@@ -459,7 +483,7 @@ public:
     // One character per account, made through the protocol; --admin then raises them all (read at login).
     void MakeCharacters()
     {
-        for (const std::string& name : kAccounts) {
+        for (const std::string& name : Accounts()) {
             Session s = Connect();
             if (play::LoginCode(s, name, kPassword) != LOGIN_OK) {
                 throw FlowError("login " + name + " refused");
@@ -468,8 +492,9 @@ public:
             s.Send(play::OP_CHARACTER, AC_REQUEST, "NEW");
             const long long session = Num(s.Expect(play::OP_CHARACTER, AC_RESULT), 0, 2);
             Sleep(Seconds(4)); // the create cooldown the login set
-            const std::string fields = Enc(session, 2) + Enc(0, 2) + Enc(1, 2) + Enc(0, 2) + Enc(0, 2) + kBreakText +
-                                       "x" + name.substr(4) + "char" + kBreakText;
+            std::string fields = Enc(session, 2);
+            fields.append(Enc(0, 2)).append(Enc(1, 2)).append(Enc(0, 2)).append(Enc(0, 2)).append(BreakText());
+            fields.append("x").append(name.substr(4)).append("char").append(BreakText());
             s.Send(play::OP_CHARACTER, AC_NEW, fields);
             s.Expect(play::OP_CHARACTER, AC_RESULT);
             s.Close();
@@ -480,9 +505,9 @@ public:
         for (const auto& [name, ident] : made) {
             names.insert(name);
         }
-        if (names != std::set<std::string>(kAccounts.begin(), kAccounts.end())) {
+        if (names != std::set<std::string>(Accounts().begin(), Accounts().end())) {
             throw FlowError("characters not made: " + std::to_string(made.size()) + " of " +
-                            std::to_string(kAccounts.size()));
+                            std::to_string(Accounts().size()));
         }
         walk::Columns columns;
         if (o_.admin) {
@@ -507,7 +532,7 @@ public:
     // A connection whose character is in the game, on the next account in turn, from the next version in turn.
     Session Enter()
     {
-        const std::string& name = kAccounts[static_cast<std::size_t>(next) % kAccounts.size()];
+        const std::string& name = Accounts()[static_cast<std::size_t>(next) % Accounts().size()];
         version = versions_[static_cast<std::size_t>(next) % versions_.size()];
         ++next;
         Session s = Connect(version);
@@ -586,7 +611,7 @@ bool Answered(Session& s, int family, int action, std::string_view data)
 // The connection's character is still in the game: its refresh (what F12 sends) is answered.
 bool Refreshed(Session& s)
 {
-    return Answered(s, walk::OP_REFRESH, AC_REQUEST, kBreakText);
+    return Answered(s, walk::OP_REFRESH, AC_REQUEST, BreakText());
 }
 
 // A 0.3 connection before the game still answers: its recover button (LOGIN GET) opens the form (A-V03-PAIRS),
@@ -674,10 +699,13 @@ int Record(Game& game, std::ofstream& log, const Family& family, int action, con
 // connection the server has not yet removed is refused, and the next one is tried).
 Session EnterV03(Game& game)
 {
-    for (std::size_t i = 0; i < 4 * kAccounts.size(); ++i) {
+    for (std::size_t i = 0; i < 4 * Accounts().size(); ++i) {
         std::optional<Session> s;
         if (const auto failed = TryEnter([&] { s = game.Enter(); })) {
             Checks::Line("enter failed (" + *failed + "); next account");
+            continue;
+        }
+        if (!s.has_value()) {
             continue;
         }
         if (game.version == kV03) {
@@ -698,7 +726,7 @@ int Pregame(Game& game, std::ofstream& log)
         while (!batch.empty() && game.Running()) {
             std::optional<Session> s = game.Connect(kV03);
             if (loggedIn) {
-                const std::string& name = kAccounts[static_cast<std::size_t>(game.rng.Below(8))];
+                const std::string& name = Accounts()[static_cast<std::size_t>(game.rng.Below(8))];
                 if (play::LoginCode(*s, name, kPassword, false, true) != LOGIN_OK) {
                     throw FlowError("login " + name + " refused");
                 }
@@ -744,6 +772,7 @@ int Fuzz(const Options& o, Game& game, const std::vector<int>& families)
     std::optional<Session> s;
     const auto started = SteadyClock::now();
     const double budget = o.minutes * 60;
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): MSVC's std::ios::openmode is a plain int; the flags are positive
     std::ofstream log(o.out / "crashes.jsonl", std::ios::binary | std::ios::app);
     if (game.HasV03()) {
         crashes += Pregame(game, log);
@@ -764,7 +793,8 @@ int Fuzz(const Options& o, Game& game, const std::vector<int>& families)
         Checks::Line("0.3 parsers done: " + std::to_string(crashes) + " crash(es) or hang(s)");
     }
     std::vector<std::string> names;
-    for (const std::string& name : kAccounts) {
+    names.reserve(Accounts().size());
+    for (const std::string& name : Accounts()) {
         names.push_back("x" + name.substr(4) + "char");
     }
     for (long long round = 0; round < o.rounds; ++round) {
@@ -915,7 +945,7 @@ int FuzzFlow(const std::vector<std::string>& args)
     fs::path root = o.root;
     if (o.version != "0.0.28") {
         // the 0.3 item types exist only in a copy (the 0.0.28 files have none), beside the server folder
-        items = v03::RetypedRoot(o.root, kV03ItemTypes);
+        items = v03::RetypedRoot(o.root, V03ItemTypes());
         root = items->root;
     }
     const std::vector<Version> versions = o.version == "0.0.28"   ? std::vector<Version>{kVersion0028}

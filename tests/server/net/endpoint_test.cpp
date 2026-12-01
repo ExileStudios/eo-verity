@@ -40,7 +40,7 @@ namespace asio = boost::asio;
 namespace beast = boost::beast;
 namespace http = beast::http;
 namespace websocket = beast::websocket;
-using tcp = asio::ip::tcp;
+using boost::asio::ip::tcp;
 
 namespace {
 
@@ -64,7 +64,7 @@ public:
         endpoint_.listen(0, [this](std::shared_ptr<verity::net::Connection> c) {
             auto* raw = c.get();
             verity::net::Connection::Handlers h;
-            h.onData = [raw](std::string bytes) {
+            h.onData = [raw](const std::string& bytes) {
                 raw->send((raw->isWebSocket() ? "ws:" : "tcp:") + (bytes == "?" ? raw->remoteAddress() : bytes));
             };
             c->start(std::move(h));
@@ -76,6 +76,7 @@ public:
     Echo& operator=(const Echo&) = delete;
     Echo(Echo&&) = delete;
     Echo& operator=(Echo&&) = delete;
+    // NOLINTNEXTLINE(bugprone-exception-escape): only a failed allocation or join throws; ~thread would terminate too
     ~Echo()
     {
         asio::post(io_, [this] {
@@ -136,8 +137,7 @@ bool refused(int port)
     asio::io_context io;
     tcp::socket s(io);
     boost::system::error_code ec;
-    s.connect({asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(port)}, ec);
-    return static_cast<bool>(ec);
+    return static_cast<bool>(s.connect({asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(port)}, ec));
 }
 
 } // namespace
@@ -383,7 +383,7 @@ std::string wsAddress(int port, const std::string& preface,
         if (!preface.empty()) {
             asio::write(ws.next_layer(), asio::buffer(preface));
         }
-        ws.set_option(websocket::stream_base::decorator([headers](websocket::request_type& req) {
+        ws.set_option(websocket::stream_base::decorator([&headers](websocket::request_type& req) {
             for (const auto& [name, value] : headers) {
                 req.insert(name, value);
             }

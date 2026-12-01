@@ -508,9 +508,9 @@ bool __fastcall TDx_DrawSurface::GetDC(HDC* dc)
         return Fail(DDERR_INVALIDPARAMS);
     if (locked_ || dc_)
         return Fail(DDERR_SURFACEBUSY);
-    auto* context = new verity::legacy::DeviceContext{buffer_, nullptr};
-    dc_ = context;
-    *dc = context;
+    dc_ = verity::legacy::AddDeviceContext(
+        std::make_unique<verity::legacy::DeviceContext>(verity::legacy::DeviceContext{buffer_, nullptr}));
+    *dc = dc_;
     ErrorValue = DD_OK;
     return true;
 }
@@ -519,7 +519,7 @@ bool __fastcall TDx_DrawSurface::ReleaseDC(HDC dc)
 {
     if (!Created || !dc_ || dc != dc_)
         return Fail(DDERR_INVALIDPARAMS);
-    delete static_cast<verity::legacy::DeviceContext*>(dc_);
+    verity::legacy::RemoveDeviceContext(dc_);
     dc_ = nullptr;
     Touched();
     ErrorValue = DD_OK;

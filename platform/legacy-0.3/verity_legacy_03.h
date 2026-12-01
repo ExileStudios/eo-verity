@@ -26,8 +26,10 @@ template <class T> inline const T& max(const T& a, const T& b)
 }
 
 // --- menus ------------------------------------------------------------------------------------------------------
-struct VerityMenu;
-typedef VerityMenu* HMENU; // NOLINT(modernize-use-using): the Win32 spelling
+// A plain handle, as NO_STRICT made every handle type (verity_legacy_win32.h). K passes a submenu to InsertMenuA as
+// `(unsigned int)scale_menu`, so an HMENU is a small number naming a menu in the platform's table, never an address
+// (SEMANTICS.md #21).
+typedef HANDLE HMENU; // NOLINT(modernize-use-using): the Win32 spelling
 
 #define MF_BYCOMMAND 0x00000000
 #define MF_UNCHECKED 0x00000000
@@ -69,10 +71,6 @@ std::string SystemMenuJson();
 void SendSystemCommand(UINT command);
 
 } // namespace verity::legacy
-
-struct VerityMenu {
-    std::vector<verity::legacy::MenuItem> items;
-};
 
 // --- messages ---------------------------------------------------------------------------------------------------
 #define WM_SYSCOMMAND 0x0112
@@ -131,7 +129,9 @@ inline HMODULE LoadLibraryExA(LPCSTR file_name, HANDLE file, DWORD flags)
 
 #if !defined(_WIN32)
 // K declares the serial, the name length and the volume flags as `unsigned long`, which is Win32's DWORD. On wasm32
-// DWORD is std::uint32_t, the same 32 bits under another type, so these take the units' pointers and pass them on.
+// DWORD is std::uint32_t, the same 32 bits under another type, so these take the units' pointers and pass them on. On
+// an LP64 target `unsigned long` is 64 bits: it gets the DWORD zero-extended, and `String(serial)` prints the same
+// digits.
 inline BOOL GetVolumeInformationA(LPCSTR root, LPSTR volume_name, DWORD volume_name_size, unsigned long* serial_number,
                                   unsigned long* max_component_length, unsigned long* file_system_flags,
                                   LPSTR file_system_name, DWORD file_system_name_size)
@@ -206,8 +206,11 @@ inline long time(Long* seconds)
 // as milliseconds: the account form's 120 s reply wait, the boss bar's 5 s and the popup's 1.5 s. Emscripten's and
 // glibc's clock() count microseconds (CLOCKS_PER_SEC 1000000), which made those waits last a thousandth as long, so
 // here it is the program clock's milliseconds (ADAPTATIONS.md, "BCB5's clock()"). <ctime> is in above, so no later
-// declaration of clock meets the macro.
-std::clock_t VerityLegacyClock();
+// declaration of clock meets the macro. BCB5's clock_t is a 32-bit long: the count wraps after 2^31 ms (24.8 days),
+// and K's `clock() - start`, with its start kept in an int, wraps with it. So the result is a LONG on every target,
+// not the C library's clock_t, which is 64 bits on LP64 (macOS, Linux x86-64): there the difference would not wrap,
+// and every wait started after the 2^31st ms (its start truncated to a negative int) would end at once.
+LONG VerityLegacyClock();
 #define clock() VerityLegacyClock()
 #undef CLOCKS_PER_SEC
 #define CLOCKS_PER_SEC 1000

@@ -2,9 +2,9 @@
 
 Each row of ADAPTATIONS.md and each server item of CHANGELOG.md 1.1.0 and 1.0.1, and the tests that check it. The
 **quick** column is what `verity-test --only server` runs (no network, port or game data, and no process but the
-build's own programs on temporary folders: BUILD.md, "The developer suite"); the **gate** column is what only verity-check
-runs (the socket and process suites on every preset, and the live flows with `--root`). No ADAPTATIONS.md row and no
-CHANGELOG item is covered by a live flow alone.
+build's own programs on temporary folders: BUILD.md, "The developer suite"); the **gate** column is what only
+verity-check runs (the socket and process suites on every preset, and the live flows with `--root`). No ADAPTATIONS.md
+row and no CHANGELOG item is covered by a live flow alone.
 
 ## ADAPTATIONS.md
 
@@ -31,6 +31,7 @@ CHANGELOG item is covered by a live flow alone.
 | A-WS | | `Listeners.*`, `Proxies.*` (they open sockets) |
 | A-CONSOLE | game_tests `Console.*` | `ConsoleDeathTest.*` (it starts a child process) |
 | A-FOLDERS | programs_tests `ServerFolder.*` (logs/ and cache/ made before the settings are read; a file in the way of either) | verity-flow folder (a folder without data/, logs/ and cache/: the server starts, writes cache/kills.chk, and stops with code 0) |
+| A-IMPORTPW | import_tests `ImportedPassword.*` (the EOSERV value, wrapped, checked as typed), `ImportEoserv.*` (start-up's read and delete); world_tests `ImportedLogin.*` (the first login as typed, the hash of the original's form it stores, a login refused after the password keeping the carried value, no way in without it) | verity-flow dbtool (an imported account on a live server, across a restart) |
 | A-PWHASH | server_tests `Password.*`, `PortPassword.*`, `Backends/Database.*` (migrate, the column); world_tests (legacy: every account created and logged in) | verity-flow account (the legacy golden, the upgrade at login) |
 | A-RESUME | server_tests `Resume.*`, `ResumeToken.*`, `ResumeMessage.*` (tokens, expiry, rotation, logout, password change, content checks, in use) | verity-flow resume (a live restart under load; with the activity log on, a WebSocket `logout` is a logout and a drop is held, its window's end the logout) |
 | A-SQLTEXT | server_tests `SqlText.*`, `Backends/Database.SqlTextKeepsClientTextInsideItsLiteral` | verity-flow sql |

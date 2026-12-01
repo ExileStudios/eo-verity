@@ -2,6 +2,8 @@
 // objects behind GDI handles, and the window geometry rules. Not seen by the game units.
 #pragma once
 
+#include "HandleTable.h"
+
 #include <verity/gfx/PixelBuffer.h>
 #include <verity/host/Host.h>
 #include <verity/res/PeResources.h>
@@ -37,6 +39,15 @@ struct DeviceContext {
     std::shared_ptr<gfx::PixelBuffer> target;
     void* selected = nullptr; // the HBITMAP selected into a memory DC
 };
+
+// The open device contexts, each HDC a number naming one here (HandleTable.h): K keeps the offscreen surface's DC in
+// an int (TMainForm.cpp, `int dc` filled by `OffscreenSurface->GetDC((void **)&dc)` and passed to
+// `DrawGroupHealthBars(int dc)`, which sets `canvas->Handle = (void *)dc`).
+void* AddDeviceContext(std::unique_ptr<DeviceContext> context);
+// Frees the DC `dc` names; false when it names none.
+bool RemoveDeviceContext(const void* dc);
+// The DC `dc` names, or null.
+DeviceContext* FindDeviceContext(const void* dc);
 
 // A GDI bitmap (a TBitmap's DIB section): its pixels, in the format of the resource it was loaded from.
 struct GdiBitmap {

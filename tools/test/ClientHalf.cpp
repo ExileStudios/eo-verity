@@ -11,6 +11,7 @@
 #include <random>
 #include <stdexcept>
 #include <system_error>
+#include <utility>
 
 namespace verity::suite::client {
 
@@ -51,6 +52,41 @@ std::string Seconds(std::chrono::steady_clock::duration elapsed)
 {
     return std::to_string(
         std::chrono::duration_cast<std::chrono::seconds>(elapsed + std::chrono::milliseconds(500)).count());
+}
+
+// A word character, as a Unicode-aware \w reads one: an ASCII letter, digit or '_', or any byte of a non-ASCII one.
+bool IsWordByte(unsigned char c)
+{
+    return tools::IsIdentifierChar(c) || c >= 0x80;
+}
+
+// The first "(name)" whose name is word characters and dots.
+std::optional<std::string> ParenthesizedName(std::string_view line)
+{
+    for (std::size_t open = line.find('('); open != std::string_view::npos; open = line.find('(', open + 1)) {
+        std::size_t end = open + 1;
+        while (end < line.size() && (IsWordByte(static_cast<unsigned char>(line[end])) || line[end] == '.')) {
+            ++end;
+        }
+        if (end > open + 1 && end < line.size() && line[end] == ')') {
+            return std::string(line.substr(open + 1, end - open - 1));
+        }
+    }
+    return std::nullopt;
+}
+
+// A verbose skip line's "... skipped 'why'" at the line's end: the reason.
+std::optional<std::string> VerboseSkip(std::string_view line)
+{
+    constexpr std::string_view kHead = "... skipped '";
+    if (line.empty() || line.back() != '\'') {
+        return std::nullopt;
+    }
+    const std::size_t at = line.find(kHead);
+    if (at == std::string_view::npos || at + kHead.size() > line.size() - 1) {
+        return std::nullopt;
+    }
+    return std::string(line.substr(at + kHead.size(), line.size() - 1 - at - kHead.size()));
 }
 
 // doctest's summary "[doctest] test cases: ... | N skipped": N, from the last such count on the line.
@@ -198,7 +234,7 @@ private:
         output_.push_back(shown);
         tools::RunOptions options;
         options.folder = folder.empty() ? run_.repo : folder;
-        options.environment = env ? env : &env_;
+        options.environment = env != nullptr ? env : &env_;
         std::string text;
         options.out = [&](std::string_view piece) {
             run_.print(piece);
@@ -225,13 +261,24 @@ private:
         }
         const fs::path tests = Preferred(run_.repo / "build" / ("client-" + platform + "-debug-both-tests")) / "tests";
         const fs::path work = NewFolder(temp_, "verity-client-tests-");
-        struct Removed {
-            fs::path folder;
+        class Removed {
+        public:
+            explicit Removed(fs::path folder) : folder_(std::move(folder)) {}
+            Removed(const Removed&) = delete;
+            Removed& operator=(const Removed&) = delete;
+            Removed(Removed&&) = delete;
+            Removed& operator=(Removed&&) = delete;
             ~Removed()
             {
-                std::error_code ignored;
-                fs::remove_all(folder, ignored);
+                try {
+                    std::error_code ignored;
+                    fs::remove_all(folder_, ignored);
+                } catch (const std::exception&) { // NOLINT(bugprone-empty-catch): a folder left behind is only clutter
+                }
             }
+
+        private:
+            fs::path folder_;
         } removed{work};
         if (platform == "web") {
             // Node 24 (V8 13.6) ships JSPI behind a flag; browsers from Chrome 137 have it on.
@@ -278,6 +325,7 @@ std::vector<std::string> SkipsIn(const std::vector<std::string>& lines)
 {
     std::vector<std::string> found;
     std::string program;
+    std::string previous;
     for (const std::string& raw : lines) {
         std::string_view line = raw;
         while (!line.empty() && line.back() == '\n') {
@@ -286,9 +334,17 @@ std::vector<std::string> SkipsIn(const std::vector<std::string>& lines)
         if (line.substr(0, 2) == "+ ") {
             program = ProgramOf(line.substr(2));
         }
+        if (const auto reason = VerboseSkip(line)) {
+            auto name = ParenthesizedName(line);
+            if (!name) {
+                name = ParenthesizedName(previous);
+            }
+            found.push_back("SKIPPED: " + name.value_or("an unnamed test") + ": " + *reason);
+        }
         if (const auto count = DoctestSkipped(line); count && count->find_first_not_of('0') != std::string::npos) {
             found.push_back("SKIPPED: " + *count + " case(s) in " + program + ": " + std::string(kDoctestNeeds));
         }
+        previous = line;
     }
     return found;
 }
@@ -394,7 +450,7 @@ int RunClientHalf(const HalfRun& run)
         }
         const std::size_t skipped = steps.skips().size();
         run.print("== client passed in " + total + " s" +
-                  (skipped ? " (" + std::to_string(skipped) + " skipped)" : std::string()) + "\n");
+                  (skipped != 0 ? " (" + std::to_string(skipped) + " skipped)" : std::string()) + "\n");
     }
     return 0;
 }

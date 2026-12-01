@@ -15,10 +15,18 @@ using verity::gfx::PixelBuffer;
 using verity::gfx::Rect;
 using verity::legacy::DeviceContext;
 using verity::legacy::GdiBitmap;
+using verity::legacy::HandleTable;
+
+HandleTable<DeviceContext>& Contexts()
+{
+    // Never destroyed: an object destroyed at exit (a TBitmap's canvas DC, say) may still free its handle.
+    static auto* table = new HandleTable<DeviceContext>();
+    return *table;
+}
 
 DeviceContext* Context(HDC dc)
 {
-    return static_cast<DeviceContext*>(dc);
+    return verity::legacy::FindDeviceContext(dc);
 }
 
 // Copies a w x h block from (sx, sy) of source to (x, y) of dest, clipped to both, converting the format.
@@ -50,15 +58,33 @@ void CopyClipped(PixelBuffer& dest, int x, int y, int width, int height, const P
 
 } // namespace
 
+namespace verity::legacy {
+
+void* AddDeviceContext(std::unique_ptr<DeviceContext> context)
+{
+    return ToHandle<void*>(Contexts().Add(std::move(context)));
+}
+
+bool RemoveDeviceContext(const void* dc)
+{
+    return Contexts().Remove(HandleNumber(dc));
+}
+
+DeviceContext* FindDeviceContext(const void* dc)
+{
+    return Contexts().Find(HandleNumber(dc));
+}
+
+} // namespace verity::legacy
+
 HDC CreateCompatibleDC(HDC)
 {
-    return new DeviceContext{};
+    return verity::legacy::AddDeviceContext(std::make_unique<DeviceContext>());
 }
 
 BOOL DeleteDC(HDC dc)
 {
-    delete Context(dc);
-    return dc != nullptr;
+    return verity::legacy::RemoveDeviceContext(dc) ? 1 : 0;
 }
 
 HGDIOBJ SelectObject(HDC dc, HGDIOBJ object)

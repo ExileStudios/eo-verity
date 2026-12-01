@@ -55,7 +55,7 @@ TEST(TickSchedule, TheTickCountDependsOnThePeriodOnly)
 {
     EXPECT_EQ(simulate(15.625, 600, [] { return Clock::duration::zero(); }), 64 * 600);
     EXPECT_EQ(simulate(10.0, 600, [] { return Clock::duration::zero(); }), 100 * 600);
-    std::mt19937 rng(1); // fixed seed: the same jitter every run
+    std::mt19937 rng(1); // NOLINT(bugprone-random-generator-seed): fixed seed, the same jitter every run
     std::uniform_int_distribution<int> jitterUs(0, 15000);
     EXPECT_EQ(simulate(15.625, 600, [&] { return std::chrono::microseconds(jitterUs(rng)); }), 64 * 600);
     EXPECT_EQ(simulate(10.0, 600, [&] { return std::chrono::microseconds(jitterUs(rng) % 9000); }), 100 * 600);
@@ -118,9 +118,12 @@ RealRun RealTicks()
 // The real service on this platform, a smoke test: the ticks come on the 15.625 ms grid from its start, at roughly
 // that rate. The rate to the microsecond is the fake-clock tests' (above): a real run on a busy host, at idle
 // priority, wakes late by whatever the host makes it, and a test that fails there proves nothing about the rule.
-// Each tick falls in one period of the grid, (time since the start) / 15.625 ms rounded down. What any host meets:
+// Each tick falls in one period of the grid, (time since the start) / 15.625 ms rounded down. A tick's time is read
+// after the service decided to fire, and the run's start a little before the service's own, so a tick that woke just
+// before a boundary can read just past it: a tick read less than 2 ms past a boundary may belong to the period before.
+// Each tick takes the first period open to it after the previous tick's. What any host meets:
 // - at most one tick per period: a late wake-up drops the missed ticks, never catches up (a 10 ms service puts two
-//   ticks in one period within a few ticks);
+//   ticks in one period within a few ticks, most of them far from a boundary);
 // - at least 16 pairs of ticks in consecutive periods (a service at twice the period has none);
 // - the median gap of those pairs within 5 ms of 15.625 ms. The median, as a busy host's late wake-ups move single
 //   gaps by up to a period either way; a service 5 ms off the rate is wrong on every gap.
@@ -129,10 +132,14 @@ TEST(TimerService, TicksFollowTheGridOnABusyHost)
 {
     const RealRun run = RealTicks();
     const double period = 0.015625;
+    const double readLate = 0.002; // how far past a boundary a tick of the period before may be read
     std::vector<std::int64_t> periods;
+    periods.reserve(run.ticks.size());
     for (const auto tick : run.ticks) {
-        periods.push_back(
-            static_cast<std::int64_t>(std::floor(std::chrono::duration<double>(tick - run.start).count() / period)));
+        const double since = std::chrono::duration<double>(tick - run.start).count();
+        const auto latest = static_cast<std::int64_t>(std::floor(since / period));
+        const auto earliest = static_cast<std::int64_t>(std::floor((since - readLate) / period));
+        periods.push_back(periods.empty() ? latest : std::clamp(periods.back() + 1, earliest, latest));
     }
     std::vector<double> gaps;
     std::int64_t dropped = 0;

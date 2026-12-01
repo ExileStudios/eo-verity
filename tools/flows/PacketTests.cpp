@@ -253,11 +253,11 @@ public:
             const Json record = ParseJson(lines[i], tools::JsonReading::Lenient());
             const Json* ev = record.find("ev");
             const Json* sock = record.find("sock");
-            const std::string socket = sock ? sock->numberText + sock->text : "";
-            if (ev && ev->text == "connect") {
+            const std::string socket = sock != nullptr ? sock->numberText + sock->text : "";
+            if (ev != nullptr && ev->text == "connect") {
                 multiples.erase(socket);
             }
-            if (!ev || ev->text != "out") {
+            if (ev == nullptr || ev->text != "out") {
                 continue;
             }
             std::string raw = FromHex(record.find("hex")->text);
@@ -366,7 +366,7 @@ bool Truthy(const Json* value)
 Seconds SecondsOf(const Json& step, const std::string& key, double fallback)
 {
     const Json* value = step.find(key);
-    return Seconds(value ? value->real : fallback);
+    return Seconds(value != nullptr ? value->real : fallback);
 }
 
 std::string Text(const Json& step, const std::string& key)
@@ -399,7 +399,8 @@ std::string RunTest(const Options& o, const fs::path& path)
 {
     const Json test = ParseJson(tools::ReadFile(path), tools::JsonReading::Lenient());
     Expectations e;
-    if (const Json* provenance = test.find("provenance"); provenance && provenance->kind == Json::Kind::Object) {
+    if (const Json* provenance = test.find("provenance");
+        provenance != nullptr && provenance->kind == Json::Kind::Object) {
         const fs::path tracePath = o.oracle / PathOf(provenance->find("trace")->text);
         if (!fs::exists(tracePath)) {
             return "SKIP: the trace " + Utf8(tracePath) + " is not here (--oracle)";
@@ -525,11 +526,15 @@ std::string RunTest(const Options& o, const fs::path& path)
                     }
                     Check(e, packet.items.at(2).text, data, key, step.find("mask"));
                 } else if (step.find("silence")) {
+                    std::optional<Packet> heard;
                     try {
-                        const Packet p = session(Text(step, "silence")).Recv(SecondsOf(step, "seconds", 1));
-                        throw Mismatch("unexpected " + std::to_string(p.family) + "/" + std::to_string(p.action) +
-                                       ": " + SpacedHex(p.data));
+                        heard = session(Text(step, "silence")).Recv(SecondsOf(step, "seconds", 1));
                     } catch (const TimeoutError&) {
+                        heard = std::nullopt; // silence: what the step expects
+                    }
+                    if (heard.has_value()) {
+                        throw Mismatch("unexpected " + std::to_string(heard->family) + "/" +
+                                       std::to_string(heard->action) + ": " + SpacedHex(heard->data));
                     }
                 } else if (step.find("closed")) {
                     const std::string name = Text(step, "closed");
@@ -564,7 +569,7 @@ int PacketTests(const std::vector<std::string>& args)
     const std::set<std::string> valued{"--exe", "--dbtool", "--root", "--oracle"};
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& arg = args[i];
-        if (arg.rfind("-", 0) != 0) {
+        if (arg.rfind('-', 0) != 0) {
             tests.push_back(PathOf(arg));
             continue;
         }
@@ -594,8 +599,13 @@ int PacketTests(const std::vector<std::string>& args)
         const std::string name = Utf8(path.stem());
         try {
             const std::string status = RunTest(o, path);
-            Checks::Line(status.rfind("SKIP:", 0) == 0 ? "SKIP " + name + status.substr(4)
-                                                       : "PASS " + name + " (" + status + ")");
+            std::string line;
+            if (status.rfind("SKIP:", 0) == 0) {
+                line.append("SKIP ").append(name).append(status.substr(4));
+            } else {
+                line.append("PASS ").append(name).append(" (").append(status).append(")");
+            }
+            Checks::Line(line);
         } catch (const Mismatch& m) {
             ++failures;
             Checks::Line("FAIL " + name + ": " + m.what());

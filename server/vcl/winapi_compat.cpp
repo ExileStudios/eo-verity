@@ -27,7 +27,7 @@ BOOL GetComputerNameA(char* buffer, DWORD* size)
 {
 #if defined(_WIN32)
     ::DWORD n = *size;
-    const BOOL ok = ::GetComputerNameA(buffer, &n) ? 1 : 0;
+    const BOOL ok = ::GetComputerNameA(buffer, &n) != 0 ? 1 : 0;
     *size = n;
     return ok;
 #else
@@ -56,7 +56,7 @@ BOOL GetVolumeInformationA(const char* rootPathName, char* volumeNameBuffer, DWO
     ::DWORD maxComponent = 0;
     ::DWORD flags = 0;
     const BOOL ok = ::GetVolumeInformationA(rootPathName, volumeNameBuffer, volumeNameSize, &serial, &maxComponent,
-                                            &flags, fileSystemNameBuffer, fileSystemNameSize)
+                                            &flags, fileSystemNameBuffer, fileSystemNameSize) != 0
                         ? 1
                         : 0;
     if (ok != 0) {

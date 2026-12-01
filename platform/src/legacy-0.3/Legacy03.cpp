@@ -14,6 +14,8 @@
 #include <verity/host/Host.h>
 #include <verity/legacy/Loop.h>
 
+#include "../legacy/HandleTable.h"
+
 #if defined(__EMSCRIPTEN__)
 #include <emscripten/em_js.h>
 #endif
@@ -22,21 +24,32 @@
 
 namespace {
 
+struct VerityMenu {
+    std::vector<verity::legacy::MenuItem> items;
+};
+
 unsigned& Revision()
 {
     static unsigned revision = 0;
     return revision;
 }
 
-// Every menu the program made; they live as long as it does, as a window's menus did.
-std::vector<std::unique_ptr<VerityMenu>>& Menus()
+// Every menu the program made, each HMENU a number here (HandleTable.h); they live as long as the program does, as a
+// window's menus did.
+verity::legacy::HandleTable<VerityMenu>& Menus()
 {
-    static std::vector<std::unique_ptr<VerityMenu>> menus;
-    return menus;
+    static auto* menus = new verity::legacy::HandleTable<VerityMenu>(); // never destroyed, as the menus
+    return *menus;
 }
 
-verity::legacy::MenuItem* FindItem(HMENU menu, UINT item, UINT flags)
+VerityMenu* Menu(HMENU menu)
 {
+    return Menus().Find(verity::legacy::HandleNumber(menu));
+}
+
+verity::legacy::MenuItem* FindItem(HMENU handle, UINT item, UINT flags)
+{
+    VerityMenu* menu = Menu(handle);
     if (!menu)
         return nullptr;
     if (flags & MF_BYPOSITION)
@@ -55,16 +68,15 @@ verity::legacy::MenuItem* FindItem(HMENU menu, UINT item, UINT flags)
 
 HMENU CreatePopupMenu()
 {
-    Menus().push_back(std::make_unique<VerityMenu>());
-    return Menus().back().get();
+    return verity::legacy::ToHandle<HMENU>(Menus().Add(std::make_unique<VerityMenu>()));
 }
 
 HMENU GetSystemMenu(HWND, BOOL)
 {
     // Windows' own items first (a sizeable window's, as XP showed them), so K's InsertMenuA positions land where they
     // did: its separator at 5 and its submenus at 6, before Close, the last one inserted first.
-    static VerityMenu system_menu = [] {
-        VerityMenu menu;
+    static const HMENU system_menu = [] {
+        auto menu = std::make_unique<VerityMenu>();
         const std::pair<UINT, const char*> standard[] = {
             {0xF120, "&Restore"},  {0xF010, "&Move"}, {0xF000, "&Size"},         {0xF020, "Mi&nimize"},
             {0xF030, "Ma&ximize"}, {0, nullptr},      {0xF060, "&Close\tAlt+F4"}};
@@ -73,20 +85,21 @@ HMENU GetSystemMenu(HWND, BOOL)
             item.id = id;
             if (text)
                 item.text = text;
-            menu.items.push_back(item);
+            menu->items.push_back(item);
         }
-        return menu;
+        return verity::legacy::ToHandle<HMENU>(Menus().Add(std::move(menu)));
     }();
-    return &system_menu;
+    return system_menu;
 }
 
-BOOL InsertMenuA(HMENU menu, UINT position, UINT flags, UINT_PTR item, LPCSTR text)
+BOOL InsertMenuA(HMENU handle, UINT position, UINT flags, UINT_PTR item, LPCSTR text)
 {
+    VerityMenu* menu = Menu(handle);
     if (!menu)
         return 0;
     verity::legacy::MenuItem entry;
     if (flags & MF_POPUP)
-        entry.submenu = reinterpret_cast<HMENU>(item);
+        entry.submenu = verity::legacy::ToHandle<HMENU>(item);
     else if (!(flags & MF_SEPARATOR))
         entry.id = static_cast<UINT>(item);
     if (!(flags & MF_SEPARATOR) && text)
@@ -119,8 +132,9 @@ DWORD CheckMenuItem(HMENU menu, UINT item, UINT check)
     return was;
 }
 
-BOOL CheckMenuRadioItem(HMENU menu, UINT first, UINT last, UINT check, UINT flags)
+BOOL CheckMenuRadioItem(HMENU handle, UINT first, UINT last, UINT check, UINT flags)
 {
+    VerityMenu* menu = Menu(handle);
     if (!menu)
         return 0;
     ++Revision();
@@ -134,7 +148,7 @@ BOOL CheckMenuRadioItem(HMENU menu, UINT first, UINT last, UINT check, UINT flag
         return found ? 1 : 0;
     }
     for (UINT id = first; id <= last; ++id)
-        if (auto* entry = FindItem(menu, id, MF_BYCOMMAND)) {
+        if (auto* entry = FindItem(handle, id, MF_BYCOMMAND)) {
             entry->checked = id == check;
             entry->radio = true;
             found = found || id == check;
@@ -144,9 +158,10 @@ BOOL CheckMenuRadioItem(HMENU menu, UINT first, UINT last, UINT check, UINT flag
 
 namespace verity::legacy {
 
-const std::vector<MenuItem>& MenuItems(HMENU menu)
+const std::vector<MenuItem>& MenuItems(HMENU handle)
 {
     static const std::vector<MenuItem> none;
+    const VerityMenu* menu = Menu(handle);
     return menu ? menu->items : none;
 }
 
@@ -274,8 +289,8 @@ BOOL StretchBlt(HDC dest, int x, int y, int width, int height, HDC source, int s
     return BitBlt(dest, x, y, width, height, source, source_x, source_y, rop);
 }
 
-std::clock_t VerityLegacyClock()
+LONG VerityLegacyClock()
 {
-    // The host's clock starts with the program, as BCB5's clock() did.
-    return static_cast<std::clock_t>(verity::host::Current().NowMs());
+    // The host's clock starts with the program, as BCB5's clock() did; its low 32 bits, as BCB5's 32-bit clock_t.
+    return static_cast<LONG>(static_cast<std::uint32_t>(verity::host::Current().NowMs()));
 }

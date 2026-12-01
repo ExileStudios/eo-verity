@@ -1,0 +1,17 @@
+# compose.yml with the image made from a release's Linux programs instead of built from source (Dockerfile.release,
+# docs/server/DOCKER.md "From a release"). In the unpacked eo-verity-VERSION-server-linux-x64 folder these files sit in
+# docker/, next to the programs, so the release folder is `..` from here. From this folder:
+#
+#   VERITY_SERVER_DIR=/path/to/server docker compose -f compose.yml -f compose.release.yml up -d
+#
+# VERITY_RELEASE_DIR names another unpacked release folder (from a checkout's server/docker, for one).
+services:
+  setup:
+    image: verity-server:release
+    build:
+      context: .
+      dockerfile: Dockerfile.release
+      additional_contexts:
+        release: "${VERITY_RELEASE_DIR:-..}"
+  server:
+    image: verity-server:release

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Steps.h"
+
 #include <verity/host/Host.h>
 
 #include <memory>
@@ -8,15 +10,21 @@
 
 struct SDL_Window;
 struct SDL_AudioStream;
+struct SDL_Renderer;
+struct SDL_Texture;
 
 namespace verity::host {
 
 class SdlHost final : public Host {
 public:
     struct Options {
-        std::string native_video_driver = "offscreen"; // natively: "offscreen" or "dummy", never a visible window
-        std::uint64_t exit_after_ms = 0;               // > 0: ask the window to close after this long
-        std::string screenshot_path;                   // the last frame is saved here as a BMP at exit
+        // Natively, outside the desktop client (VERITY_DESKTOP_CLIENT): "offscreen" or "dummy", never a visible
+        // window. The desktop client leaves the choice to SDL (SDL_VIDEODRIVER and SDL_AUDIODRIVER still choose).
+        std::string native_video_driver = "offscreen";
+        std::uint64_t exit_after_ms = 0;  // > 0: ask the window to close after this long
+        std::string screenshot_path;      // the last frame is saved here as a BMP at exit
+        std::vector<ScriptedInput> steps; // natively: input played in from the start (VERITY_STEPS, Steps.h)
+        std::string shots_folder;         // where the steps' shots go (VERITY_SHOTS); none are saved without it
     };
 
     explicit SdlHost(const Options& options);
@@ -28,6 +36,13 @@ public:
     const std::string& error() const { return error_; }
     std::uint64_t frames_presented() const { return frames_presented_; }
     bool SaveFrame(const std::string& path) const;
+#if defined(VERITY_DESKTOP_CLIENT)
+    // The desktop client's data folder: data-0.0.28 beside the program, data-0.3.29k for the 0.3.29K one (its
+    // program name carries the version).
+    static std::string DefaultDataFolder(const std::string& program);
+    // A box before the host exists (a missing data folder), unless SDL_VIDEODRIVER names offscreen or dummy.
+    static void ShowStartupError(const std::string& title, const std::string& text);
+#endif
 
     std::uint64_t NowMs() override;
     void Sleep(std::uint32_t ms) override;
@@ -51,6 +66,16 @@ private:
     std::string error_;
     SDL_Window* window_ = nullptr;
     SDL_AudioStream* audio_ = nullptr;
+#if !defined(__EMSCRIPTEN__)
+    // The desktop client's picture: the frame as a texture, scaled by whole numbers to the window (none: the window
+    // surface, as every other native build shows it).
+    SDL_Renderer* renderer_ = nullptr;
+    SDL_Texture* texture_ = nullptr;
+    bool shows_boxes_ = false;  // a real window on a real display: message boxes are shown and answered
+    std::size_t next_step_ = 0; // the first of options_.steps not played yet
+    void PlaySteps(std::vector<Event>& events);
+    void CreateDesktopWindow();
+#endif
     std::uint64_t start_ns_ = 0;
     std::uint64_t input_known_ms_ = 0; // see Host::InputKnownMs
 #if defined(__EMSCRIPTEN__)

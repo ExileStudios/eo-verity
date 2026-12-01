@@ -13,8 +13,9 @@
 namespace Forms {
 
 namespace {
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp): the VCL's Application, built before main
 TApplication g_application;
-}
+} // namespace
 
 TApplication* Application = &g_application;
 

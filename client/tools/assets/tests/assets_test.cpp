@@ -1,13 +1,13 @@
-// verity-assets' code (Assets.h): the operator's addresses, the data copy, the fonts, the map index read from map
-// files, and the manifest with its bitmap packs, start-up packs and compressed copies. Every input is bytes
+// verity-assets' code (Assets.h): the operator's addresses, the data copy, the overlay, the fonts, the map index read
+// from map files, and the manifest with its bitmap packs, start-up packs and compressed copies. Every input is bytes
 // the test writes itself.
 #include "Assets.h"
 #include "Compress.h"
 
 #include "Fixtures.h"
 
+#include "verity/tools/Fingerprint.h"
 #include "verity/tools/Json.h"
-#include "verity/tools/Sha256.h"
 
 #include <gtest/gtest.h>
 #include <zlib.h>
@@ -44,12 +44,27 @@ TEST(SiteServerTest, NamesAndAddressesAreTaken)
     EXPECT_EQ(SiteAddress("203.0.113.7:08080"), (std::pair<std::string, int>{"203.0.113.7", 8080}));
 }
 
+TEST(SiteServerTest, Port8078IsTakenButNeverAnOfficialServer)
+{
+    // The client's rule (ConnectionGuard.h): any port, the original's 8078 included, but no official host.
+    EXPECT_EQ(SiteAddress("eo.example.org:8078"), (std::pair<std::string, int>{"eo.example.org", 8078}));
+    EXPECT_EQ(SiteAddress("endless-online.com.example.org:8078"),
+              (std::pair<std::string, int>{"endless-online.com.example.org", 8078}));
+    EXPECT_EQ(SiteAddress("notendless-online.com:443"), (std::pair<std::string, int>{"notendless-online.com", 443}));
+    for (const char* official :
+         {"game2.endless-online.com:8078", "game.endless-online.com:443", "endless-online.com:47001",
+          "GAME2.Endless-Online.COM:8078", "eu.game2.endless-online.com:8078"}) {
+        EXPECT_THROW(SiteAddress(official), AssetError) << official;
+    }
+    EXPECT_EQ(LocalAddress("127.0.0.1:8078"), (std::pair<std::string, int>{"127.0.0.1", 8078}));
+}
+
 TEST(SiteServerTest, AnythingElseIsRefused)
 {
     for (const char* wrong :
-         {"eo.example.org:8078", "eo.example.org", "eo.example.org:0", "eo.example.org:70000", "-eo.example.org:443",
-          "eo..example.org:443", "eo.example.org/game:443", "user@eo.org:443", "eo example.org:443", ":443",
-          "eo.example.org:44x", "eo.example.org.:443", "eo.example.org:+443", "eo.example.org:99999999999999999999"}) {
+         {"eo.example.org", "eo.example.org:0", "eo.example.org:70000", "-eo.example.org:443", "eo..example.org:443",
+          "eo.example.org/game:443", "user@eo.org:443", "eo example.org:443", ":443", "eo.example.org:44x",
+          "eo.example.org.:443", "eo.example.org:+443", "eo.example.org:99999999999999999999"}) {
         EXPECT_THROW(SiteAddress(wrong), AssetError) << wrong;
     }
 }
@@ -61,12 +76,23 @@ TEST(PointAtServerTest, OnlyTheHostAndPortLinesChange)
     EXPECT_EQ(PointedAt("Host=a\nPort=1\n", "localhost", 8079), "Host=localhost\nPort=8079\n");
 }
 
-TEST(PointAtServerTest, TheLocalServerMustBeLoopbackOnAHighPortBut8078)
+TEST(PointAtServerTest, TheLocalServerMustBeLoopbackOnAHighPort)
 {
     EXPECT_EQ(LocalAddress("127.0.0.1:8079"), (std::pair<std::string, int>{"127.0.0.1", 8079}));
     EXPECT_EQ(LocalAddress("localhost:50000"), (std::pair<std::string, int>{"localhost", 50000}));
-    for (const char* wrong : {"127.0.0.1:8078", "127.0.0.1:80", "10.0.0.1:8079", "127.0.0.1:x", "127.0.0.1"}) {
+    for (const char* wrong : {"127.0.0.1:80", "10.0.0.1:8079", "127.0.0.1:x", "127.0.0.1"}) {
         EXPECT_THROW(LocalAddress(wrong), AssetError) << wrong;
+    }
+}
+
+TEST(PubKindTest, ThePartsOfTheFourKinds)
+{
+    EXPECT_EQ(PubKind("dat001.eif"), "eif");
+    EXPECT_EQ(PubKind("DTN002.ENF"), "enf");
+    EXPECT_EQ(PubKind("dsl001.esf"), "esf");
+    EXPECT_EQ(PubKind("dat003.ecf"), "ecf");
+    for (const char* other : {"dtn001.eif", "dat01.eif", "dat001.eif.gz", "dat0x1.eif", "dat001.emf"}) {
+        EXPECT_EQ(PubKind(other), std::nullopt) << other;
     }
 }
 
@@ -97,7 +123,9 @@ std::string MapFile(int fill, std::int64_t warpTo)
 TEST(MapIndexTest, ReadsWarpsAndBitmapsByLibrary)
 {
     const std::optional<MapRead> read = ReadMap(MapFile(5, 42));
-    ASSERT_TRUE(read);
+    if (!read.has_value()) {
+        FAIL() << "a whole map file reads";
+    }
     EXPECT_EQ(read->warps, (std::vector<std::int64_t>{42}));
     EXPECT_EQ(read->bitmaps, (std::map<int, std::vector<std::int64_t>>{{3, {105, 117, 118}}, {4, {400}}}));
 }
@@ -106,7 +134,9 @@ TEST(MapIndexTest, NotAMapFileAndATruncatedOne)
 {
     EXPECT_EQ(ReadMap("PNG"), std::nullopt);
     const std::optional<MapRead> cut = ReadMap(MapFile(5, 42).substr(0, 60));
-    ASSERT_TRUE(cut);
+    if (!cut.has_value()) {
+        FAIL() << "a map file cut after its tile layers still reads";
+    }
     EXPECT_EQ(cut->bitmaps.at(3), (std::vector<std::int64_t>{105}));
 }
 
@@ -119,9 +149,9 @@ TEST(MapIndexTest, WritesTheIndexOfTheNumberedMapFiles)
     folder.write("maps/00007.emf", "not a map");
     AssetStep step(folder.path() / "assets", Quiet);
     step.WriteMapIndex(folder.path() / "maps");
-    EXPECT_EQ(
-        folder.read("assets/verity/map-index.json"),
-        R"({"5":{"warps":[6],"bitmaps":{"3":[105,117,118],"4":[400]}},"6":{"warps":[],"bitmaps":{"3":[117,118],"4":[400]}}})");
+    EXPECT_EQ(folder.read("assets/verity/map-index.json"),
+              R"({"5":{"warps":[6],"bitmaps":{"3":[105,117,118],"4":[400]}},)"
+              R"("6":{"warps":[],"bitmaps":{"3":[117,118],"4":[400]}}})");
 }
 
 TEST(CopyDataTest, CopiesEveryFolderAndSkipsWhatIsCurrent)
@@ -142,6 +172,32 @@ TEST(CopyDataTest, CopiesEveryFolderAndSkipsWhatIsCurrent)
     EXPECT_EQ(said[1].substr(0, 21), "data: 0 files copied ");
     fs::remove_all(folder.path() / "client/help");
     EXPECT_THROW(step.CopyData(folder.path() / "client"), AssetError);
+}
+
+TEST(OverlayTest, TheOverlayReplacesItsKindsAndTheMaps)
+{
+    Folder folder;
+    folder.write("assets/pub/dat001.eif", "old items");
+    folder.write("assets/pub/dat001.eif.gz", "old copy");
+    folder.write("assets/pub/dat002.eif", "a second part the overlay lacks");
+    folder.write("assets/pub/dtn001.enf", "npcs the overlay leaves alone");
+    folder.write("assets/maps/00001.emf", "old map");
+    folder.write("assets/maps/00009.emf", "a map the overlay lacks");
+    folder.write("overlay/pub/DAT001.EIF", "new items");
+    folder.write("overlay/pub/readme.txt", "not a pub");
+    folder.write("overlay/maps/00001.emf", "new map");
+    AssetStep step(folder.path() / "assets", Quiet);
+    step.ApplyOverlay(folder.path() / "overlay");
+    EXPECT_EQ(folder.read("assets/pub/DAT001.EIF"), "new items");
+    EXPECT_FALSE(folder.has("assets/pub/dat001.eif.gz"));
+    EXPECT_FALSE(folder.has("assets/pub/dat002.eif"));
+    EXPECT_EQ(folder.read("assets/pub/dtn001.enf"), "npcs the overlay leaves alone");
+    EXPECT_FALSE(folder.has("assets/pub/readme.txt"));
+    EXPECT_EQ(folder.read("assets/maps/00001.emf"), "new map");
+    EXPECT_FALSE(folder.has("assets/maps/00009.emf"));
+    Folder empty;
+    empty.write("x/readme.txt", "");
+    EXPECT_THROW(step.ApplyOverlay(empty.path() / "x"), AssetError);
 }
 
 TEST(FontsTest, FacesAndLicencesReplaceTheFolder)
@@ -165,7 +221,7 @@ std::string Inflate(const std::string& data, int windowBits)
 {
     z_stream stream{};
     inflateInit2(&stream, windowBits);
-    std::string out(1 << 20, '\0');
+    std::string out(std::size_t{1} << 20U, '\0');
     stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(data.data()));
     stream.avail_in = static_cast<uInt>(data.size());
     stream.next_out = reinterpret_cast<Bytef*>(out.data());
@@ -237,7 +293,7 @@ TEST(ManifestTest, ACopyThatSavesTooLittleIsNotWritten)
     std::uint32_t state = 1;
     for (int i = 0; i < 5000; ++i) {
         state = state * 1103515245U + 12345U;
-        noise += static_cast<char>(state >> 24);
+        noise += static_cast<char>(state >> 24U);
     }
     folder.write("assets/data/noise.bin", noise);
     folder.write("assets/data/noise.bin.gz", "a stale copy");

@@ -1,0 +1,18 @@
+// Made up for the world import's tests: a quest that starts another, which the original cannot.
+main
+{
+	questname "Two Quests"
+	version 1
+}
+
+state begin
+{
+	action AddNpcText(4, "Go and see the old man.")
+	rule TalkedToNpc(4) goto send
+}
+
+state send
+{
+	action StartQuest(1)
+	action End()
+}

@@ -324,7 +324,7 @@ public:
         while (Clock::now() < end) {
             last = command("test.state");
             if (last.get("held", 0) > 0 || (last.get("worker_suspended", 1) == 1 && last.get("queued", 0) == 0)) {
-                state = last;
+                state = std::move(last);
                 return;
             }
             Sleep(Seconds(0.005));
@@ -822,6 +822,7 @@ private:
         // with --sql-log the whole log is also kept in <root>/data/replay_server.log
         std::ofstream keep;
         if (a_.sqlLog) {
+            // NOLINTNEXTLINE(bugprone-signed-bitwise): MSVC's std::ios::openmode is a plain int; the flags are positive
             keep.open(a_.root / "data" / "replay_server.log", std::ios::binary | std::ios::trunc);
         }
         Replay r(server, port, a_.sqlLog ? &keep : nullptr);
@@ -842,8 +843,10 @@ private:
             const Json& rng = record->at("rng");
             const std::string want = "ok lo " + rng.find("lo")->numberText + " hi " + rng.find("hi")->numberText;
             if (reply != want) {
-                Checks::Line("MISMATCH at trace line " + std::to_string(record->line) + " (mapload, map " + map +
-                             "): our RNG when the map began: " + reply + "; the original's: " + want);
+                std::string line = "MISMATCH at trace line ";
+                line.append(std::to_string(record->line)).append(" (mapload, map ").append(map);
+                line.append("): our RNG when the map began: ").append(reply).append("; the original's: ").append(want);
+                Checks::Line(line);
                 return 1;
             }
         }
@@ -1063,7 +1066,7 @@ private:
                          " seed(s) never taken (fewer randomize() calls than the trace)");
             return 1;
         }
-        if (a_.statusTsv && !Status(r)) {
+        if (a_.statusTsv && !Status(r, *a_.statusTsv)) {
             return 1;
         }
         const auto chat = ChatLogsDiffer(a_.root, a_.trace.parent_path());
@@ -1080,9 +1083,9 @@ private:
     }
 
     // The status row UpdateServerStatus wrote (T:Status_Tick), as the oracle's dump of endl_server at the end.
-    bool Status(Replay& r)
+    bool Status(Replay& r, const fs::path& statusTsv)
     {
-        const std::vector<std::string> lines = tools::SplitLines(tools::ReadFile(*a_.statusTsv));
+        const std::vector<std::string> lines = tools::SplitLines(tools::ReadFile(statusTsv));
         const auto fields = [](const std::string& line) {
             std::vector<std::string> out;
             for (std::size_t from = 0;;) {
@@ -1106,6 +1109,7 @@ private:
             Database database(db_, Database::Mode::ReadOnly);
             for (const Row& row : database.Rows("SELECT " + select + " FROM endl_server")) {
                 std::vector<std::string> values;
+                values.reserve(row.cells.size());
                 for (const Cell& cell : row.cells) {
                     values.push_back(ValueText(cell));
                 }

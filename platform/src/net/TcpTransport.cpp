@@ -1,6 +1,6 @@
 // The native transport: a non-blocking TCP socket, the connection the original's TClientSocket made. Winsock on
-// Windows; BSD sockets elsewhere (macOS, Linux), reporting their errors as the Winsock codes the game was written
-// to see (Transport.h).
+// Windows; BSD sockets elsewhere, with each errno reported as the Winsock error the original would have seen
+// (docs/client/ADAPTATIONS.md, "Winsock on Linux").
 #if !defined(__EMSCRIPTEN__)
 
 #include <verity/net/ConnectionGuard.h>
@@ -12,6 +12,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #else
+#include <arpa/inet.h>
 #include <cerrno>
 #include <fcntl.h>
 #include <netdb.h>
@@ -28,9 +29,9 @@ namespace verity::net {
 namespace {
 
 #if defined(_WIN32)
-
-using Socket = SOCKET;
-constexpr Socket kNoSocket = INVALID_SOCKET;
+using SocketHandle = SOCKET;
+constexpr SocketHandle kNoSocket = INVALID_SOCKET;
+constexpr int kWouldBlock = WSAEWOULDBLOCK;
 
 class WinsockSession {
 public:
@@ -53,7 +54,7 @@ private:
     bool ok_ = false;
 };
 
-bool SocketsReady()
+bool SessionOk()
 {
     static WinsockSession session;
     return session.ok();
@@ -64,122 +65,113 @@ int LastError()
     return WSAGetLastError();
 }
 
-bool InProgress(int error)
-{
-    return error == WSAEWOULDBLOCK;
-}
-
-bool SetNonBlocking(Socket socket)
+bool SetNonBlocking(SocketHandle socket)
 {
     u_long non_blocking = 1;
     return ioctlsocket(socket, FIONBIO, &non_blocking) == 0;
 }
 
-void CloseSocket(Socket socket)
+void CloseSocket(SocketHandle socket)
 {
     closesocket(socket);
 }
 
-int SendFlags()
+int SelectWidth(SocketHandle)
 {
-    return 0;
+    return 0; // Winsock ignores it
 }
 
+int SendBytes(SocketHandle socket, const char* bytes, int length)
+{
+    return ::send(socket, bytes, length, 0);
+}
 #else
+using SocketHandle = int;
+constexpr SocketHandle kNoSocket = -1;
+constexpr int kWouldBlock = 10035; // WSAEWOULDBLOCK
 
-using Socket = int;
-constexpr Socket kNoSocket = -1;
-
-bool SocketsReady()
+bool SessionOk()
 {
-    return true;
+    return true; // BSD sockets need no start-up
 }
 
-// errno as the Winsock code of the same condition (WSAE* = 10000 + the BSD number of the error; the BSD numbers are
-// macOS's, not Linux's, so each is named).
-int WinsockCode(int error)
+// The Winsock number of an errno: the codes the game can be told about (its OnError handler and the
+// "Windows socket error: (N)" text), by meaning. Winsock's numbers are 10000 plus 4.2BSD's errno, which Linux does not
+// share, so each is named; anything else keeps that rule with the local errno.
+int WinsockError(int error)
 {
     switch (error) {
     case EWOULDBLOCK:
-        return 10035;
+#if EAGAIN != EWOULDBLOCK
+    case EAGAIN:
+#endif
     case EINPROGRESS:
-        return 10036;
-    case EALREADY:
-        return 10037;
-    case ENOTSOCK:
-        return 10038;
-    case EADDRINUSE:
-        return 10048;
-    case EADDRNOTAVAIL:
-        return 10049;
-    case ENETDOWN:
-        return 10050;
-    case ENETUNREACH:
-        return 10051;
-    case ENETRESET:
-        return 10052;
-    case ECONNABORTED:
-        return 10053;
-    case ECONNRESET:
-        return kWsaConnectionReset;
-    case ENOBUFS:
-        return 10055;
-    case ENOTCONN:
-        return 10057;
-    case ETIMEDOUT:
-        return 10060;
-    case ECONNREFUSED:
-        return kWsaConnectionRefused;
-    case EHOSTDOWN:
-        return 10064;
-    case EHOSTUNREACH:
-        return 10065;
+        return kWouldBlock;
     case EACCES:
         return kWsaAccessDenied;
+    case EADDRNOTAVAIL:
+        return 10049; // WSAEADDRNOTAVAIL
+    case ENETDOWN:
+        return 10050; // WSAENETDOWN
+    case ENETUNREACH:
+        return 10051; // WSAENETUNREACH
+    case ECONNABORTED:
+        return 10053; // WSAECONNABORTED
+    case ECONNRESET:
     case EPIPE:
         return kWsaConnectionReset;
+    case ENOTCONN:
+        return 10057; // WSAENOTCONN
+    case ETIMEDOUT:
+        return 10060; // WSAETIMEDOUT
+    case ECONNREFUSED:
+        return kWsaConnectionRefused;
+    case EHOSTUNREACH:
+        return 10065; // WSAEHOSTUNREACH
     default:
-        return kWsaConnectionReset;
+        return 10000 + error;
     }
 }
 
 int LastError()
 {
-    return WinsockCode(errno);
+    return WinsockError(errno);
 }
 
-bool InProgress(int error)
-{
-    return error == WinsockCode(EWOULDBLOCK) || error == WinsockCode(EINPROGRESS);
-}
-
-bool SetNonBlocking(Socket socket)
+bool SetNonBlocking(SocketHandle socket)
 {
     const int flags = fcntl(socket, F_GETFL, 0);
     if (flags < 0 || fcntl(socket, F_SETFL, flags | O_NONBLOCK) != 0)
         return false;
 #if defined(SO_NOSIGPIPE)
-    // A send on a connection the server closed reports EPIPE instead of ending the process.
+    // macOS has no MSG_NOSIGNAL: the socket itself reports EPIPE instead of raising SIGPIPE.
     const int on = 1;
     setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
 #endif
     return true;
 }
 
-void CloseSocket(Socket socket)
+void CloseSocket(SocketHandle socket)
 {
-    close(socket);
+    ::close(socket);
 }
 
-int SendFlags()
+int SelectWidth(SocketHandle socket)
 {
+    return socket + 1;
+}
+
+int SendBytes(SocketHandle socket, const char* bytes, int length)
+{
+    // A send to a socket the server has closed reports EPIPE instead of raising SIGPIPE, as Winsock reports an error
+    // (on macOS through SO_NOSIGPIPE, set in SetNonBlocking).
 #if defined(MSG_NOSIGNAL)
-    return MSG_NOSIGNAL;
+    constexpr int kSendFlags = MSG_NOSIGNAL;
 #else
-    return 0;
+    constexpr int kSendFlags = 0;
 #endif
+    return static_cast<int>(::send(socket, bytes, static_cast<std::size_t>(length), kSendFlags));
 }
-
 #endif
 
 class TcpTransport final : public Transport {
@@ -189,7 +181,7 @@ public:
     bool Connect(const std::string& host, int port) override
     {
         Close();
-        if (CheckEndpoint(host, port) != EndpointVerdict::Allowed || !SocketsReady())
+        if (CheckEndpoint(host, port) != EndpointVerdict::Allowed || !SessionOk())
             return Fail(kWsaAccessDenied, true);
         addrinfo hints{};
         hints.ai_family = AF_INET;
@@ -201,12 +193,12 @@ public:
         socket_ = ::socket(found->ai_family, found->ai_socktype, found->ai_protocol);
         bool started = socket_ != kNoSocket && SetNonBlocking(socket_);
         if (started) {
-            const int result = ::connect(socket_, found->ai_addr, static_cast<socklen_t>(found->ai_addrlen));
-            started = result == 0 || InProgress(LastError());
+            const int result = ::connect(socket_, found->ai_addr, static_cast<int>(found->ai_addrlen));
+            started = result == 0 || LastError() == kWouldBlock;
         }
-        const int error = started ? 0 : LastError();
         freeaddrinfo(found);
         if (!started) {
+            const int error = LastError();
             Close();
             return Fail(error, true);
         }
@@ -247,22 +239,23 @@ public:
             FD_SET(socket_, &write_set);
             FD_SET(socket_, &error_set);
             timeval zero{};
-            if (select(static_cast<int>(socket_) + 1, nullptr, &write_set, &error_set, &zero) > 0) {
+            if (select(SelectWidth(socket_), nullptr, &write_set, &error_set, &zero) > 0) {
+                // Winsock reports a failed connect in the error set; BSD sockets report it as writable with
+                // SO_ERROR set.
                 int error = 0;
                 socklen_t length = sizeof(error);
-#if defined(_WIN32)
-                // A failed connect is in the error set.
-                const bool failed = FD_ISSET(socket_, &error_set);
-                if (failed)
-                    getsockopt(socket_, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &length);
-#else
-                // A failed connect is writable, with its error in SO_ERROR.
-                getsockopt(socket_, SOL_SOCKET, SO_ERROR, &error, &length);
-                const bool failed = FD_ISSET(socket_, &error_set) || error != 0;
-                if (error != 0)
-                    error = WinsockCode(error);
-#endif
+                const bool failed =
+                    FD_ISSET(socket_, &error_set) ||
+                    (getsockopt(socket_, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &length) == 0 &&
+                     error != 0);
                 if (failed) {
+                    if (FD_ISSET(socket_, &error_set) && error == 0) {
+                        length = sizeof(error);
+                        getsockopt(socket_, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &length);
+                    }
+#if !defined(_WIN32)
+                    error = error ? WinsockError(error) : 0;
+#endif
                     Close();
                     events.push_back(Error(error ? error : kWsaConnectionRefused, true));
                     return events;
@@ -276,7 +269,7 @@ public:
         Flush();
         char buffer[4096];
         for (;;) {
-            const auto received = recv(socket_, buffer, static_cast<int>(sizeof(buffer)), 0);
+            const int received = static_cast<int>(recv(socket_, buffer, sizeof(buffer), 0));
             if (received > 0) {
                 TransportEvent data{TransportEvent::Type::kData};
                 data.bytes.assign(buffer, static_cast<std::size_t>(received));
@@ -286,7 +279,8 @@ public:
             if (received == 0) {
                 Close();
                 events.push_back(TransportEvent{TransportEvent::Type::kClosed});
-            } else if (const int error = LastError(); !InProgress(error)) {
+            } else if (LastError() != kWouldBlock) {
+                const int error = LastError();
                 Close();
                 events.push_back(Error(error, false));
             }
@@ -315,14 +309,14 @@ private:
     void Flush()
     {
         while (!outgoing_.empty() && socket_ != kNoSocket) {
-            const auto sent = ::send(socket_, outgoing_.data(), static_cast<int>(outgoing_.size()), SendFlags());
+            const int sent = SendBytes(socket_, outgoing_.data(), static_cast<int>(outgoing_.size()));
             if (sent <= 0)
                 break;
             outgoing_.erase(0, static_cast<std::size_t>(sent));
         }
     }
 
-    Socket socket_ = kNoSocket;
+    SocketHandle socket_ = kNoSocket;
     bool connecting_ = false;
     bool connected_ = false;
     std::string outgoing_;

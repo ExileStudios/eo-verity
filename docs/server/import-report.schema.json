@@ -1,0 +1,394 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "verity-dbtool import-eoserv report",
+  "description": "The report of an import from EOSERV, etheos or REOSERV (EOSERV_IMPORT.md 8.5), and of the world tool. result is accepted when the run had losses and every one was accepted (exit 0). It never holds a password, a hash, a salt or an e-mail address. x-severity gives each issue code's severity.",
+  "type": "object",
+  "required": [
+    "tool",
+    "version",
+    "mode",
+    "source",
+    "target",
+    "counts",
+    "passwords",
+    "issues",
+    "summary",
+    "note",
+    "result",
+    "exit_code"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "tool": {
+      "const": "verity-dbtool import-eoserv"
+    },
+    "version": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "check",
+        "dry-run",
+        "import"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "kind",
+        "schema",
+        "engine",
+        "fingerprint"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "",
+            "eoserv",
+            "etheos",
+            "reoserv"
+          ]
+        },
+        "schema": {
+          "type": "string"
+        },
+        "engine": {
+          "enum": [
+            "",
+            "sqlite",
+            "dump"
+          ]
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^(sha256:[0-9a-f]{64})?$"
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "backend",
+        "path",
+        "backup",
+        "password_hash",
+        "password_hash_column"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "enum": [
+            "sqlite",
+            "mysql"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "backup": {
+          "type": "string"
+        },
+        "password_hash": {
+          "enum": [
+            "argon2id",
+            "legacy",
+            "unknown"
+          ]
+        },
+        "password_hash_column": {
+          "enum": [
+            "yes",
+            "missing",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "accounts",
+          "characters",
+          "guilds",
+          "bans"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "read",
+          "written",
+          "skipped"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "read": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "written": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "passwords": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "eoserv-sha256",
+          "etheos-bcrypt",
+          "reoserv-argon2id",
+          "reset_required"
+        ]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "severity",
+          "table",
+          "key",
+          "field",
+          "detail",
+          "lost"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "arenas_not_carried",
+              "ban_expired_skipped",
+              "ban_hdid_not_carried",
+              "ban_timed_not_carried",
+              "base_stats_estimated",
+              "blob_overflow",
+              "board_post_dropped",
+              "character_orphaned",
+              "config_not_carried",
+              "defaulted",
+              "drop_odds_changed",
+              "drop_odds_kept",
+              "duplicate_name",
+              "field_dropped",
+              "formulas_not_carried",
+              "guild_missing",
+              "home_unknown",
+              "inn_index_conflict",
+              "item_unknown",
+              "level_clamped",
+              "level_tiers_not_carried",
+              "name_too_long_for_client",
+              "over_slot_limit",
+              "part_too_large_to_send",
+              "password_reset_required",
+              "quest_approximate",
+              "quest_counter_reset",
+              "quest_not_carried",
+              "quest_progress_dropped",
+              "race_spawns_not_carried",
+              "schema_unknown",
+              "source_empty",
+              "source_missing",
+              "source_unreadable",
+              "speech_frequency_not_carried",
+              "table_not_carried",
+              "text_truncated",
+              "text_unmappable",
+              "value_clamped",
+              "vendor_id_assigned"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "error",
+              "loss",
+              "warning",
+              "info"
+            ]
+          },
+          "table": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "lost": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "accepted": {
+            "const": true,
+            "description": "a loss the run accepted (--accept-loss, or an entry of --accept-loss-file); absent otherwise"
+          },
+          "accepted_entry": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "--accept-loss-file: the index of the first entry of its accept list that covers this loss"
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "error",
+        "loss",
+        "warning",
+        "info"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "loss": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warning": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "info": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "accepted_by": {
+      "type": "string",
+      "description": "--accept-loss-file: the file whose list covered every loss"
+    },
+    "uncovered": {
+      "description": "--accept-loss-file: the losses its list did not cover",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "note": {
+      "type": "string"
+    },
+    "result": {
+      "enum": [
+        "ok",
+        "accepted",
+        "loss",
+        "error",
+        "not-ready",
+        "unknown-source",
+        "usage",
+        "failed",
+        "resume"
+      ]
+    },
+    "exit_code": {
+      "enum": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  },
+  "x-severity": {
+    "arenas_not_carried": "loss",
+    "ban_expired_skipped": "info",
+    "ban_hdid_not_carried": "loss",
+    "ban_timed_not_carried": "loss",
+    "base_stats_estimated": "info",
+    "blob_overflow": "loss",
+    "board_post_dropped": "loss",
+    "character_orphaned": "loss",
+    "config_not_carried": "loss",
+    "defaulted": "info",
+    "drop_odds_changed": "loss",
+    "drop_odds_kept": "info",
+    "duplicate_name": "error",
+    "field_dropped": "loss",
+    "formulas_not_carried": "loss",
+    "guild_missing": "loss",
+    "home_unknown": "warning",
+    "inn_index_conflict": "loss",
+    "item_unknown": "warning",
+    "level_clamped": "loss",
+    "level_tiers_not_carried": "loss",
+    "name_too_long_for_client": "warning",
+    "over_slot_limit": "warning",
+    "part_too_large_to_send": "warning",
+    "password_reset_required": "warning",
+    "quest_approximate": "info",
+    "quest_counter_reset": "loss",
+    "quest_not_carried": "loss",
+    "quest_progress_dropped": "loss",
+    "race_spawns_not_carried": "loss",
+    "schema_unknown": "error",
+    "source_empty": "loss",
+    "source_missing": "loss",
+    "source_unreadable": "error",
+    "speech_frequency_not_carried": "loss",
+    "table_not_carried": "loss",
+    "text_truncated": "loss",
+    "text_unmappable": "loss",
+    "value_clamped": "loss",
+    "vendor_id_assigned": "info"
+  }
+}

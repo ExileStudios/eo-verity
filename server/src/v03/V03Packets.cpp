@@ -77,8 +77,9 @@ void sendNumber(Packets* packets, Player* player, int action, int family, int va
 // follows recalculates the stats.
 void takeOffBonuses(Player* player, const ItemValue* item)
 {
-    if (item->element < ELEMENT_COUNT)
+    if (item->element < ELEMENT_COUNT) {
         player->element_resistances[item->element] -= item->element_damage;
+    }
     player->min_damage -= item->min_damage;
     player->max_damage -= item->max_damage;
     player->accuracy -= item->accuracy;
@@ -97,8 +98,9 @@ void takeOffBonuses(Player* player, const ItemValue* item)
 int heldAmount(const Player* player, int item_id)
 {
     for (const PlayerInventory& held : player->inventory) {
-        if (held.item_id == item_id)
+        if (held.item_id == item_id) {
             return held.amount;
+        }
     }
     return 0;
 }
@@ -108,26 +110,30 @@ int heldAmount(const Player* player, int item_id)
 int SwapOut(Packets* packets, Player* player, int item_id)
 {
     // [v03] hotswap off: the original's equip, which refuses one over a worn item with no reply
-    if (!verity::port::ClientIsV03(player->socket) || !verity::port::V03Hotswap())
+    if (!verity::port::ClientIsV03(player->socket) || !verity::port::V03Hotswap()) {
         return 0;
+    }
     const int type = GUI->item_values->GetType(item_id);
     const int worn = type == EifItemType_Weapon   ? player->weapon_item_id
                      : type == EifItemType_Shield ? player->shield_item_id
                                                   : 0;
     // Only over a worn item, with the new one in the inventory, so the original's equip then puts it on; a cursed
     // item does not come off, as in the original's PAPERDOLL DELETE.
-    if (worn <= 0 || heldAmount(player, item_id) <= 0 || GUI->item_values->GetSpecial(worn) == ItemSpecial_Cursed)
+    if (worn <= 0 || heldAmount(player, item_id) <= 0 || GUI->item_values->GetSpecial(worn) == ItemSpecial_Cursed) {
         return 0;
-    if (!packets->players->Player_UnequipItem(player, worn, 0))
+    }
+    if (packets->players->Player_UnequipItem(player, worn, 0) == 0) {
         return 0;
+    }
     takeOffBonuses(player, GUI->item_values->GetByIndex(worn - 1));
     return worn;
 }
 
 String SwapReturned(Packets* packets, Player* player, int returned_item_id)
 {
-    if (returned_item_id <= 0)
+    if (returned_item_id <= 0) {
         return String();
+    }
     return packets->EO_EncodeNumber(static_cast<unsigned int>(returned_item_id), 2) +
            packets->EO_EncodeNumber(static_cast<unsigned int>(heldAmount(player, returned_item_id)), 3);
 }
@@ -158,11 +164,13 @@ bool originalUses(int type)
 // does not hold it.
 bool useUp(Packets* packets, Player* player, int item_id)
 {
-    if (!packets->players->Player_RemoveItem(player, item_id, 1))
+    if (packets->players->Player_RemoveItem(player, item_id, 1) == 0) {
         return false;
+    }
     player->weight_current -= GUI->item_values->GetWeight(item_id);
-    if (player->weight_current < 0)
+    if (player->weight_current < 0) {
         player->weight_current = 0;
+    }
     return true;
 }
 
@@ -188,12 +196,14 @@ String appearance(Packets* packets, const Player* player, int change)
 // ITEM DO from a 0.3 player in the game: true when dealt with here, false for the original's own types.
 bool useItem(Packets* packets, Player* player, const String& data)
 {
-    if (data.Length() < 2)
+    if (data.Length() < 2) {
         return false; // the original drops the connection
+    }
     const int item_id = static_cast<int>(packets->DecodeNumber(data.SubString(1, 2)));
     const int type = GUI->item_values->GetType(item_id);
-    if (originalUses(type))
+    if (originalUses(type)) {
         return false;
+    }
     const int spec = GUI->item_values->GetSpecValue(item_id);
     // A use that would change nothing keeps the item, as K does not send it then [code: K Ctrl_inventory.cpp
     // UseItem: "The transformation aborted.", "You already learned this skill.", the hair tool's own style]. A hair
@@ -206,8 +216,9 @@ bool useItem(Packets* packets, Player* player, const String& data)
                          (type == kItemHairTool && player->hair_style != spec);
     // Every other type, and a use that changes nothing, keeps the item and gets no reply: K changes its inventory
     // only on ITEM RESULT [code], so both sides still agree [inferred: the original lost the item, K kept it]
-    if (!changes || !useUp(packets, player, item_id))
+    if (!changes || !useUp(packets, player, item_id)) {
         return true;
+    }
     String reply = resultHead(packets, player, type, item_id);
     if (type == kItemTransformation) {
         player->skin = spec;
@@ -240,12 +251,14 @@ bool useItem(Packets* packets, Player* player, const String& data)
 // LoadPlayerCache]; and no empty title, which K's box also sends: it is refused and the certificate kept [inferred].
 bool boxTitle(const String& title)
 {
-    if (title.Length() < 1 || title.Length() > kTitleMaxLength)
+    if (title.Length() < 1 || title.Length() > kTitleMaxLength) {
         return false;
+    }
     for (int i = 1; i <= title.Length(); i++) {
         const unsigned char c = static_cast<unsigned char>(title[i]);
-        if (c < ' ' || c > '~' || c == ';')
+        if (c < ' ' || c > '~' || c == ';') {
             return false;
+        }
     }
     return true;
 }
@@ -255,13 +268,15 @@ bool boxTitle(const String& title)
 // tells K, which plays its sound and "You obtained a new title!". Anything else is taken without a reply.
 void chooseTitle(Packets* packets, Player* player, const String& data)
 {
-    if (data.Length() < 4 || static_cast<unsigned char>(data[3]) != 0xFF)
+    if (data.Length() < 4 || static_cast<unsigned char>(data[3]) != 0xFF) {
         return;
+    }
     const int item_id = static_cast<int>(packets->DecodeNumber(data.SubString(1, 2)));
     const String title = data.SubString(4, data.Length() - 3);
     if (GUI->item_values->GetType(item_id) != kItemTitleCertificate || !boxTitle(title) ||
-        !useUp(packets, player, item_id))
+        !useUp(packets, player, item_id)) {
         return;
+    }
     player->title = title;
     packets->Client_SendEncoded(player, AC_RESULT, OP_ITEM,
                                 resultHead(packets, player, kItemTitleCertificate, item_id));
@@ -274,12 +289,14 @@ String EnteredTitle(Packets* packets, Player* player, const String& saved)
     // The original cuts every title to letters and spaces on entry, which kept its unescaped save query safe; the save
     // escapes it now (A-SQLTEXT), so a 0.3 title stays as K's box gave it (A-V03-ITEMS) [inferred]. ';' still goes:
     // the top players' cache splits its lines on it (boxTitle).
-    if (!verity::port::ClientIsV03(player->socket))
-        return packets->mysql_controls->Mysql_SanitizeString(saved, false);
+    if (!verity::port::ClientIsV03(player->socket)) {
+        return packets->mysql_controls->Mysql_SanitizeString(saved, 0); // uppercase: no
+    }
     String title = saved;
     for (int i = title.Length(); i >= 1; i--) {
-        if (title[i] == ';')
+        if (title[i] == ';') {
             title.Delete(i, 1);
+        }
     }
     return title;
 }
@@ -289,8 +306,9 @@ void BossHit(Packets* packets, int map_id, const Npc* npc, int damage)
     // S6: K's bar shows a boss's name, the health left and the hit; on a kill it empties, blinks and goes after 5 s
     // [code: K Packetproces.cpp OP_BOSS AC_SYN1, Ctrl_bossbars.cpp ShowHealth, Ctrl_bossbar.cpp Update]. The layout:
     // the npc's index on the map, its ENF id (K reads GetNpc(id - 1)), the damage, the health percent and 1 on a kill.
-    if (npc->boss == 0 || !verity::port::V03BossBars())
+    if (npc->boss == 0 || !verity::port::V03BossBars()) {
         return;
+    }
     const bool killed = npc->hp < 1;
     const int percent = std::clamp(static_cast<int>(npc->hp_percent), 0, 100);
     const String bar = packets->EO_EncodeNumber(npc->index, 2) + packets->EO_EncodeNumber(npc->id, 2) +
@@ -300,8 +318,9 @@ void BossHit(Packets* packets, int map_id, const Npc* npc, int damage)
     // map-wide, to the 0.3 players only: a 0.0.28 client has no BOSS family [notes: "intended for broadcast when a
     // boss is hit"; code: 0.0.28 client]
     for (Player* viewer : packets->players->players) {
-        if (viewer->map_id == map_id && viewer->logged_in && verity::port::ClientIsV03(viewer->socket))
+        if (viewer->map_id == map_id && viewer->logged_in && verity::port::ClientIsV03(viewer->socket)) {
             packets->Client_SendEncoded(viewer, kActionSyn1, kFamilyBoss, bar);
+        }
     }
 }
 
@@ -328,13 +347,16 @@ std::map<int, String>& tpDrainLists()
 // Player::HpPercent's rule for the TP.
 int tpPercent(const Player* player)
 {
-    if (player->max_tp < 1)
+    if (player->max_tp < 1) {
         return 0;
+    }
     const double percent = static_cast<double>(player->tp) / static_cast<double>(player->max_tp) * 100.0;
-    if (percent < 1.0)
+    if (percent < 1.0) {
         return 0;
-    if (percent > 100.0)
+    }
+    if (percent > 100.0) {
         return 100;
+    }
     return static_cast<int>(percent);
 }
 
@@ -354,8 +376,9 @@ bool getsOthersTp(const Player* viewer)
 
 void TpDrained(Packets* packets, Player* player, int amount)
 {
-    if (!verity::port::V03ShowOthersTp())
+    if (!verity::port::V03ShowOthersTp()) {
         return;
+    }
     String& list = tpDrainLists()[player->map_id];
     list = list + tpEntry(packets, player, amount);
 }
@@ -363,31 +386,36 @@ void TpDrained(Packets* packets, Player* player, int amount)
 void SendTpDrains(Packets* packets)
 {
     auto& lists = tpDrainLists();
-    if (lists.empty())
+    if (lists.empty()) {
         return;
+    }
     // As the HP drain's list goes to every player on the drain map (Effectcontrol.cpp, OP_EFFECT AC_TARGET), with
     // the receiver's own entry in it
     for (Player* viewer : packets->players->players) {
         const auto list = lists.find(viewer->map_id);
-        if (list != lists.end() && viewer->map_has_tp_drain && getsOthersTp(viewer))
+        if (list != lists.end() && viewer->map_has_tp_drain != 0 && getsOthersTp(viewer)) {
             packets->Client_SendEncoded(viewer, kActionList, kFamilyOthersTp,
                                         packets->EO_EncodeNumber(kTpDrain, 1) + list->second);
+        }
     }
     lists.clear();
 }
 
 void TpRecovered(Packets* packets, Player* player, int amount)
 {
-    if (amount <= 0 || !verity::port::V03ShowOthersTp())
+    if (amount <= 0 || !verity::port::V03ShowOthersTp()) {
         return;
+    }
     const String data = packets->EO_EncodeNumber(kTpRecovery, 1) + tpEntry(packets, player, amount);
     // Server_BroadcastNearby's reach, as the heal item's HP (GAMEBAR UPDATE): the map, in view, logged in, not the
     // player
     for (Player* viewer : packets->players->players) {
-        if (viewer->map_id != player->map_id || viewer->player_id == player->player_id || !getsOthersTp(viewer))
+        if (viewer->map_id != player->map_id || viewer->player_id == player->player_id || !getsOthersTp(viewer)) {
             continue;
-        if (packets->Server_InViewRangeReverse(player->x, player->y, viewer->x, viewer->y))
+        }
+        if (packets->Server_InViewRangeReverse(player->x, player->y, viewer->x, viewer->y) != 0) {
             packets->Client_SendEncoded(viewer, kActionList, kFamilyOthersTp, data);
+        }
     }
 }
 
@@ -403,8 +431,9 @@ constexpr int kCaptchaLength = 5;
 std::string newCaptcha()
 {
     std::string text;
-    for (int i = 0; i < kCaptchaLength; i++)
+    for (int i = 0; i < kCaptchaLength; i++) {
         text += static_cast<char>('A' + random(26));
+    }
     return text;
 }
 
@@ -427,8 +456,9 @@ void renewCaptcha(Packets* packets, Player* player)
 void answerCaptcha(Packets* packets, Player* player, const String& data)
 {
     const std::string pending = player->socket->v03Captcha();
-    if (pending.empty())
+    if (pending.empty()) {
         return; // no captcha open: taken without a reply, as before
+    }
     const std::string typed =
         data.Length() > 2 ? std::string(UpperCase(data.SubString(3, data.Length() - 2)).c_str()) : std::string();
     if (typed != pending) {
@@ -472,10 +502,12 @@ String nameList(Packets* packets, const std::vector<String>& names)
     std::vector<String> seen;
     String out;
     for (const String& name : names) {
-        if (static_cast<int>(seen.size()) == kListMax)
+        if (static_cast<int>(seen.size()) == kListMax) {
             break;
-        if (name.Length() < 1 || std::find(seen.begin(), seen.end(), name) != seen.end())
+        }
+        if (name.Length() < 1 || std::find(seen.begin(), seen.end(), name) != seen.end()) {
             continue;
+        }
         seen.push_back(name);
         const String shown = name.SubString(1, kNameMax);
         out += number(packets, shown.Length(), 1) + shown;
@@ -485,10 +517,12 @@ String nameList(Packets* packets, const std::vector<String>& names)
 
 bool chestHolds(const MapChest& chest, int item_id)
 {
-    for (const ChestItem& slot : chest.slots)
+    for (const ChestItem& slot : chest.slots) {
         if (slot.item_id == item_id || slot.alt_item_id0 == item_id || slot.alt_item_id1 == item_id ||
-            slot.alt_item_id2 == item_id || slot.alt_item_id3 == item_id)
+            slot.alt_item_id2 == item_id || slot.alt_item_id3 == item_id) {
             return true;
+        }
+    }
     return false;
 }
 
@@ -499,31 +533,44 @@ String itemLookup(Packets* packets, int item_id)
 {
     String drops;
     int dropCount = 0;
-    for (const NpcValue& npc : GUI->npc_values->record_list)
-        for (const NpcDropItem& drop : npc.drops)
+    for (const NpcValue& npc : GUI->npc_values->record_list) {
+        for (const NpcDropItem& drop : npc.drops) {
             if (drop.item_id == item_id && dropCount < kListMax) {
                 drops += number(packets, npc.id, 2) + number(packets, dropRate(drop.rate), 2);
                 dropCount++;
             }
+        }
+    }
     std::vector<String> crafts, sellers, quests;
     for (const ShopValue& shop : GUI->shop_values->record_list) {
-        for (const ShopCraftVal& craft : shop.crafts)
-            if (craft.id == item_id)
+        for (const ShopCraftVal& craft : shop.crafts) {
+            if (craft.id == item_id) {
                 crafts.push_back(shop.name);
-        for (const ShopItemVal& trade : shop.trades)
-            if (trade.item_id == item_id && trade.buy_price > 0)
+            }
+        }
+        for (const ShopItemVal& trade : shop.trades) {
+            if (trade.item_id == item_id && trade.buy_price > 0) {
                 sellers.push_back(shop.name);
+            }
+        }
     }
-    for (const Quest* quest : packets->quest_engine->quest_list)
-        for (const QuestState* state : quest->states)
-            for (const QuestAction* action : state->actions)
-                if (action->action == QuestActionId_GiveItem && action->args[0] == item_id)
+    for (const Quest* quest : packets->quest_engine->quest_list) {
+        for (const QuestState* state : quest->states) {
+            for (const QuestAction* action : state->actions) {
+                if (action->action == QuestActionId_GiveItem && action->args[0] == item_id) {
                     quests.push_back(quest->name);
+                }
+            }
+        }
+    }
     int chests = 0;
-    for (const MapItem& map : packets->map_control->maps)
-        for (const MapChest& chest : map.chest_list)
-            if (chestHolds(chest, item_id))
+    for (const MapItem& map : packets->map_control->maps) {
+        for (const MapChest& chest : map.chest_list) {
+            if (chestHolds(chest, item_id)) {
                 chests++;
+            }
+        }
+    }
     return number(packets, dropCount, 1) + drops + nameList(packets, crafts) + nameList(packets, sellers) +
            nameList(packets, quests) + number(packets, 0, 2) + number(packets, std::min(chests, 64008), 2);
 }
@@ -534,19 +581,22 @@ String npcLookup(Packets* packets, int npc_id)
 {
     String drops;
     int dropCount = 0;
-    for (const NpcValue& npc : GUI->npc_values->record_list)
-        if (npc.id == npc_id)
-            for (const NpcDropItem& drop : npc.drops)
+    for (const NpcValue& npc : GUI->npc_values->record_list) {
+        if (npc.id == npc_id) {
+            for (const NpcDropItem& drop : npc.drops) {
                 if (dropCount < kListMax) {
                     drops += number(packets, drop.item_id, 2) + number(packets, dropRate(drop.rate), 2);
                     dropCount++;
                 }
+            }
+        }
+    }
     int maps = 0;
     int spots = 0;
     for (const MapItem& map : packets->map_control->maps) {
         const int here = static_cast<int>(
             std::count_if(map.npc_list.begin(), map.npc_list.end(), [&](const Npc* npc) { return npc->id == npc_id; }));
-        maps += here > 0;
+        maps += here > 0 ? 1 : 0;
         spots += here;
     }
     return number(packets, dropCount, 1) + drops + number(packets, std::min(maps, 64008), 2) +
@@ -557,12 +607,14 @@ String npcLookup(Packets* packets, int npc_id)
 // else is taken without a reply.
 void adminLookup(Packets* packets, Player* player, const String& data)
 {
-    if (data.Length() < 3)
+    if (data.Length() < 3) {
         return;
+    }
     const int kind = static_cast<int>(packets->DecodeNumber(data.SubString(1, 1)));
     const int id = static_cast<int>(packets->DecodeNumber(data.SubString(2, 2)));
-    if (kind != kLookupItem && kind != kLookupNpc)
+    if (kind != kLookupItem && kind != kLookupNpc) {
         return;
+    }
     const String body = kind == kLookupItem ? itemLookup(packets, id) : npcLookup(packets, id);
     packets->Client_SendEncoded(player, AC_CONFIRM, OP_ADMIN, number(packets, kind, 1) + body);
 }
@@ -571,14 +623,17 @@ void adminLookup(Packets* packets, Player* player, const String& data)
 
 int CaptchaKill(Packets* packets, Player* player, int experience)
 {
-    if (!verity::port::ClientIsV03(player->socket) || verity::port::V03CaptchaKills() == 0)
+    if (!verity::port::ClientIsV03(player->socket) || verity::port::V03CaptchaKills() == 0) {
         return experience;
+    }
     // the inCaptcha flag: no experience from kills until the captcha is answered [notes: "flag the player with an
     // inCaptcha flag to avoid exploits with the reward"]
-    if (!player->socket->v03Captcha().empty())
+    if (!player->socket->v03Captcha().empty()) {
         return 0;
-    if (++player->socket->v03Kills() < verity::port::V03CaptchaKills())
+    }
+    if (++player->socket->v03Kills() < verity::port::V03CaptchaKills()) {
         return experience;
+    }
     player->socket->v03Kills() = 0;
     const std::string text = newCaptcha();
     player->socket->setV03Captcha(text);
@@ -621,14 +676,16 @@ String CreatedName(Player* player, const String& sanitized, const String& typed)
     // name column), and the 0.0.28 client shows a name as sent and compares names in any case [code: 0.0.28
     // Tmainform.h Capitalize, Ctrl_social.cpp].
     if (!verity::port::ClientIsV03(player->socket) || typed.Length() != sanitized.Length() ||
-        LowerCase(typed) != sanitized)
+        LowerCase(typed) != sanitized) {
         return sanitized;
+    }
     int capitals = 0;
     bool after_capital = false;
     for (int i = 1; i <= typed.Length(); i++) {
         const bool capital = typed[i] >= 'A' && typed[i] <= 'Z';
-        if (capital && (after_capital || ++capitals > 2))
+        if (capital && (after_capital || ++capitals > 2)) {
             return sanitized;
+        }
         after_capital = capital;
     }
     return typed;
@@ -661,8 +718,9 @@ constexpr int kChangeValueAt = 5;
 
 void setByte(Packets* packets, String& data, int at, int value)
 {
-    if (at >= 1 && at <= data.Length())
+    if (at >= 1 && at <= data.Length()) {
         data[at] = packets->EO_EncodeNumber(static_cast<unsigned int>(value), 1)[1];
+    }
 }
 
 template <typename Shown>
@@ -671,10 +729,12 @@ void broadcastShown(Packets* packets, Player* subject, unsigned char action, uns
 {
     // the original's Server_BroadcastNearby, each 0.0.28 viewer sent its copy
     for (Player* viewer : packets->players->players) {
-        if (viewer->map_id != subject->map_id || viewer->player_id == subject->player_id || !viewer->logged_in)
+        if (viewer->map_id != subject->map_id || viewer->player_id == subject->player_id || !viewer->logged_in) {
             continue;
-        if (!packets->Server_InViewRangeReverse(subject->x, subject->y, viewer->x, viewer->y))
+        }
+        if (!packets->Server_InViewRangeReverse(subject->x, subject->y, viewer->x, viewer->y)) {
             continue;
+        }
         packets->Client_SendEncoded(viewer, action, family, shownAsIs(viewer) ? data : shown(viewer));
     }
 }
@@ -694,11 +754,13 @@ int ShownHairStyle(Player* viewer, int style)
 
 String ShownAvatar(Packets* packets, Player* viewer, const String& avatar)
 {
-    if (shownAsIs(viewer))
+    if (shownAsIs(viewer)) {
         return avatar;
+    }
     const int name_break = avatar.Pos(packets->EO_GetBreakByte(EO_BREAK_BYTE));
-    if (name_break < 1 || avatar.Length() < name_break + kAvatarSkinAt)
+    if (name_break < 1 || avatar.Length() < name_break + kAvatarSkinAt) {
         return avatar;
+    }
     const int style = static_cast<int>(packets->DecodeNumber(avatar.SubString(name_break + kAvatarStyleAt, 1)));
     const int skin = static_cast<int>(packets->DecodeNumber(avatar.SubString(name_break + kAvatarSkinAt, 1)));
     String shown = avatar;
@@ -765,8 +827,9 @@ String LevelUpMaxima(Packets* packets, Player* player, int level)
     // K reads the maxima when the packet is longer than 16 bytes and the level is above 0; without them a 0.3 player
     // levelled by a quest keeps the old max HP, TP and SP until the next GAMEBAR LIST [code: K Packetproces.cpp
     // OP_GAMEBAR AC_RESULT]. The original sends them only with an npc kill's level-up (NPC CONFIRM).
-    if (level <= 0 || !verity::port::ClientIsV03(player->socket))
+    if (level <= 0 || !verity::port::ClientIsV03(player->socket)) {
         return String();
+    }
     return packets->EO_EncodeNumber(static_cast<unsigned int>(player->max_hp), 2) +
            packets->EO_EncodeNumber(static_cast<unsigned int>(player->max_tp), 2) +
            packets->EO_EncodeNumber(static_cast<unsigned int>(player->max_sp), 2);
@@ -777,8 +840,9 @@ String BarberOpenFields(Packets* packets, Player* player)
     // Without them K opens 20 styles at 0 plus 20 a level, while the original charges 200 a level: they are always
     // sent, so K shows what the server charges [code: K Packetproces.cpp OP_BARBER AC_OPEN, Ctrl_barber.cpp Open,
     // which offers at least 20 styles]
-    if (!verity::port::ClientIsV03(player->socket))
+    if (!verity::port::ClientIsV03(player->socket)) {
         return String();
+    }
     return packets->EO_EncodeNumber(static_cast<unsigned int>(verity::port::V03HairStyles()), 2) +
            packets->EO_EncodeNumber(0, 2) +
            packets->EO_EncodeNumber(static_cast<unsigned int>(verity::port::V03BarberPricePerLevel()), 2);
@@ -794,8 +858,9 @@ int BarberHairStyles(Player* player)
 int BarberPrice(Player* player, int original_price)
 {
     // K's price: the base (0) plus the level times the price per level [code: K Ctrl_barber.cpp Open]
-    if (!verity::port::ClientIsV03(player->socket))
+    if (!verity::port::ClientIsV03(player->socket)) {
         return original_price;
+    }
     return player->level * verity::port::V03BarberPricePerLevel();
 }
 
@@ -803,8 +868,9 @@ bool HandlePacket(Packets* packets, Player* player, int family, int action, cons
 {
     // S5: a used item and a chosen title, from a player in the game; from one not in the game they go on to the
     // original, which drops the connection
-    if (family == OP_ITEM && action == AC_DO && player->logged_in)
+    if (family == OP_ITEM && action == AC_DO && player->logged_in) {
         return useItem(packets, player, data);
+    }
     if (family == OP_ITEM && action == AC_PUBLIC && player->logged_in) {
         chooseTitle(packets, player, data);
         return true;
@@ -853,8 +919,9 @@ bool HandlePacket(Packets* packets, Player* player, int family, int action, cons
     }
     // The signup code request: K sends it only after ACCOUNT CONFIG turned confirmation on, which this server does
     // not; taken without a reply [code: 0.3.29K Packetoperations.cpp RequestSignupCode]
-    if (family == OP_ACCOUNT && action == AC_CONFIRM)
+    if (family == OP_ACCOUNT && action == AC_CONFIRM) {
         return true;
+    }
     // S9: a captcha's answer and a new picture's request, from a player in the game; without an open captcha (K sends
     // them only inside one) they are taken without a reply
     if (family == kFamilyCaptcha && action == AC_RESULT && player->logged_in) {
@@ -862,16 +929,18 @@ bool HandlePacket(Packets* packets, Player* player, int family, int action, cons
         return true;
     }
     if (family == kFamilyCaptcha && action == AC_REQUEST && player->logged_in) {
-        if (!player->socket->v03Captcha().empty())
+        if (!player->socket->v03Captcha().empty()) {
             renewCaptcha(packets, player);
+        }
         return true;
     }
     // S7: #item and #npc, answered with ADMIN CONFIRM. From a player not in the game the pair goes on to the original,
     // which has no handler for it and drops the connection, as its own in-game handlers drop such a player.
     // [v03] item_lookup off: taken with no reply, as an ADMIN GET of a kind K never sends.
     if (family == OP_ADMIN && action == AC_GET && player->logged_in) {
-        if (verity::port::V03ItemLookup())
+        if (verity::port::V03ItemLookup()) {
             adminLookup(packets, player, data);
+        }
         return true;
     }
     return false;

@@ -4,6 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include "verity/tools/Json.h"
+
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -86,6 +89,8 @@ TEST(CheckOptions, ThePresetsOfEachChoice)
     o.sanitizers = true;
     EXPECT_EQ(PresetsOf(o),
               (Args{"windows-clang", "windows-clang-release", "windows-clang-asan", "windows-clang-ubsan"}));
+#elif defined(__APPLE__)
+    EXPECT_EQ(PresetsOf(o), (Args{"macos-clang", "macos-clang-release"}));
 #else
     EXPECT_EQ(PresetsOf(o), (Args{"linux-clang", "linux-clang-release", "linux-gcc", "linux-gcc-release"}));
 #endif
@@ -98,14 +103,40 @@ TEST(CheckFormat, NewCodeIsEverythingButTheOriginalsAndTheGoldenFiles)
 {
     const Folder f;
     for (const char* name : {"compat/a.cpp", "server/src/game/Packets.cpp", "server/src/net/b.h", "server/c.txt",
-                             "tests/server/golden/g.cpp", "tests/server/d.cc", "tools/lib/e.hpp", "client/x.cpp"}) {
+                             "tests/server/golden/g.cpp", "tests/server/d.cc", "tools/lib/e.hpp",
+                             "server/src/third_party/t.c", "client/x.cpp", "client/tools/fontgen/y.cpp",
+                             "client/tools/assets/Assets.cpp", "client/tools/assets/tests/assets_test.cpp"}) {
         f.write(name, "");
     }
     std::vector<std::string> found;
     for (const auto& p : NewCodeFiles(f.path())) {
         found.push_back(p.lexically_relative(f.path()).generic_string());
     }
-    EXPECT_EQ(found, (Args{"compat/a.cpp", "server/src/net/b.h", "tests/server/d.cc", "tools/lib/e.hpp"}));
+    // the asset tools are new code the server presets build (the root CMakeLists.txt); the rest of client/ is the
+    // client's own tree, checked by verity-clientdev
+    EXPECT_EQ(found, (Args{"client/tools/assets/Assets.cpp", "client/tools/assets/tests/assets_test.cpp",
+                           "compat/a.cpp", "server/src/net/b.h", "tests/server/d.cc", "tools/lib/e.hpp"}));
+}
+
+// --tidy takes the sources the compile database compiles (by absolute path, or relative to its directory) and names
+// the others; headers are never given to clang-tidy.
+TEST(CheckTidy, OnlyTheCompiledSourcesAreTidiedAndTheOthersAreNamed)
+{
+    const Folder f;
+    const std::filesystem::path& root = f.path();
+    const auto json = [](const std::filesystem::path& p) {
+        const std::u8string text = p.generic_u8string();
+        return verity::tools::JsonString(std::string(text.begin(), text.end()));
+    };
+    const std::string database =
+        "[{\"directory\": " + json(root / "build") + ", \"file\": " + json(root / "compat" / "a.cpp") +
+        ", \"command\": \"cc\"}, {\"directory\": " + json(root) + ", \"file\": \"tools/b.cc\", \"command\": \"cc\"}]";
+    const std::vector<std::filesystem::path> files = {root / "compat" / "a.cpp", root / "compat" / "a.h",
+                                                      root / "tests" / "client" / "c.cpp", root / "tools" / "b.cc"};
+    const TidySources sources = SplitTidySources(files, database);
+    EXPECT_EQ(sources.tidied, (std::vector<std::filesystem::path>{root / "compat" / "a.cpp", root / "tools" / "b.cc"}));
+    EXPECT_EQ(sources.skipped, (std::vector<std::filesystem::path>{root / "tests" / "client" / "c.cpp"}));
+    EXPECT_THROW((void)SplitTidySources(files, "{}"), std::runtime_error);
 }
 
 } // namespace

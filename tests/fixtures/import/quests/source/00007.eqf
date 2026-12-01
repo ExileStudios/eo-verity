@@ -1,0 +1,32 @@
+// Made up for the world import's tests: a kill quest, once a day, that translates exactly.
+main
+{
+	questname "Rat Hunt (daily)"
+	version 1
+}
+
+state begin
+{
+	desc "Talk to the hunter"
+	action AddNpcText(7, "The rats are back. Kill five for me?");
+	action AddNpcInput(7, 1, "I'll do it");
+
+	rule InputNpc(1) goto Hunt
+}
+
+state Hunt
+{
+	desc "Kill 5 rats"
+	action ShowHint("Kill 5 rats")
+
+	rule EnterCoord(2, 7, 7) goto Report
+	goal KilledNpcs(1, 5) goto Report
+}
+
+state Report
+{
+	desc "Talk to the hunter"
+	action AddNpcText(7, "Five rats, well done. Come back tomorrow.");
+
+	rule TalkedToNpc(7) ResetDaily()
+}

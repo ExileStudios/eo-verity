@@ -1,0 +1,75 @@
+{
+  "format": 1,
+  "source": "reoserv",
+  "default_home": 0,
+  "homes": {
+    "Aeven": 2,
+    "Wanderer": 0,
+    "Camp": 3
+  },
+  "quests": {
+    "1": {
+      "id": 1,
+      "version": 2,
+      "states": {
+        "begin": 0,
+        "fetch": 1,
+        "back": 2,
+        "reward": 3,
+        "done": 4
+      },
+      "counters": {},
+      "source_states": [
+        "begin",
+        "fetch",
+        "back",
+        "reward"
+      ]
+    },
+    "2": {
+      "id": 2,
+      "version": 65538,
+      "states": {
+        "begin": 0,
+        "walk": 1,
+        "field": 2,
+        "away": 3,
+        "home": 4,
+        "end": 5
+      },
+      "counters": {},
+      "source_states": [
+        "begin",
+        "walk",
+        "field",
+        "away",
+        "home",
+        "end"
+      ]
+    },
+    "7": {
+      "id": 7,
+      "version": 1,
+      "states": {
+        "begin": 0,
+        "hunt": 1,
+        "report": 2,
+        "done_daily": 3
+      },
+      "counters": {
+        "hunt": 1
+      },
+      "source_states": [
+        "begin",
+        "hunt",
+        "report"
+      ]
+    }
+  },
+  "pub_counts": {
+    "eif": 1000,
+    "enf": 14,
+    "esf": 5,
+    "ecf": 3
+  }
+}

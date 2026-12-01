@@ -27,8 +27,9 @@
 
 namespace verity::suite::client {
 
-// The tests a step's output lines say it skipped: doctest's "[doctest] test cases: ... | N skipped" counts, each
-// named after the program of the last "+ <command>" line.
+// The tests a step's output lines say it skipped: a verbose runner's "... skipped 'why'" (the test's name in
+// parentheses on that line, or on the line before when the test has a description), and doctest's "[doctest] test
+// cases: ... | N skipped" counts, each named after the program of the last "+ <command>" line.
 std::vector<std::string> SkipsIn(const std::vector<std::string>& lines);
 
 // A new, empty folder out/verity-test-quick-<random> in `repo` (gitignored, so a run writes nothing outside the

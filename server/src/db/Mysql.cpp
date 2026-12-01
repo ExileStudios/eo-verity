@@ -114,6 +114,10 @@ class MysqlConnection final : public Connection {
 public:
     explicit MysqlConnection(Config config) : config_(std::move(config)) {}
     ~MysqlConnection() override { close(); }
+    MysqlConnection(const MysqlConnection&) = delete;
+    MysqlConnection& operator=(const MysqlConnection&) = delete;
+    MysqlConnection(MysqlConnection&&) = delete;
+    MysqlConnection& operator=(MysqlConnection&&) = delete;
 
     void open() override
     {

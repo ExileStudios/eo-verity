@@ -60,8 +60,16 @@ inline constexpr Version kV03 = {0, 3, 29};
 inline constexpr std::string_view kSavedTitle = "Ann's;X";
 // A title K's box can give that would end its literal in the save query: stored as typed (A-SQLTEXT's escape)
 inline constexpr std::string_view kTypedTitle = "Bob's \\ x";
-const std::string kBreakText(1, static_cast<char>(kBreak));
-const std::map<std::string, std::string> kMixed{{"VERITY_GAME_CLIENTS", "0.0.28, 0.3.29"}};
+const std::string& BreakText()
+{
+    static const std::string breakText(1, static_cast<char>(kBreak));
+    return breakText;
+}
+const std::map<std::string, std::string>& MixedClients()
+{
+    static const std::map<std::string, std::string> mixedClients{{"VERITY_GAME_CLIENTS", "0.0.28, 0.3.29"}};
+    return mixedClients;
+}
 
 struct Options {
     fs::path exe;
@@ -147,7 +155,7 @@ std::string Joined(const std::vector<std::string>& items, const char* open, cons
         out += (i == 0 ? "" : ", ") + items[i];
     }
     if (items.size() == 1 && std::string_view(open) == "(") {
-        out += ",";
+        out += ',';
     }
     return out + close;
 }
@@ -165,6 +173,7 @@ std::string Tuple(const std::vector<std::string>& items)
 std::string Ints(const std::vector<long long>& values, bool tuple = false)
 {
     std::vector<std::string> items;
+    items.reserve(values.size());
     for (const long long v : values) {
         items.push_back(std::to_string(v));
     }
@@ -174,6 +183,7 @@ std::string Ints(const std::vector<long long>& values, bool tuple = false)
 std::string Texts(const std::vector<std::string>& values)
 {
     std::vector<std::string> items;
+    items.reserve(values.size());
     for (const std::string& v : values) {
         items.push_back(Text(v));
     }
@@ -193,6 +203,7 @@ std::string Shown(const std::optional<std::pair<long long, long long>>& value)
 std::string Kinds(const std::vector<Packet>& packets)
 {
     std::vector<std::string> items;
+    items.reserve(packets.size());
     for (const Packet& p : packets) {
         items.push_back(Ints({p.family, p.action}, true));
     }
@@ -202,6 +213,7 @@ std::string Kinds(const std::vector<Packet>& packets)
 std::string Shown(const std::vector<Packet>& packets)
 {
     std::vector<std::string> items;
+    items.reserve(packets.size());
     for (const Packet& p : packets) {
         items.push_back(Tuple({std::to_string(p.family), std::to_string(p.action), Text(p.data)}));
     }
@@ -269,7 +281,7 @@ Columns With(Columns columns, const Columns& more)
 
 std::map<std::string, std::string> Mixed(const std::map<std::string, std::string>& more = {})
 {
-    std::map<std::string, std::string> env = kMixed;
+    std::map<std::string, std::string> env = MixedClients();
     env.insert(more.begin(), more.end());
     return env;
 }
@@ -361,21 +373,29 @@ public:
         c_.s.answerPings = true;
         thread_ = std::thread([this] { Run(); });
     }
-    ~Watcher() { Stop(); }
+    // NOLINTNEXTLINE(bugprone-exception-escape): join throws only when the OS cannot join; ~thread would terminate too
+    ~Watcher() { Join(); }
     Watcher(const Watcher&) = delete;
     Watcher& operator=(const Watcher&) = delete;
+    Watcher(Watcher&&) = delete;
+    Watcher& operator=(Watcher&&) = delete;
 
     // What it read; the client is the caller's again.
     std::vector<Packet> Stop()
+    {
+        Join();
+        return got_;
+    }
+
+private:
+    void Join()
     {
         done_ = true;
         if (thread_.joinable()) {
             thread_.join();
         }
-        return got_;
     }
 
-private:
     void Run()
     {
         while (!done_) {
@@ -570,7 +590,7 @@ void InGamePairs(const Options& o, Checks& check)
 {
     // The label names the account and the character (walkerkay): letters only, as the original's character create
     // drops a connection whose name has a digit in it
-    Game game = Play(o, o.root, "kay", kMixed, PlaceAt(), kV03);
+    Game game = Play(o, o.root, "kay", MixedClients(), PlaceAt(), kV03);
     Client& c = *game.client;
     Section(check, game, "the connection stays", [&] {
         c.Look();
@@ -612,6 +632,7 @@ Swap SwapFields(std::string_view d)
 std::string Shown(const std::vector<Swap>& swaps)
 {
     std::vector<std::string> items;
+    items.reserve(swaps.size());
     for (const Swap& s : swaps) {
         items.push_back("{'item': " + std::to_string(s.item) + ", 'left': " + std::to_string(s.left) +
                         ", 'returned': " + std::to_string(s.returned) + ", 'held': " + std::to_string(s.held) +
@@ -648,7 +669,7 @@ void PaperdollSwap(const Options& o, Checks& check)
     const auto [worn, held] = FreeWeapons(o.root / "pub");
     const Columns columns = With(PlaceAt(), {{"eq_weapon", Value(worn)}, {"invblob", Value(Invblob({{held, 1}}))}});
     for (const auto& [label, version] : {std::pair{"swap", kV03}, std::pair{"olden", kVersion0028}}) {
-        Game game = Play(o, o.root, label, kMixed, columns, version);
+        Game game = Play(o, o.root, label, MixedClients(), columns, version);
         Client& c = *game.client;
         Section(check, game, std::string(label) + ": the connection stays", [&] {
             c.Look();
@@ -680,6 +701,7 @@ std::vector<std::string> ItemResults(const std::vector<Packet>& packets)
 std::vector<long long> FirstBytes(const std::vector<std::string>& data)
 {
     std::vector<long long> out;
+    out.reserve(data.size());
     for (const std::string& d : data) {
         out.push_back(Num(d, 0, 1));
     }
@@ -722,7 +744,7 @@ void ItemTypes(const Options& o, Checks& check)
                        Value(Invblob({{kept, 2}, {id(5), 1}, {id(7), 1}, {id(28), 1}, {id(29), 1}, {shaver, 2}}))},
                       {"title", Value(std::string(kSavedTitle))}});
             for (const auto& [label, version] : {std::pair{"items", kV03}, std::pair{"oldie", kVersion0028}}) {
-                Game game = Play(o, b.root, label, kMixed, columns, version);
+                Game game = Play(o, b.root, label, MixedClients(), columns, version);
                 Client& c = *game.client;
                 Section(check, game, std::string(label) + ": the connection stays", [&] {
                     c.Look();
@@ -789,7 +811,7 @@ void ItemTypes(const Options& o, Checks& check)
                           "0.3: a shaver makes the player bald (ITEM RESULT 29 and PLAYER UPDATE with style 0), and a "
                           "second use when bald gets no reply (" +
                               Kinds(answers) + ", again " + Shown(again) + ")");
-                    const std::string certificate = Enc(id(28), 2) + kBreakText;
+                    const std::string certificate = Enc(id(28), 2) + BreakText();
                     c.s.Send(OP_ITEM, AC_PUBLIC, certificate);
                     std::vector<std::string> refused = ItemResults(c.Packets(kQuiet));
                     c.s.Send(OP_ITEM, AC_PUBLIC, certificate + "a;1");
@@ -836,6 +858,7 @@ std::vector<Bar> Bars(const std::vector<Packet>& packets)
 std::string Shown(const std::vector<Bar>& bars)
 {
     std::vector<std::string> items;
+    items.reserve(bars.size());
     for (const Bar& bar : bars) {
         items.push_back(Ints(bar, true));
     }
@@ -874,7 +897,7 @@ void BossBar(const Options& o, Checks& check)
 {
     const fs::path root = BossedRoot(o.root, walk::kSnake);
     OnCopy(root, [&] {
-        Bare bare = BareServer(o, root, "boss", kMixed);
+        Bare bare = BareServer(o, root, "boss", MixedClients());
         Section(check, *bare.started.server, bare.db, "", [&] {
             const int ws = bare.started.ws;
             // the watchers first, each reading from then on
@@ -914,6 +937,7 @@ void BossBar(const Options& o, Checks& check)
                   "0.3: the kill gives BOSS SYN1 with state 1 and no health left (" + (kill ? Shown(*kill) : "None") +
                       ", after " + std::to_string(hits.size()) + " hit(s))");
             std::vector<Bar> sent;
+            sent.reserve(hits.size());
             for (const Hit& hit : hits) {
                 sent.push_back(hit.first);
             }
@@ -943,7 +967,7 @@ std::optional<long long> TryCreate(Session& s, std::string_view name, long long 
         s.Send(play::OP_CHARACTER, AC_REQUEST, "NEW");
         const long long createSession = Num(s.Expect(play::OP_CHARACTER, AC_RESULT), 0, 2);
         const std::string form = Enc(createSession, 2) + Enc(0, 2) + Enc(style, 2) + Enc(0, 2) + Enc(skin, 2) +
-                                 kBreakText + std::string(name) + kBreakText;
+                                 BreakText() + std::string(name) + BreakText();
         RequestOptions options;
         options.reply = std::pair{play::OP_CHARACTER, AC_RESULT};
         return Num(s.Request(play::OP_CHARACTER, AC_NEW, form, options), 0, 2);
@@ -988,19 +1012,19 @@ void CreateLimits(const Options& o, Checks& check)
         for (const auto& [version, account] : accounts) {
             NewAccount(ws, version, account);
         }
-        // (the version, the name, the style, the skin, taken): [v03] skins = 6, hair_styles = 30, name_max_length = 14
+        // (the name, the style, the skin, the version, taken): [v03] skins = 6, hair_styles = 30, name_max_length = 14
         const struct {
-            Version version;
             const char* name;
             long long style;
             long long skin;
+            Version version;
             bool taken;
         } creates[] = {
-            {kV03, "abcdefghijklmn", 30, 5, true},        {kV03, "baldplayer", 0, 0, true},
-            {kV03, "skinsixplayer", 1, 6, false},         {kV03, "stylepastlimit", 31, 0, false},
-            {kV03, "abcdefghijklmno", 1, 0, false},       {kVersion0028, "oldcharacter", 20, 3, true},
-            {kVersion0028, "oldskinfour", 1, 4, false},   {kVersion0028, "oldstyletoo", 21, 0, false},
-            {kVersion0028, "oldthirteenab", 1, 0, false}, {kVersion0028, "oldbaldplayer", 0, 0, false},
+            {"abcdefghijklmn", 30, 5, kV03, true},        {"baldplayer", 0, 0, kV03, true},
+            {"skinsixplayer", 1, 6, kV03, false},         {"stylepastlimit", 31, 0, kV03, false},
+            {"abcdefghijklmno", 1, 0, kV03, false},       {"oldcharacter", 20, 3, kVersion0028, true},
+            {"oldskinfour", 1, 4, kVersion0028, false},   {"oldstyletoo", 21, 0, kVersion0028, false},
+            {"oldthirteenab", 1, 0, kVersion0028, false}, {"oldbaldplayer", 0, 0, kVersion0028, false},
         };
         for (const auto& create : creates) {
             Session s = LoggedIn(ws, create.version, accounts.at(create.version));
@@ -1073,7 +1097,7 @@ void Barber(const Options& o, Checks& check)
             } cuts[] = {{"cut", kV03, 20}, {"oldcut", kVersion0028, 200}};
             for (const auto& cut : cuts) {
                 const std::string label = cut.label;
-                Game game = Play(o, root, label, kMixed, columns, cut.version);
+                Game game = Play(o, root, label, MixedClients(), columns, cut.version);
                 Client& c = *game.client;
                 Section(check, game, label + ": the barber answers", [&] {
                     const auto opened = OpenBarber(c, label);
@@ -1124,7 +1148,7 @@ bool Has(const std::vector<std::string>& names, const std::string& name)
 
 void Names(const Options& o, Checks& check)
 {
-    Bare bare = BareServer(o, o.root, "names", kMixed);
+    Bare bare = BareServer(o, o.root, "names", MixedClients());
     Section(check, *bare.started.server, bare.db, "", [&] {
         const int ws = bare.started.ws;
         std::map<std::string, std::pair<long long, std::vector<std::string>>> made;
@@ -1137,8 +1161,9 @@ void Names(const Options& o, Checks& check)
                 Session s = LoggedIn(ws, version, account);
                 s.Send(play::OP_CHARACTER, AC_REQUEST, "NEW");
                 const long long createSession = Num(s.Expect(play::OP_CHARACTER, AC_RESULT), 0, 2);
-                const std::string form = Enc(createSession, 2) + Enc(0, 2) + Enc(1, 2) + Enc(0, 2) + Enc(0, 2) +
-                                         kBreakText + name + kBreakText;
+                std::string form = Enc(createSession, 2);
+                form.append(Enc(0, 2)).append(Enc(1, 2)).append(Enc(0, 2)).append(Enc(0, 2)).append(BreakText());
+                form.append(name).append(BreakText());
                 RequestOptions options;
                 options.reply = std::pair{play::OP_CHARACTER, AC_RESULT};
                 const std::string reply = s.Request(play::OP_CHARACTER, AC_NEW, form, options);
@@ -1163,18 +1188,19 @@ void Names(const Options& o, Checks& check)
               "0.0.28: MaRy is saved as mary, as by the original (" + shown("MaRy") + ")");
     });
     // the whisper: a 0.0.28 player types the name in lower case
-    Game game = Play(o, o.root, "kay", kMixed, With(PlaceAt(), {{"name", Value(std::string("WalKerkay"))}}), kV03);
+    Game game =
+        Play(o, o.root, "kay", MixedClients(), With(PlaceAt(), {{"name", Value(std::string("WalKerkay"))}}), kV03);
     Client& kay = *game.client;
     Section(check, game, "", [&] {
         kay.s.answerPings = true;
         Client oldie = walk::Join(game.started.ws, game.db, "olden", PlaceAt());
         oldie.s.answerPings = true;
-        oldie.s.Send(OP_CHAT, AC_PRIVATE, "walkerkay" + kBreakText + "hello");
+        oldie.s.Send(OP_CHAT, AC_PRIVATE, "walkerkay" + BreakText() + "hello");
         const auto heard = Data(kay.Packets(kQuiet), OP_CHAT, AC_PRIVATE);
-        kay.s.Send(OP_CHAT, AC_PRIVATE, "walkerolden" + kBreakText + "hi");
+        kay.s.Send(OP_CHAT, AC_PRIVATE, "walkerolden" + BreakText() + "hi");
         const auto answered = Data(oldie.Packets(kQuiet), OP_CHAT, AC_PRIVATE);
-        check(heard == std::vector<std::string>{"walkerolden" + kBreakText + "hello"} &&
-                  answered == std::vector<std::string>{"WalKerkay" + kBreakText + "hi"},
+        check(heard == std::vector<std::string>{"walkerolden" + BreakText() + "hello"} &&
+                  answered == std::vector<std::string>{"WalKerkay" + BreakText() + "hi"},
               "0.0.28: a whisper to walkerkay reaches WalKerkay, whose answer comes under that name (heard " +
                   Texts(heard) + ", answered " + Texts(answered) + ")");
     });
@@ -1184,7 +1210,7 @@ void Names(const Options& o, Checks& check)
 // name, a break, then the style 16 and the skin 18 bytes on.
 std::optional<std::pair<long long, long long>> AvatarLooks(std::string_view data, const std::string& name)
 {
-    const std::size_t at = data.find(name + kBreakText);
+    const std::size_t at = data.find(name + BreakText());
     if (at == std::string_view::npos) {
         return std::nullopt;
     }
@@ -1230,14 +1256,14 @@ void LooksSection(const Options& o, Checks& check)
             kay.s.answerPings = true;
             Looks seen;
             for (const std::string& d : Data(oldie.Packets(kQuiet), OP_PLAYERS, AC_UPDATE)) {
-                if (Contains(d, kay.name + kBreakText)) { // not the mate's
+                if (Contains(d, kay.name + BreakText())) { // not the mate's
                     seen.push_back(AvatarLooks(d, kay.name));
                 }
             }
             check(seen == Looks{std::pair{5LL, 0LL}},
                   "0.0.28: a 0.3 player with style 25 and skin 5 arrives with style 5 and skin 0 (" + Shown(seen) +
                       ")");
-            oldie.s.Send(walk::OP_REFRESH, AC_REQUEST, kBreakText);
+            oldie.s.Send(walk::OP_REFRESH, AC_REQUEST, BreakText());
             const auto refreshed = AvatarLooks(oldie.s.Expect(walk::OP_REFRESH, AC_RESULT), kay.name);
             check(refreshed == std::pair{5LL, 0LL},
                   "0.0.28: its refresh shows them with style 5 and skin 0 (" + Shown(refreshed) + ")");
@@ -1267,7 +1293,7 @@ void LooksSection(const Options& o, Checks& check)
             RequestOptions options;
             options.againOn.push_back(Enc(account::LOGIN_LOGGED_IN, 2)); // until the 0.3 connection is gone
             const std::string list = s.Request(OP_LOGIN, AC_REQUEST, Fields({"walkkay", "secret1"}), options);
-            const std::size_t row = list.find(kay.name + kBreakText);
+            const std::size_t row = list.find(kay.name + BreakText());
             const std::string_view fields =
                 row == std::string::npos ? std::string_view() : Slice(list, row + kay.name.size() + 1, list.size());
             const std::optional<std::pair<long long, long long>> shown =
@@ -1308,6 +1334,7 @@ void Captcha(const Options& o, Checks& check)
                 });
             if (kills.size() < 2) {
                 std::vector<std::string> items;
+                items.reserve(kills.size());
                 for (const auto& [experience, captchas] : kills) {
                     items.push_back(Tuple({std::to_string(experience), Shown(captchas)}));
                 }
@@ -1383,6 +1410,7 @@ std::pair<long long, std::set<std::string>> QuestGifts(const fs::path& quests)
     }
     std::sort(files.begin(), files.end());
     std::vector<std::string> texts;
+    texts.reserve(files.size());
     for (const fs::path& f : files) {
         texts.push_back(tools::ReadFile(f));
     }
@@ -1489,6 +1517,7 @@ Lookup AskLookup(Client& c, long long kind, long long id)
 std::string Shown(const std::vector<std::pair<long long, long long>>& pairs)
 {
     std::vector<std::string> items;
+    items.reserve(pairs.size());
     for (const auto& [a, b] : pairs) {
         items.push_back(Ints({a, b}, true));
     }
@@ -1528,7 +1557,7 @@ void AdminLookup(const Options& o, Checks& check)
             wantNpc.emplace_back(got, ShownRate(rate));
         }
     }
-    Game game = Play(o, o.root, "look", kMixed, PlaceAt(), kV03);
+    Game game = Play(o, o.root, "look", MixedClients(), PlaceAt(), kV03);
     Client& c = *game.client;
     Section(check, game, "lookups: the connection answers", [&] {
         c.s.answerPings = true;
@@ -1644,7 +1673,7 @@ bool StartsWith(std::string_view text, std::string_view start)
 void AdminReplies(const Options& o, Checks& check)
 {
     const Columns gm = With(PlaceAt(), {{"level", Value(0LL)}, {"privilege", Value(3LL)}});
-    Game game = Play(o, o.root, "gm", kMixed, gm, kV03);
+    Game game = Play(o, o.root, "gm", MixedClients(), gm, kV03);
     Client& fresh = *game.client;
     Section(check, game, "admin replies: the connection answers", [&] {
         fresh.s.answerPings = true;
@@ -1691,7 +1720,7 @@ void QuestLevel(const Options& o, Checks& check)
     Finally(
         [&] {
             for (const auto& [label, version] : {std::pair{"quest", kV03}, std::pair{"oldq", kVersion0028}}) {
-                Game game = Play(o, root, label, kMixed, columns, version);
+                Game game = Play(o, root, label, MixedClients(), columns, version);
                 Client& c = *game.client;
                 Section(check, game, std::string(label) + ": the connection answers", [&] {
                     c.s.answerPings = true;
@@ -1743,7 +1772,7 @@ void DiscoverSpell(const Options& o, Checks& check)
             {{"mp_max", Value(40LL)},
              {"mp_now", Value(40LL)},
              {"skillblob", Value(std::to_string(ATTACK_SPELL) + ":0:" + std::to_string(DISCOVER_SPELL) + ":0:EOF")}});
-        Game game = Play(o, root, "spell", kMixed, columns, kV03);
+        Game game = Play(o, root, "spell", MixedClients(), columns, kV03);
         Client& c = *game.client;
         Section(check, game, "spell: the connection stays", [&] {
             c.s.answerPings = true;
@@ -1794,7 +1823,7 @@ std::vector<std::string> Named(const std::vector<std::string>& names, const std:
     std::vector<std::string> out;
     for (const std::string& name : names) {
         if (std::any_of(data.begin(), data.end(),
-                        [&](const std::string& d) { return Contains(d, name + kBreakText); })) {
+                        [&](const std::string& d) { return Contains(d, name + BreakText()); })) {
             out.push_back(name);
         }
     }
@@ -1805,7 +1834,7 @@ void ViewRange(const Options& o, Checks& check)
 {
     const fs::path root = BossedRoot(o.root, walk::kSnake); // only for its MaxClones: three players from 127.0.0.1
     OnCopy(root, [&] {
-        Game game = Play(o, root, "kay", kMixed, PlaceAt(), kV03);
+        Game game = Play(o, root, "kay", MixedClients(), PlaceAt(), kV03);
         Client& kay = *game.client;
         Section(check, game, "view range: the connections stay", [&] {
             kay.s.answerPings = true;
@@ -1817,7 +1846,7 @@ void ViewRange(const Options& o, Checks& check)
             const auto came = Named(both, Data(kay.Packets(kQuiet), OP_PLAYERS, AC_UPDATE));
             check(came == std::vector<std::string>{far.name},
                   "0.3: a player entering 12 tiles away arrives, and one 13 away does not (" + Texts(came) + ")");
-            kay.s.Send(walk::OP_REFRESH, AC_REQUEST, kBreakText);
+            kay.s.Send(walk::OP_REFRESH, AC_REQUEST, BreakText());
             const auto listedNow = Named(both, {kay.s.Expect(walk::OP_REFRESH, AC_RESULT)});
             check(listedNow == std::vector<std::string>{far.name},
                   "0.3: the refresh lists the player 12 tiles away, not the one 13 away (" + Texts(listedNow) + ")");

@@ -33,9 +33,13 @@ typedef std::int32_t LONG;  // NOLINT(modernize-use-using)
 // is the type a DWORD_PTR one is.
 typedef unsigned long DWORD_PTR; // NOLINT(modernize-use-using)
 typedef unsigned int UINT_PTR;   // NOLINT(modernize-use-using)
+typedef int INT_PTR;             // NOLINT(modernize-use-using)
 #else
+// Win64's: integers as wide as a pointer. INT_PTR is the type Microsoft's 64-bit porting rules put where Win32 code
+// kept a pointer in an int (the 0.3.29K units' 64-bit adaptations, docs/client/ADAPTATIONS.md).
 typedef std::uintptr_t DWORD_PTR; // NOLINT(modernize-use-using)
 typedef std::uintptr_t UINT_PTR;  // NOLINT(modernize-use-using)
+typedef std::intptr_t INT_PTR;    // NOLINT(modernize-use-using)
 #endif
 typedef char* LPSTR;        // NOLINT(modernize-use-using)
 typedef const char* LPCSTR; // NOLINT(modernize-use-using)
@@ -46,7 +50,8 @@ typedef LONG HRESULT;       // NOLINT(modernize-use-using)
 
 // Handles. The original was built with NO_STRICT (Endless.bpr USERDEFINES), under which windows.h makes every
 // handle type a plain `void *` and the code mixes them freely (a clipboard handle kept in a `void *`, 0 assigned to
-// an HDC). The platform keeps its own objects behind these pointers (verity::legacy::Handles, platform/src/legacy).
+// an HDC). The platform keeps its own objects behind these handles; the ones the game keeps in an int (HMODULE, HMENU,
+// HGLOBAL, HDC) are small numbers naming them in a table, not their addresses (platform/src/legacy/HandleTable.h).
 typedef void* HANDLE;     // NOLINT(modernize-use-using): the Win32 spelling
 typedef HANDLE HMODULE;   // NOLINT(modernize-use-using)
 typedef HANDLE HINSTANCE; // NOLINT(modernize-use-using)
@@ -57,10 +62,10 @@ typedef HANDLE HWND;      // NOLINT(modernize-use-using)
 typedef HANDLE HGLOBAL;   // NOLINT(modernize-use-using)
 typedef HANDLE HKEY;      // NOLINT(modernize-use-using)
 
-// The original's Win32 data model is ILP32 (SEMANTICS.md #21). The game keeps its module handles in int, which the
-// platform makes hold on any pointer width by issuing an HMODULE as a small number (platform/src/legacy/Runtime.h,
-// AddModule); int, DWORD and LONG are 32 bits on every target. `long` is 32 bits on Win32 and wasm32 and 64 on an
-// LP64 target (macOS, Linux): the 0.0.28 units declare none, the 0.3.29K units' are in SEMANTICS.md #21.
+// The original's Win32 data model is ILP32 (SEMANTICS.md #21). The game keeps handles in int, which hold on any pointer
+// width as table numbers (above), and the few real addresses it keeps so are INT_PTR (0.3.29K's A036 to A039); int,
+// DWORD and LONG are 32 bits on every target. `long` is 32 bits on Win32 and wasm32 and 64 on an LP64 target (macOS,
+// Linux): the 0.0.28 units declare none, and each of the 0.3.29K units' is in SEMANTICS.md #21.
 static_assert(sizeof(int) == 4, "int is 32 bits in the original");
 static_assert(sizeof(DWORD) == 4 && sizeof(LONG) == 4 && sizeof(WORD) == 2, "Win32 type widths");
 

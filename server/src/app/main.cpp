@@ -12,6 +12,7 @@
 #include "app/TestHooks.h"
 #include "app/Timers.h"
 #include "db/Database.h"
+#include "db/ImportTables.h"
 #include "db/PasswordStore.h"
 #include "net/Endpoint.h"
 #include "resume/Resume.h"
@@ -142,7 +143,9 @@ AnsiString exeNameFor(const fs::path& root)
 
 } // namespace
 
-int main(int argc, char** argv)
+// What escapes main (the asio context's winsock start-up, a listener that cannot bind) ends the process through the
+// crash reporting set up first: logged by the CRT, exit code 3, never a dialog.
+int main(int argc, char** argv) // NOLINT(bugprone-exception-escape): the crash reporting above, by design
 {
     verity::app::InstallCrashReporting();  // a crash logs and exits, never a dialog
     verity::app::InstallFaultTranslator(); // S-AV
@@ -221,6 +224,24 @@ int main(int argc, char** argv)
         log("passwords: argon2id (m=" + std::to_string(settings.passwords.memoryKib) +
             " KiB, t=" + std::to_string(settings.passwords.iterations) + ", upgrade_on_login " +
             (settings.passwords.upgradeOnLogin ? "on" : "off") + ")");
+        // A-IMPORTPW: the passwords verity-dbtool import-eoserv carried, read once (the import runs with the server
+        // stopped); the rows of accounts whose first login is done go first.
+        try {
+            auto imports = verity::db::MakeConnection(settings.database);
+            imports->open();
+            std::vector<verity::port::ImportedPassword> carried;
+            for (const auto& row : verity::db::TakeImportedPasswords(*imports)) {
+                carried.push_back({static_cast<int>(row.ident), row.account, row.scheme, row.salt, row.stored});
+            }
+            verity::port::SetImportedPasswords(carried);
+            if (!carried.empty()) {
+                log("passwords: " + std::to_string(carried.size()) +
+                    " imported account(s) wait for their first login (docs/server/EOSERV_IMPORT.md)");
+            }
+        } catch (const std::exception& e) {
+            log(std::string("start-up: cannot read the imported passwords: ") + e.what());
+            return 2;
+        }
     } else {
         log("passwords: legacy (the original's ENCODE)");
     }

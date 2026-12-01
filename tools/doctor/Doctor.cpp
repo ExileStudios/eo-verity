@@ -23,6 +23,28 @@ constexpr char kSeparator = '\\';
 constexpr bool kWindows = false;
 constexpr char kSeparator = '/';
 #endif
+#if defined(__APPLE__)
+constexpr bool kMac = true;
+#else
+constexpr bool kMac = false;
+#endif
+// gcc's libquadmath exists on x86 only: Boost.charconv links it there when the compiler has it.
+#if defined(__linux__) && (defined(__x86_64__) || defined(__i386__))
+constexpr bool kQuadmath = true;
+#else
+constexpr bool kQuadmath = false;
+#endif
+// Where the distributions keep libquadmath's run-time library.
+[[maybe_unused]] constexpr const char* kQuadmathFiles[] = {
+    "/usr/lib/x86_64-linux-gnu/libquadmath.so.0",
+    "/usr/lib64/libquadmath.so.0",
+    "/usr/lib/libquadmath.so.0",
+};
+// The compilers' minimums: the oldest each preset is built with (g++ 13 and clang 18: Ubuntu 24.04's; AppleClang 16:
+// Xcode 16, on the macOS CI job).
+constexpr int kGccMajor = 13;
+constexpr int kClangMajor = 18;
+constexpr int kAppleClangMajor = 16;
 
 constexpr std::size_t kMaxRepoPath = 80;
 // The browsers tests/e2e/lib/browser.mjs tries when VERITY_BROWSER is not set.
@@ -97,8 +119,8 @@ Result Tool(const Probe& p, const std::string& name, Parts parts, const std::str
 // The checkout path's length in characters (Windows only: the native build's MAX_PATH).
 [[maybe_unused]] std::size_t CharactersOf(const std::string& utf8)
 {
-    return static_cast<std::size_t>(
-        std::count_if(utf8.begin(), utf8.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
+    return static_cast<std::size_t>(std::count_if(
+        utf8.begin(), utf8.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; }));
 }
 
 bool StartsWithDrive(const std::string& path)
@@ -185,12 +207,235 @@ std::optional<std::vector<int>> VersionOf(const std::string& text)
     return std::nullopt;
 }
 
+Host LinuxHost(const std::string& osRelease)
+{
+    std::map<std::string, std::string> fields; // KEY=value, the value's quotes removed
+    for (const std::string& raw : tools::SplitLines(osRelease)) {
+        const std::string line = tools::StripBlanks(raw);
+        const std::size_t equals = line.find('=');
+        if (line.empty() || line[0] == '#' || equals == std::string::npos) {
+            continue;
+        }
+        std::string value = line.substr(equals + 1);
+        if (value.size() >= 2 && (value[0] == '"' || value[0] == '\'') && value.back() == value[0]) {
+            value = value.substr(1, value.size() - 2);
+        }
+        fields[line.substr(0, equals)] = value;
+    }
+    Host host{System::Linux, Packages::Other, "Linux"};
+    if (!fields["PRETTY_NAME"].empty()) {
+        host.name = fields["PRETTY_NAME"];
+    } else if (!fields["NAME"].empty()) {
+        host.name = fields["NAME"];
+    }
+    // ID first, then ID_LIKE's names in order: the first one known decides.
+    static const std::map<std::string, Packages> kKnown{
+        {"debian", Packages::Apt},     {"ubuntu", Packages::Apt},         {"linuxmint", Packages::Apt},
+        {"pop", Packages::Apt},        {"raspbian", Packages::Apt},       {"fedora", Packages::Dnf},
+        {"rhel", Packages::Dnf},       {"centos", Packages::Dnf},         {"rocky", Packages::Dnf},
+        {"almalinux", Packages::Dnf},  {"amzn", Packages::Dnf},           {"arch", Packages::Pacman},
+        {"manjaro", Packages::Pacman}, {"endeavouros", Packages::Pacman},
+    };
+    const std::string ids = tools::Lower(fields["ID"] + " " + fields["ID_LIKE"]);
+    std::size_t start = 0;
+    while (start < ids.size()) {
+        const std::size_t end = std::min(ids.find(' ', start), ids.size());
+        if (const auto it = kKnown.find(ids.substr(start, end - start)); it != kKnown.end()) {
+            host.packages = it->second;
+            break;
+        }
+        start = end + 1;
+    }
+    return host;
+}
+
+Host HostOf(const Probe& probe)
+{
+    if constexpr (kWindows) {
+        return {System::Windows, Packages::Winget, "Windows"};
+    } else if constexpr (kMac) {
+        return {System::MacOS, Packages::Brew, "macOS"};
+    } else {
+        for (const char* file : {"/etc/os-release", "/usr/lib/os-release"}) {
+            if (probe.exists(file)) {
+                return LinuxHost(probe.read(file));
+            }
+        }
+        return LinuxHost("");
+    }
+}
+
+std::vector<std::string> PackagesFor(Need need, const Host& host)
+{
+    using List = std::vector<std::string>;
+    // The names on apt, dnf, pacman and Homebrew; Other takes apt's, the most common.
+    auto pick = [&](List apt, List dnf, List pacman, List brew) {
+        switch (host.packages) {
+        case Packages::Dnf:
+            return dnf;
+        case Packages::Pacman:
+            return pacman;
+        case Packages::Brew:
+            return brew;
+        case Packages::Winget:
+            return List{};
+        case Packages::Apt:
+        case Packages::Other:
+            break;
+        }
+        return apt;
+    };
+    switch (need) {
+    case Need::CMake:
+        return pick({"cmake"}, {"cmake"}, {"cmake"}, {"cmake"});
+    case Need::Ninja:
+        return pick({"ninja-build"}, {"ninja-build"}, {"ninja"}, {"ninja"});
+    case Need::Gcc:
+        return pick({"g++"}, {"gcc-c++"}, {"gcc"}, {});
+    case Need::Clang:
+        return pick({"clang"}, {"clang"}, {"clang"}, {});
+    case Need::VcpkgTools: {
+        const List common{"git",      "curl",    "zip", "unzip", "tar", "make", "autoconf", "autoconf-archive",
+                          "automake", "libtool", "perl"};
+        List apt{"ca-certificates", "pkg-config"};
+        List dnf{"pkgconf-pkg-config"};
+        List pacman{"pkgconf"};
+        for (List* list : {&apt, &dnf, &pacman}) {
+            list->insert(list->end(), common.begin(), common.end());
+        }
+        // macOS has git, curl, zip, tar, make and perl (the Command Line Tools); Homebrew's libtool is glibtoolize.
+        return pick(apt, dnf, pacman, {"pkg-config", "autoconf", "autoconf-archive", "automake", "libtool"});
+    }
+    case Need::Vcpkg:
+        return {};
+    case Need::Node:
+        // apt's nodejs is older than 22 on every current release: NodeSource's (InstallHint)
+        return pick({}, {"nodejs"}, {"nodejs", "npm"}, {"node"});
+    case Need::Emsdk:
+        return pick({"git", "python3", "xz-utils"}, {"git", "python3", "xz"}, {"git", "python", "xz"}, {});
+    case Need::Quadmath:
+        return pick({"libquadmath0"}, {"libquadmath-devel"}, {"gcc-libs"}, {});
+    case Need::Docker:
+        return pick({"docker.io"}, {"moby-engine"}, {"docker"}, {});
+    }
+    return {};
+}
+
+std::string InstallLine(const Host& host, const std::vector<std::string>& packages)
+{
+    if (packages.empty()) {
+        return "";
+    }
+    std::string names;
+    for (const std::string& package : packages) {
+        names += (names.empty() ? "" : " ") + package;
+    }
+    switch (host.packages) {
+    case Packages::Apt:
+        return "sudo apt-get update && sudo apt-get install -y " + names;
+    case Packages::Dnf:
+        return "sudo dnf install -y " + names;
+    case Packages::Pacman:
+        return "sudo pacman -S --needed --noconfirm " + names;
+    case Packages::Brew:
+        return "brew install " + names;
+    case Packages::Other:
+        return "your package manager's " + names;
+    case Packages::Winget:
+        break;
+    }
+    return "";
+}
+
+std::string InstallHint(Need need, const Host& host)
+{
+    std::string line = InstallLine(host, PackagesFor(need, host)); // not const: returned, moved
+    auto then = [&](const std::string& more) { return line.empty() ? more : line + " && " + more; };
+    const bool apt = host.packages == Packages::Apt;
+    if (host.system == System::Windows) {
+        switch (need) {
+        case Need::CMake:
+            return "winget install Kitware.CMake";
+        case Need::Ninja:
+            return "winget install Ninja-build.Ninja";
+        case Need::Node:
+            return "winget install OpenJS.NodeJS";
+        case Need::Docker:
+            return "winget install Docker.DockerDesktop; without it: verity-release --no-linux";
+        case Need::Vcpkg:
+            return "git clone https://github.com/microsoft/vcpkg C:/vcpkg && C:/vcpkg/bootstrap-vcpkg.bat, then set "
+                   "VCPKG_ROOT=C:/vcpkg (the server's Boost, SQLite, libsodium, spdlog, OpenSSL and GoogleTest come "
+                   "through it; its binary cache makes a later clone's first build a restore)";
+        case Need::Emsdk:
+            return "git clone https://github.com/emscripten-core/emsdk, then in it: git checkout 7.0.1, python "
+                   "emsdk.py install 7.0.1, python emsdk.py activate 7.0.1; at C:/Tools/emsdk or the folder "
+                   "VERITY_EMSDK names";
+        case Need::Gcc:
+        case Need::Clang:
+        case Need::VcpkgTools:
+        case Need::Quadmath:
+            break;
+        }
+        return "";
+    }
+    const bool mac = host.system == System::MacOS;
+    switch (need) {
+    case Need::CMake:
+        return line + (apt ? " (3.28 or newer: Ubuntu 24.04 and Debian 13 have it; an older release: the installer "
+                             "from cmake.org/download)"
+                           : "");
+    case Need::Ninja:
+        return line;
+    case Need::Gcc:
+        return line + " (g++ " + std::to_string(kGccMajor) + " or newer)";
+    case Need::Clang:
+        if (mac) {
+            return "xcode-select --install (the Xcode Command Line Tools: AppleClang " +
+                   std::to_string(kAppleClangMajor) + " or newer, git, make)";
+        }
+        return line + " (clang " + std::to_string(kClangMajor) + " or newer)";
+    case Need::VcpkgTools:
+        return line + " (what vcpkg runs, and libsodium's autotools build)";
+    case Need::Vcpkg:
+        return "git clone https://github.com/microsoft/vcpkg ~/vcpkg && ~/vcpkg/bootstrap-vcpkg.sh -disableMetrics && "
+               "export VCPKG_ROOT=~/vcpkg (put that export in your shell profile too; the server's Boost, SQLite, "
+               "libsodium, spdlog, OpenSSL and GoogleTest come through it)";
+    case Need::Node:
+        if (apt) {
+            return "curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y "
+                   "nodejs (Node.js 22 or newer: the distribution's own nodejs is older)";
+        }
+        if (host.packages == Packages::Other) {
+            return "Node.js 22 or newer: your package manager's nodejs, or nodejs.org";
+        }
+        return line + " (Node.js 22 or newer)";
+    case Need::Emsdk:
+        return then("git clone https://github.com/emscripten-core/emsdk ~/emsdk && git -C ~/emsdk checkout 7.0.1 && "
+                    "~/emsdk/emsdk install 7.0.1 && ~/emsdk/emsdk activate 7.0.1 && export VERITY_EMSDK=~/emsdk "
+                    "(put that export in your shell profile too)");
+    case Need::Quadmath:
+        return line + " (gcc's quad-precision maths: Boost.MySQL links it where the compiler has it, and the "
+                      "release's Linux server needs it to run)";
+    case Need::Docker:
+        if (mac) {
+            return "brew install --cask docker (Docker Desktop); without it: verity-release --no-linux";
+        }
+        if (host.packages == Packages::Other) {
+            return "Docker Engine (docs.docker.com/engine/install); without it: verity-release --no-linux";
+        }
+        return line + "; without it: verity-release --no-linux";
+    }
+    return line;
+}
+
 std::string ClangClHint(const std::string& llvm)
 {
     std::string bin = Join(llvm, {"bin"});
     std::replace(bin.begin(), bin.end(), '\\', '/');
     const std::string bash =
-        StartsWithDrive(bin) ? "/" + std::string(1, static_cast<char>(bin[0] | 0x20)) + bin.substr(2) : bin;
+        StartsWithDrive(bin)
+            ? "/" + std::string(1, static_cast<char>(static_cast<unsigned char>(bin[0]) | 0x20U)) + bin.substr(2)
+            : bin;
     return "put the bin folder of LLVM 20 or newer first on PATH; the client's LLVM 23.1.5 (VERITY_LLVM, default "
            "C:/Tools/llvm-23.1.5) will do. PowerShell: $env:PATH = \"" +
            bin + ";$env:PATH\"   Git Bash: export PATH=\"" + bash + ":$PATH\"   For good: add " + bin +
@@ -250,29 +495,45 @@ std::vector<StaleCache> StaleCaches(const Probe& probe, const std::vector<std::s
 std::vector<Result> Checks(const Probe& p)
 {
     std::vector<Result> results;
+    const Host host = HostOf(p);
+    // A result's install command for this host, and its packages for the combined line.
+    auto how = [&](Result r, Need need) {
+        r.hint = InstallHint(need, host);
+        r.packages = PackagesFor(need, host);
+        return r;
+    };
     const Parts builds{"server", "client-native", "client-web", "release"};
-    results.push_back(Tool(p, "CMake", builds, "cmake", {3, 28},
-                           kWindows ? "winget install Kitware.CMake"
-                                    : "your package manager's cmake (3.28 or newer), or https://cmake.org/download/"));
-    results.push_back(Tool(p, "Ninja", builds, "ninja", {1, 10},
-                           kWindows ? "winget install Ninja-build.Ninja" : "your package manager's ninja-build"));
+    results.push_back(how(Tool(p, "CMake", builds, "cmake", {3, 28}, ""), Need::CMake));
+    results.push_back(how(Tool(p, "Ninja", builds, "ninja", {1, 10}, ""), Need::Ninja));
 
-    // The server: vcpkg and a compiler of its presets (CMakePresets.json).
+    // The server: vcpkg, what vcpkg's ports run, and a compiler of its presets (CMakePresets.json).
+    if constexpr (!kWindows) {
+        // vcpkg's own needs (git, curl, zip, unzip, tar), pkg-config, and libsodium's and OpenSSL's builds: make,
+        // autotools, perl. Homebrew's libtool names its libtoolize glibtoolize.
+        std::string absent;
+        for (const char* program : {"git", "curl", "zip", "unzip", "tar", "pkg-config", "make", "autoconf", "automake",
+                                    kMac ? "glibtoolize" : "libtoolize", "perl"}) {
+            if (!p.which(program)) {
+                absent += (absent.empty() ? "" : ", ") + std::string(program);
+            }
+        }
+        results.push_back(how({"vcpkg's build tools",
+                               {"server", "release"},
+                               absent.empty(),
+                               absent.empty() ? "all on PATH" : absent + " not on PATH",
+                               ""},
+                              Need::VcpkgTools));
+    }
     const std::string vcpkgRoot = Value(p, "VCPKG_ROOT");
     const std::string vcpkg = vcpkgRoot.empty() ? "" : Join(vcpkgRoot, {kWindows ? "vcpkg.exe" : "vcpkg"});
     const bool haveVcpkg = !vcpkg.empty() && p.exists(vcpkg);
     results.push_back(
-        {"vcpkg (VCPKG_ROOT)",
-         {"server", "release"},
-         haveVcpkg,
-         haveVcpkg ? vcpkg : (vcpkgRoot.empty() ? "VCPKG_ROOT is not set" : "no vcpkg in " + vcpkgRoot),
-         std::string(kWindows
-                         ? "git clone https://github.com/microsoft/vcpkg C:/vcpkg && C:/vcpkg/bootstrap-vcpkg.bat, "
-                           "then set VCPKG_ROOT=C:/vcpkg"
-                         : "git clone https://github.com/microsoft/vcpkg ~/vcpkg && ~/vcpkg/bootstrap-vcpkg.sh, "
-                           "then export VCPKG_ROOT=~/vcpkg") +
-             " (the server's Boost, SQLite, libsodium, spdlog, OpenSSL and GoogleTest come through it; its binary "
-             "cache makes a later clone's first build a restore)"});
+        how({"vcpkg (VCPKG_ROOT)",
+             {"server", "release"},
+             haveVcpkg,
+             haveVcpkg ? vcpkg : (vcpkgRoot.empty() ? "VCPKG_ROOT is not set" : "no vcpkg in " + vcpkgRoot),
+             ""},
+            Need::Vcpkg));
     const std::string llvm = Value(p, "VERITY_LLVM", "C:/Tools/llvm-23.1.5");
     if constexpr (kWindows) {
         // The server presets name the compiler "clang-cl" (CMakePresets.json), so CMake finds it on PATH alone.
@@ -287,10 +548,25 @@ std::vector<Result> Checks(const Probe& p)
                            std::to_string(length) + " characters" +
                                (shortEnough ? "" : " (at most " + std::to_string(kMaxRepoPath) + ")"),
                            "clone or move the repository to a shorter path, such as C:/src/eo-verity"});
+    } else if constexpr (kMac) {
+        // The macos-clang presets name clang and clang++: the Command Line Tools' AppleClang.
+        results.push_back(
+            how(Tool(p, "clang++ (macos-clang presets)", {"server"}, "clang++", {kAppleClangMajor}, ""), Need::Clang));
     } else {
-        results.push_back(Tool(p, "g++ (server presets)", {"server"}, "g++", {11},
-                               "your package manager's g++, and autoconf autoconf-archive automake libtool for "
-                               "vcpkg's libsodium (docs/server/BUILD.md)"));
+        // linux-gcc and the compiler vcpkg builds the dependencies with; linux-clang is verity-test's and
+        // verity-check's.
+        results.push_back(
+            how(Tool(p, "g++ (linux-gcc presets, vcpkg's builds)", {"server"}, "g++", {kGccMajor}, ""), Need::Gcc));
+        results.push_back(how(Tool(p, "clang++ (linux-clang presets: verity-test, verity-check)", {"server"}, "clang++",
+                                   {kClangMajor}, ""),
+                              Need::Clang));
+        if constexpr (kQuadmath) {
+            const auto found = std::find_if(std::begin(kQuadmathFiles), std::end(kQuadmathFiles),
+                                            [&](const char* file) { return p.exists(file); });
+            const bool have = found != std::end(kQuadmathFiles);
+            Result r{"libquadmath", {"server"}, have, have ? *found : "no libquadmath.so.0 in /usr/lib", "", true};
+            results.push_back(how(std::move(r), Need::Quadmath));
+        }
     }
 
     // The client: LLVM 23.1.5 and Visual Studio for the native build, emsdk 7.0.1 for the web build.
@@ -328,25 +604,25 @@ std::vector<Result> Checks(const Probe& p)
     }
     const std::string emsdk = Value(p, "VERITY_EMSDK", "C:/Tools/emsdk");
     const std::string stamp = Join(emsdk, {"upstream", "emscripten", "emscripten-version.txt"});
-    const std::string emHint = "git clone https://github.com/emscripten-core/emsdk, then in it: git checkout 7.0.1, "
-                               "python emsdk.py install 7.0.1, python emsdk.py activate 7.0.1; at C:/Tools/emsdk or "
-                               "the folder VERITY_EMSDK names";
     if (p.exists(stamp)) {
         const auto version = VersionOf(p.read(stamp));
         const bool good = version == Version{7, 0, 1};
-        results.push_back({"Emscripten (VERITY_EMSDK)",
-                           {"client-web", "release"},
-                           good,
-                           Show(version) + " at " + emsdk + (good ? "" : " (needs 7.0.1)"),
-                           emHint});
+        results.push_back(how({"Emscripten (VERITY_EMSDK)",
+                               {"client-web", "release"},
+                               good,
+                               Show(version) + " at " + emsdk + (good ? "" : " (needs 7.0.1)"),
+                               ""},
+                              Need::Emsdk));
     } else {
-        results.push_back(
-            {"Emscripten (VERITY_EMSDK)", {"client-web", "release"}, false, "no emsdk 7.0.1 in " + emsdk, emHint});
+        // the default folder is a Windows path: elsewhere only VERITY_EMSDK can name one
+        const std::string where = !kWindows && !p.env("VERITY_EMSDK") ? "VERITY_EMSDK is not set (its default, "
+                                                                        "C:/Tools/emsdk, is a Windows folder)"
+                                                                      : "no emsdk 7.0.1 in " + emsdk;
+        results.push_back(how({"Emscripten (VERITY_EMSDK)", {"client-web", "release"}, false, where, ""}, Need::Emsdk));
     }
 
     // The browser tests.
-    results.push_back(Tool(p, "Node.js", {"client-native", "client-web", "e2e"}, "node", {22},
-                           kWindows ? "winget install OpenJS.NodeJS" : "Node.js 22 or newer (nodejs.org)"));
+    results.push_back(how(Tool(p, "Node.js", {"client-native", "client-web", "e2e"}, "node", {22}, ""), Need::Node));
     const bool modules = p.exists(Join(p.repo(), {"tests", "e2e", "node_modules", "playwright-core"}));
     results.push_back({"tests/e2e packages",
                        {"e2e"},
@@ -397,8 +673,8 @@ std::vector<Result> Checks(const Probe& p)
                        "the 1.0.0 release's packages in out/release (or VERITY_RELEASE_1_0_0), and a build of "
                        "verity-assets (or VERITY_ASSETS_BIN)",
                        true});
-    results.push_back(Tool(p, "Docker (the Linux package)", {"release"}, "docker", {20},
-                           "Docker Desktop or Docker Engine; without it: verity-release --no-linux", false, true));
+    results.push_back(
+        how(Tool(p, "Docker (the Linux package)", {"release"}, "docker", {20}, "", false, true), Need::Docker));
     return results;
 }
 
@@ -499,7 +775,17 @@ Report Diagnose(const std::vector<std::string>& args, const Probe& probe)
         return text;
     };
     std::string out = "EO Verity doctor, for: " + joined(chosen) + "\n";
+    const Host host = HostOf(probe);
+    if (host.system != System::Windows) {
+        static const std::map<Packages, std::string> kBy{{Packages::Apt, "apt"},
+                                                         {Packages::Dnf, "dnf"},
+                                                         {Packages::Pacman, "pacman"},
+                                                         {Packages::Brew, "Homebrew"},
+                                                         {Packages::Other, "an unknown package manager"}};
+        out += "System: " + host.name + ", packages by " + kBy.at(host.packages) + "\n";
+    }
     int missing = 0;
+    std::vector<std::string> packages; // the missing required tools' packages, each once
     for (const Result& r : Checks(probe)) {
         Parts used;
         for (const std::string& part : r.parts) {
@@ -515,7 +801,16 @@ Report Diagnose(const std::vector<std::string>& args, const Probe& probe)
         if (!r.ok) {
             out += "       how: " + r.hint + "\n";
             missing += r.optional ? 0 : 1;
+            for (const std::string& package : r.packages) {
+                if (!r.optional && std::find(packages.begin(), packages.end(), package) == packages.end()) {
+                    packages.push_back(package);
+                }
+            }
         }
+    }
+    if (const std::string line = InstallLine(host, packages); !line.empty()) {
+        out += "Every missing package in one line (run it first, then the how: lines that clone or download):\n  " +
+               line + "\n";
     }
     out += "Network: the first build fetches pinned, hash-checked sources (vcpkg's packages, SDL3, doctest, emsdk's "
            "SDL3 port); after that no step uses it.\n";

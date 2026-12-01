@@ -28,10 +28,14 @@ constexpr char kPathSeparator = ':';
 // play measured the same: docs/client/ARCHITECTURE.md, build).
 constexpr std::string_view kWebReleaseOpt = "Oz";
 
-const std::vector<std::string> kVcvarsCandidates = {
-    "C:/Program Files/Microsoft Visual Studio/18/Community/VC/Auxiliary/Build/vcvars32.bat",
-    "C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Auxiliary/Build/vcvars32.bat",
-};
+const std::vector<std::string>& VcvarsCandidates()
+{
+    static const std::vector<std::string> vcvarsCandidates = {
+        "C:/Program Files/Microsoft Visual Studio/18/Community/VC/Auxiliary/Build/vcvars32.bat",
+        "C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Auxiliary/Build/vcvars32.bat",
+    };
+    return vcvarsCandidates;
+}
 constexpr std::string_view kNativeTarget = "i686-pc-windows-msvc";
 constexpr std::string_view kAsanDll = "clang_rt.asan_dynamic-i386.dll";
 
@@ -125,7 +129,7 @@ tools::Environment MsvcEnvironment(const tools::Environment& env, bool needAsan)
     if (const std::string chosen = Env(env, "VERITY_VCVARS"); !chosen.empty()) {
         candidates.push_back(chosen);
     } else {
-        std::copy_if(kVcvarsCandidates.begin(), kVcvarsCandidates.end(), std::back_inserter(candidates),
+        std::copy_if(VcvarsCandidates().begin(), VcvarsCandidates().end(), std::back_inserter(candidates),
                      [](const std::string& path) { return fs::is_regular_file(FromText(path)); });
     }
     if (candidates.empty()) {
@@ -208,6 +212,7 @@ Options ParseOptions(const std::vector<std::string>& args, const tools::Environm
                             {"--target", true, true},
                             {"--play-lan"},
                             {"--operator"},
+                            {"--desktop"},
                             {"--client", true},
                             {"--tests-only"},
                             {"--jobs", true},
@@ -232,6 +237,7 @@ Options ParseOptions(const std::vector<std::string>& args, const tools::Environm
     options.targets = parsed.values("--target");
     options.playLan = parsed.has("--play-lan");
     options.operatorBuild = parsed.has("--operator");
+    options.desktop = parsed.has("--desktop");
     options.client = oneOf(parsed.value("--client").value_or("0.0.28"), {"0.0.28", "0.3.29k", "both"}, "--client");
     options.testsOnly = parsed.has("--tests-only");
     if (const auto jobs = parsed.value("--jobs")) {
@@ -261,6 +267,13 @@ Options ParseOptions(const std::vector<std::string>& args, const tools::Environm
     if (options.operatorBuild && (options.playLan || !options.probe.empty() || options.sanitize)) {
         throw UsageError("--operator is its own build: no --play-lan, --probe or --sanitize");
     }
+    if (options.desktop && (options.platform != "native" || options.config != "Release")) {
+        throw UsageError("--desktop is a native Release build");
+    }
+    if (options.desktop &&
+        (options.operatorBuild || options.playLan || !options.probe.empty() || options.sanitize || options.testsOnly)) {
+        throw UsageError("--desktop is its own build: no --operator, --play-lan, --probe, --sanitize or --tests-only");
+    }
     return options;
 }
 
@@ -272,6 +285,7 @@ std::string FolderName(const Options& options)
     suffix += options.sanitize ? "-san" : "";
     suffix += options.playLan ? "-play" : "";
     suffix += options.operatorBuild ? "-operator" : "";
+    suffix += options.desktop ? "-desktop" : "";
     suffix += !opt.empty() && opt != defaultOpt ? "-" + Lower(opt) : "";
     suffix += options.probe.empty() ? "" : options.probe == "both" ? "-probe" : "-probe-" + options.probe;
     suffix += options.client == "0.0.28" ? "" : "-" + options.client;
@@ -309,10 +323,12 @@ std::vector<std::string> ConfigureCommand(const Options& options, const fs::path
     const std::string probe = options.probe == "both" ? "stack;heap" : options.probe;
     configure.push_back("-DVERITY_UNINIT_PROBE=" + probe);
     configure.push_back(std::string("-DVERITY_GUARD_ALLOW_LAN=") + (options.playLan ? "ON" : "OFF"));
-    configure.push_back(std::string("-DVERITY_OPERATOR_BUILD=") + (options.operatorBuild ? "ON" : "OFF"));
-    // The play and operator builds keep no test hooks (the logs and stats only the e2e tests read).
-    configure.push_back(std::string("-DVERITY_TEST_HOOKS=") +
-                        (options.playLan || options.operatorBuild ? "OFF" : "ON"));
+    // The desktop client dials what the player's setup.ini names, as the operator's page does (ConnectionGuard.h).
+    const bool operatorGuard = options.operatorBuild || options.desktop;
+    configure.push_back(std::string("-DVERITY_OPERATOR_BUILD=") + (operatorGuard ? "ON" : "OFF"));
+    configure.push_back(std::string("-DVERITY_DESKTOP_CLIENT=") + (options.desktop ? "ON" : "OFF"));
+    // The play, operator and desktop builds keep no test hooks (the logs and stats only the e2e tests read).
+    configure.push_back(std::string("-DVERITY_TEST_HOOKS=") + (options.playLan || operatorGuard ? "OFF" : "ON"));
     // Which game tree the build makes (client/CMakeLists.txt): 0.0.28's by default, as every 1.0.0 build did.
     const bool game0028 = options.client == "0.0.28" || options.client == "both";
     const bool game0329k = options.client == "0.3.29k" || options.client == "both";

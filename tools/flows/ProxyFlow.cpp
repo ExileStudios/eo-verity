@@ -7,6 +7,7 @@
 #include <functional>
 #include <optional>
 #include <set>
+#include <utility>
 
 namespace verity::flows::proxy {
 
@@ -64,7 +65,7 @@ int ProxyFlow(const std::vector<std::string>& args)
                            {"VERITY_SERVER_LOG_LEVEL", "debug"},
                            {"VERITY_DATABASE_SQLITE_PATH", "data/" + Utf8(db.filename())}});
             auto viaWs = [&](std::optional<std::string> client) {
-                return [ws, client] {
+                return [ws, client = std::move(client)] {
                     std::vector<std::pair<std::string, std::string>> headers;
                     if (client) {
                         headers.emplace_back("X-Forwarded-For", *client);
@@ -72,8 +73,8 @@ int ProxyFlow(const std::vector<std::string>& args)
                     return Session::WebSocket("127.0.0.1", ws, "/", headers);
                 };
             };
-            auto viaTcp = [&](const std::string& client) {
-                return [tcp, client] { return Session::Tcp("127.0.0.1", tcp, ProxyV1(client)); };
+            auto viaTcp = [&](std::string client) {
+                return [tcp, client = std::move(client)] { return Session::Tcp("127.0.0.1", tcp, ProxyV1(client)); };
             };
             int code = -1;
             bool started = false;

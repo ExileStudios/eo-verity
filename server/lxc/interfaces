@@ -1,0 +1,8 @@
+# The container's network as Incus and plain LXC start it: eth0 by DHCP. Proxmox VE writes this file itself from
+# the container's network settings (pct create --net0 ..., or the GUI). With no DHCP answer, ifup waits dhcpcd's 30
+# seconds, then the boot carries on while dhcpcd keeps asking in the background.
+auto lo
+iface lo inet loopback
+
+auto eth0
+iface eth0 inet dhcp

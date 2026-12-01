@@ -2,8 +2,8 @@
 
 #include "Files.h"
 
+#include "verity/tools/Fingerprint.h"
 #include "verity/tools/Process.h"
-#include "verity/tools/Sha256.h"
 #include "verity/tools/Text.h"
 
 #include <algorithm>
@@ -49,7 +49,7 @@ std::uint32_t Be(std::string_view data, std::size_t at, std::size_t size)
 {
     std::uint32_t value = 0;
     for (std::size_t i = 0; i < size; ++i) {
-        value = value << 8 | Byte(data, at + i, "a MIDI file");
+        value = value << 8U | Byte(data, at + i, "a MIDI file");
     }
     return value;
 }
@@ -59,8 +59,8 @@ std::uint32_t VarLen(std::string_view data, std::size_t& at)
     std::uint32_t value = 0;
     for (;;) {
         const unsigned byte = Byte(data, at++, "a MIDI file");
-        value = value << 7 | (byte & 0x7F);
-        if ((byte & 0x80) == 0) {
+        value = value << 7U | (byte & 0x7FU);
+        if ((byte & 0x80U) == 0) {
             return value;
         }
     }
@@ -99,13 +99,13 @@ std::vector<Event> ChannelEvents(std::string_view smf)
                 at += 1;
                 at += VarLen(smf, at);
             } else {
-                if ((status & 0x80) != 0) {
+                if ((status & 0x80U) != 0) {
                     running = status;
                     at += 1;
                 } else {
                     status = running;
                 }
-                const std::size_t count = (status & 0xF0) == 0xC0 || (status & 0xF0) == 0xD0 ? 1 : 2;
+                const std::size_t count = (status & 0xF0U) == 0xC0U || (status & 0xF0U) == 0xD0U ? 1 : 2;
                 events.push_back(
                     {tick, track, order++, status, std::string(smf.substr(std::min(at, smf.size()), count))});
                 at += count;
@@ -144,6 +144,7 @@ struct Zone {
     std::vector<std::string> mods; // each as its 10 bytes
 };
 
+// NOLINTNEXTLINE(bugprone-exception-escape): only MSVC's noexcept std::map() allocating its sentinel can throw here
 struct Bank {
     std::vector<std::pair<std::string, std::string>> info;
     std::string smpl;
@@ -164,7 +165,7 @@ Bank Parse(std::string_view data)
                 throw AssetError("a SoundFont chunk past the end of the bank");
             }
             each(id, at + 8, size);
-            at += 8 + size + (size & 1);
+            at += 8 + size + (size & 1U);
         }
     };
     chunks(12, data.size(), [&](const std::string& id, std::size_t at, std::size_t size) {
@@ -177,8 +178,7 @@ Bank Parse(std::string_view data)
                 bank.info.emplace_back(sub, std::string(data.substr(subAt, subSize)));
             } else if (kind == "sdta" && sub == "smpl") {
                 bank.smpl = std::string(data.substr(subAt, subSize));
-            } else if (kind == "pdta" && RecordSize(sub) != 0) {
-                const std::size_t step = RecordSize(sub);
+            } else if (const std::size_t step = RecordSize(sub); kind == "pdta" && step != 0) {
                 if (subSize % step != 0) {
                     throw AssetError("SoundFont " + sub + ": not a whole number of records");
                 }
@@ -253,7 +253,7 @@ Notes Reached(const std::vector<Gen>& gens, const Notes& notes)
 {
     const auto range = [&](std::uint16_t oper) {
         const std::optional<std::uint16_t> value = GenValue(gens, oper);
-        return value ? std::pair<int, int>(*value & 0xFF, *value >> 8) : std::pair<int, int>(0, 127);
+        return value ? std::pair<int, int>(*value & 0xFFU, *value >> 8U) : std::pair<int, int>(0, 127);
     };
     const auto [keyLo, keyHi] = range(kGenKeyRange);
     const auto [velLo, velHi] = range(kGenVelRange);
@@ -272,7 +272,8 @@ std::optional<std::size_t> Resolve(const std::map<std::pair<int, int>, std::size
 {
     std::vector<std::pair<int, int>> order;
     if (drum) {
-        order = {{kDrumBank | bank, program}, {kDrumBank, program}, {kDrumBank, 0}, {bank, program}};
+        const auto drumBank = static_cast<int>(static_cast<unsigned>(kDrumBank) | static_cast<unsigned>(bank));
+        order = {{drumBank, program}, {kDrumBank, program}, {kDrumBank, 0}, {bank, program}};
     } else {
         order = {{bank, program}};
     }
@@ -298,7 +299,7 @@ std::string Chunk(const std::string& id, const std::string& body)
     std::string out = id;
     AppendU32(out, static_cast<std::uint32_t>(body.size()));
     out += body;
-    if ((body.size() & 1) != 0) {
+    if ((body.size() & 1U) != 0) {
         out += '\0';
     }
     return out;
@@ -343,7 +344,7 @@ std::string StandardMidi(std::string_view file)
             if (file.substr(at, 4) == "data") {
                 return std::string(file.substr(at + 8, size));
             }
-            at += 8 + size + (size & 1);
+            at += 8 + size + (size & 1U);
         }
     }
     throw AssetError("not a MIDI file");
@@ -354,14 +355,15 @@ void AddPlayed(std::string_view smf, Played& played)
     int program[16] = {};
     int bank[16] = {};
     for (const Event& event : ChannelEvents(smf)) {
-        const unsigned channel = event.status & 0x0F;
-        const unsigned kind = event.status & 0xF0;
+        const unsigned channel = event.status & 0x0FU;
+        const unsigned kind = event.status & 0xF0U;
         if (kind == 0xC0) {
             program[channel] = Arg(event, 0);
         } else if (kind == 0xB0 && Arg(event, 0) == 0) {
             bank[channel] = Arg(event, 1); // TinySoundFont: bank select MSB alone acts like the LSB
         } else if (kind == 0xB0 && Arg(event, 0) == 32) {
-            bank[channel] = ((bank[channel] & 0x7F) << 7) | Arg(event, 1);
+            bank[channel] = static_cast<int>(((static_cast<unsigned>(bank[channel]) & 0x7FU) << 7U) |
+                                             static_cast<unsigned>(Arg(event, 1)));
         } else if (kind == 0x90 && Arg(event, 1) > 0) {
             played[{bank[channel], program[channel], channel == kDrumChannel}].emplace(Arg(event, 0), Arg(event, 1));
         }
@@ -425,7 +427,7 @@ std::string CutBank(std::string_view data, const Played& played, std::size_t* pr
                 sampleIds.insert(*sample);
                 const std::string& header = Row(shdr, *sample);
                 const std::uint16_t link = F16(header, 42);
-                if ((F16(header, 44) & 0x0E) != 0 && link + std::size_t{1} < shdr.size()) {
+                if ((F16(header, 44) & 0x0EU) != 0 && link + std::size_t{1} < shdr.size()) {
                     sampleIds.insert(link); // the other side of a stereo pair
                 }
             }
@@ -452,7 +454,7 @@ std::string CutBank(std::string_view data, const Played& played, std::size_t* pr
         newShdr.push_back(std::move(header));
     }
     for (std::string& header : newShdr) {
-        if ((F16(header, 44) & 0x0E) != 0) {
+        if ((F16(header, 44) & 0x0EU) != 0) {
             const auto found = sampleMap.find(F16(header, 42));
             PutU16(header, 42, static_cast<std::uint16_t>(found == sampleMap.end() ? 0 : found->second));
         }
@@ -574,7 +576,8 @@ std::string Fetch(const BankStep& step, const std::string& url, const std::strin
             break;
         }
         if (attempt == 3) {
-            std::string message = "could not download " + url + " (" + error + ") after 4 tries.";
+            std::string message = "could not download ";
+            message.append(url).append(" (").append(error).append(") after 4 tries.");
             if (!wayOut.empty()) {
                 message += " " + wayOut;
             }
@@ -610,7 +613,7 @@ std::vector<fs::path> MusicFiles(const fs::path& assets)
 #else
             const bool music = name.ends_with(".mid");
 #endif
-            if (music && !name.starts_with(".") && IsFile(assets / folder / PathFromUtf8(name))) {
+            if (music && !name.starts_with('.') && IsFile(assets / folder / PathFromUtf8(name))) {
                 out.push_back(assets / folder / PathFromUtf8(name));
             }
         }

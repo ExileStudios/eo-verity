@@ -1,0 +1,73 @@
+# EO Verity on MariaDB (docs/server/DOCKER.md, "MariaDB with Compose"). From this folder:
+#
+#   mkdir -p secrets && openssl rand -hex 24 > secrets/db_root_password && openssl rand -hex 24 > secrets/db_password
+#   VERITY_SERVER_DIR=/path/to/server docker compose up -d
+#
+# The secrets are files that never enter the repository (secrets/ is ignored) or an image. MariaDB is reached only
+# on the Compose network; the game's two ports are published on 127.0.0.1 alone (DOCKER.md says how to open them).
+name: eo-verity
+
+services:
+  db:
+    # MariaDB 11.4, a long-term-support line, pinned to the exact release: it keeps ENCODE()/DECODE(), which the
+    # original's login query calls (CONFIG.md, "Which backend").
+    image: mariadb:11.4.14
+    environment:
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+    secrets: [ db_root_password ]
+    volumes: [ "db_data:/var/lib/mysql" ]
+    healthcheck:
+      test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # One-shot: the database (latin1), every table, and the user the server runs as, with SELECT, INSERT, UPDATE and
+  # DELETE only (verity-dbtool setup --mysql, CONFIG.md "Moving data"). Running it again changes nothing.
+  setup:
+    image: verity-server
+    build:
+      context: ../..
+      dockerfile: server/docker/Dockerfile
+    entrypoint: [ "verity-dbtool", "setup", "--mysql", "--host", "db", "--database", "endless_db",
+                  "--user", "verity", "--admin-user", "root" ]
+    environment:
+      VERITY_SETUP_ADMIN_PASSWORD_FILE: /run/secrets/db_root_password
+      VERITY_DB_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [ db_root_password, db_password ]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  server:
+    image: verity-server
+    volumes: [ "${VERITY_SERVER_DIR:?set VERITY_SERVER_DIR to the server folder}:/srv/eo" ]
+    # the game's TCP and WebSocket ports, on the host's loopback only. Inside the container the server listens on
+    # 8078 and 8079 whatever server.ini's Port and verity.ini say (the two VERITY_NETWORK_* lines below), so each
+    # published port has the server behind it; VERITY_TCP_PORT and VERITY_WS_PORT choose the host's side.
+    ports:
+      - "127.0.0.1:${VERITY_TCP_PORT:-8078}:8078"
+      - "127.0.0.1:${VERITY_WS_PORT:-8079}:8079"
+    environment:
+      VERITY_NETWORK_TCP_PORT: "8078"
+      VERITY_NETWORK_WS_PORT: "8079"
+      VERITY_DATABASE_BACKEND: mysql
+      VERITY_DATABASE_MYSQL_HOST: db
+      VERITY_DATABASE_MYSQL_DATABASE: endless_db
+      VERITY_DATABASE_MYSQL_USER: verity
+      VERITY_DB_PASSWORD_FILE: /run/secrets/db_password
+      VERITY_SECURITY_PASSWORD_HASH: argon2id
+    secrets: [ db_password ]   # the admin's password stays with setup
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    stop_grace_period: 30s
+    stdin_open: true           # the console: docker attach
+    restart: unless-stopped
+
+secrets:
+  db_root_password: { file: ./secrets/db_root_password }
+  db_password: { file: ./secrets/db_password }
+
+volumes:
+  db_data:

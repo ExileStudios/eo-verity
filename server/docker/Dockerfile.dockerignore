@@ -9,7 +9,13 @@
 !compat/**
 !server/**
 !tests/server/**
-# the host tools the root CMakeLists.txt adds with VERITY_BUILD_TOOLS (the image preset's "tools" feature):
-# verity_toollib and the developer tools (tools/), the asset step (client/tools/)
+# the host tools the root CMakeLists.txt adds with VERITY_BUILD_TOOLS (the linux-gcc-image preset's "tools" feature):
+# verity_toollib (tools/), the asset step (client/tools/), the world fixtures (tests/tools/)
 !tools/**
 !client/tools/**
+!tests/tools/**
+# the client's rule for the official servers, header only, which the asset step's --site-server shares
+!platform/include/verity/net/OfficialHost.h
+server/**/__pycache__
+tools/**/__pycache__
+tests/**/__pycache__

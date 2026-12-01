@@ -58,11 +58,46 @@ struct Result {
     bool ok = false;
     std::string found;
     std::string hint;
-    bool optional = false; // reported, never failing the run
+    bool optional = false;                  // reported, never failing the run
+    std::vector<std::string> packages = {}; // the system packages that install it, for the one combined install line
 };
 
 // The version a program printed: the first `major.minor[.patch]` in it, the patch 0 when absent.
 std::optional<std::vector<int>> VersionOf(const std::string& text);
+
+// The system the install commands are written for. On Linux, the package manager comes from /etc/os-release: its ID
+// and ID_LIKE (debian, ubuntu: apt; fedora, rhel: dnf; arch: pacman), else Other and the packages' usual names.
+enum class System { Windows, Linux, MacOS };
+enum class Packages { Winget, Apt, Dnf, Pacman, Brew, Other };
+struct Host {
+    System system = System::Windows;
+    Packages packages = Packages::Winget;
+    std::string name; // os-release's PRETTY_NAME on Linux, else the system's name
+};
+// The Linux host an os-release file's text describes (an empty text: Other).
+Host LinuxHost(const std::string& osRelease);
+// This build's system, and on Linux the probe's /etc/os-release (or /usr/lib/os-release).
+Host HostOf(const Probe& probe);
+
+// What an install command is for.
+enum class Need {
+    CMake,
+    Ninja,
+    Gcc,        // g++: the linux-gcc presets, and the compiler vcpkg builds the dependencies with
+    Clang,      // clang++: linux-clang (verity-test, verity-check) on Linux, AppleClang on macOS
+    VcpkgTools, // what vcpkg and its ports run: git, curl, zip, tar, pkg-config, make, autotools (libsodium), perl
+    Vcpkg,
+    Node,
+    Emsdk,
+    Quadmath,
+    Docker,
+};
+// The system packages that install `need` on `host` (none on Windows, or for what comes from git), and the exact
+// command for `need` there: the package manager's install line, then the steps no package covers.
+std::vector<std::string> PackagesFor(Need need, const Host& host);
+std::string InstallHint(Need need, const Host& host);
+// The package manager's install line for `packages` ("" when there are none, or on Windows).
+std::string InstallLine(const Host& host, const std::vector<std::string>& packages);
 
 // Every check, in the order they are reported.
 std::vector<Result> Checks(const Probe& probe);

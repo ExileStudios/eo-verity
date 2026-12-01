@@ -1,0 +1,47 @@
+// Quest 1 from EOSERV, translated by verity-worldtool import
+
+Main
+{
+	questname	"Fetch"
+	version		2
+}
+
+state begin
+{
+	desc		"Talk to the old man"
+	action		AddNpcText(1, "My dog lost his bones in the field.");
+	action		AddNpcText(1, "Will you bring me three of them?");
+	action		AddNpcInput(1, 1, "Yes, I will");
+	action		AddNpcInput(1, 2, "Not now");
+	rule		InputNpc(1) goto fetch
+	rule		InputNpc(2) goto done
+}
+
+state fetch
+{
+	desc		"Bring 3 bones"
+	action		ShowHint("Bring the old man 3 bones");
+	rule		GotItems(5, 3) goto back
+}
+
+state back
+{
+	desc		"Talk to the old man"
+	action		AddNpcText(1, "You found them, thank you!");
+	rule		LostItems(5, 3) goto fetch
+	rule		TalkedToNpc(1) goto reward
+}
+
+state reward
+{
+	action		RemoveItem(5, 3);
+	action		GiveExp(100);
+	action		GiveItem(1, 50);
+	action		PlaySound(17);
+	action		End();
+}
+
+state done
+{
+	action		Reset();
+}

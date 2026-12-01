@@ -2,14 +2,34 @@
 
 ## Requirements
 
-- CMake 3.25 or newer, Ninja.
-- vcpkg: clone it and set `VCPKG_ROOT`. The presets use vcpkg manifest mode (`vcpkg.json`); dependencies build on
-  first configure into `build/vcpkg_installed*`.
-- Compilers: clang 20 or newer (primary; `clang-cl` on Windows: the Visual Studio 18 STL refuses older clang), MSVC
-  (Visual Studio 2022 or newer), gcc (MinGW i686 on Windows, native on Linux). The presets name `clang-cl` and
-  `clang` without a path, so their folder must be on `PATH`: on Windows, add the `bin` folder of an LLVM release (or
-  of Visual Studio's "C++ Clang Compiler for Windows" component, when that is clang 20 or newer) after opening the
-  x64 Native Tools prompt. Check with `clang-cl --version`.
+`build/bootstrap/bin/verity-doctor --for server` (AGENTS.md, "First steps") checks each of these and prints the
+command that installs a missing one on this system.
+
+- Every system: CMake 3.28 or newer, Ninja 1.10 or newer, and vcpkg: clone it and set `VCPKG_ROOT`. The presets use
+  vcpkg manifest mode (`vcpkg.json`); dependencies build on first configure into `build/vcpkg_installed*`.
+- **Windows:** clang-cl 20 or newer (primary: the Visual Studio 18 STL refuses older clang), MSVC (Visual Studio
+  2022 or newer) and MinGW gcc (i686). The presets name `clang-cl` without a path, so its folder must be on `PATH`:
+  add the `bin` folder of an LLVM release (or of Visual Studio's "C++ Clang Compiler for Windows" component, when that
+  is clang 20 or newer). Check with `clang-cl --version`.
+- **Linux:** g++ 13 or newer (the `linux-gcc` presets, and the compiler vcpkg builds the dependencies with) and
+  clang 18 or newer (`linux-clang`: verity-test and verity-check), both as Ubuntu 24.04 has them. vcpkg and its ports
+  run git, curl, zip, unzip, tar, pkg-config, make and perl, and libsodium builds with autotools (`autoconf
+  autoconf-archive automake libtool`). On Debian or Ubuntu that is:
+
+      sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ clang ca-certificates pkg-config git \
+        curl zip unzip tar make autoconf autoconf-archive automake libtool perl
+
+  Fedora: `sudo dnf install -y cmake ninja-build gcc-c++ clang pkgconf-pkg-config git curl zip unzip tar make
+  autoconf autoconf-archive automake libtool perl`. Arch: `sudo pacman -S --needed cmake ninja gcc clang pkgconf git
+  curl zip unzip tar make autoconf autoconf-archive automake libtool perl`. The server links gcc's libquadmath where
+  the compiler has it (x86-64; Boost.MySQL's charconv), and the release's Linux server needs `libquadmath0` to run.
+- **macOS:** builds from source, checked by CI (`.github/workflows/macos.yml`, arm64). The arm64 packages are built,
+  signed and notarized in CI only (`.github/workflows/release-macos.yml`); the tools package's faces come from the
+  Windows release. `xcode-select --install` (AppleClang 16 or newer, git, make), then `brew install cmake ninja
+  pkg-config autoconf autoconf-archive automake libtool`. The presets are `macos-clang` and `macos-clang-release`.
+- The server, its tests and the developer tools are C++ throughout. The migration test's sandbox writes its
+  worlds with the world tool's fixtures (`tests/tools/cpp/world_fixture.h`, which `verity-worldfixture` also writes
+  as folders).
 
 ## Configure, build, test
 
@@ -22,6 +42,7 @@ load vcvars itself):
 
 The server is `build/windows-clang-release/server/verity-server.exe`, with its PDB beside it. On Linux the same with
 `linux-gcc-release` (or `linux-clang-release`); the Docker image ([DOCKER.md](DOCKER.md)) builds `linux-gcc-image`.
+On macOS, `macos-clang-release`.
 
 Presets:
 
@@ -32,6 +53,7 @@ Presets:
 | Debug (development: the debug CRT and checked iterators on Windows) | `windows-clang`, `windows-msvc`, `windows-mingw-gcc`, `linux-clang`, `linux-gcc` |
 | Sanitizers | `windows-clang-asan`, `windows-clang-ubsan`, `linux-clang-asan`, `linux-clang-ubsan` |
 | Lockstep replay hooks (Debug; never for players) | `windows-clang-hooks`, `linux-clang-hooks` |
+| macOS (from source only; checked by CI, `.github/workflows/macos.yml`) | `macos-clang`, `macos-clang-release` |
 | Uninitialised-memory probe (never for players) | any clang or gcc preset with `-DVERITY_UNINIT_PROBE=stack` (locals filled with 0xAA) or `"-DVERITY_UNINIT_PROBE=stack;heap"` (operator new fills 0xA5 instead of zero) into its own build folder (`-B build/probe-stack`); a test or replay that passes normally and fails there reads memory before writing it (SEMANTICS.md S-UNINIT) |
 
 `windows-clang-asan` needs no ASan component in Visual Studio (`cmake/VeritySanitizers.cmake`). It builds without the
@@ -54,7 +76,8 @@ code 3 without a message box or Windows Error Reporting dialog.
 
 The presets turn on all of the server's optional parts:
 
-- vcpkg features `server;mysql;tls;tests`;
+- vcpkg features `server;mysql;tls;tools;tests` (`tools`: what the host tools' library, `tools/lib`, uses: libsodium,
+  toml++, zlib and brotli);
 - `VERITY_WITH_MYSQL`: the MariaDB/MySQL backend, through Boost.MySQL (BSL-1.0);
 - `VERITY_WITH_TLS`: wss:// for the WebSocket listener, through OpenSSL.
 
@@ -70,7 +93,9 @@ More test runs, all optional:
   `VERITY_TEST_MYSQL_PASSWORD`. Each test creates and drops its own database, so use a throwaway server. Without these
   variables, the mysql half of the suite is skipped.
 - **The listener smoke test.** Run `verity-flow listeners --exe <verity-server> --root <server folder>`. It starts the
-  built server once per listener combination (and with `--mysql`, once on MariaDB), on 127.0.0.1 only. It checks:
+  built server once per listener combination (and with `--mysql`, once on MariaDB), on 127.0.0.1 only. With
+  `--dbtool <verity-dbtool>`, a folder without `data/endless_db.sqlite` gets one for the run, removed afterwards
+  (`verity-check --root` runs it that way). It checks:
   - each listener's init reply;
   - the `status` line;
   - the documented failures for bad settings.
@@ -78,7 +103,7 @@ More test runs, all optional:
   from the repository. Each file in `tests/server/packets/` scripts client packets and the server packets they
   must bring, on a fresh database. A file's `provenance` is `derived` (read from the original code, not yet
   trace-confirmed) or names a capture of the original server in `oracle-out/` (`--oracle DIR`); with a capture, the
-  expected bytes come from it. The format is at the top of tools/flows/PacketTests.h.
+  expected bytes come from it. The format is in `verity-flow packets --help`'s source, tools/flows/PacketTests.h.
 - **The seamless reconnect.** Run `verity-flow resume --exe <verity-server> --dbtool
   <verity-dbtool> --root <server folder>`. It covers:
   - a drop and resume, with token rotation;
@@ -91,8 +116,8 @@ More test runs, all optional:
 - **The packet fuzzer under AddressSanitizer** (SEMANTICS.md S-AV). In the deps image, `server/docker/fuzz.sh`
   builds the `linux-clang-asan` preset and runs `verity-flow fuzz` against it: every family and action
   with boundary-length, break-byte, NUL and random data, from characters that are in the game (`--admin`: with
-  privilege 4, adding every `$` command). The usage line is at the top of tools/flows/FuzzFlow.h; each fault leaves
-  an ASan report and the packets before it in the output folder.
+  privilege 4, adding every `$` command). The usage line is at the top of tools/flows/FuzzFlow.h; each fault leaves an
+  ASan report and the packets before it in the output folder.
   - `--version both` (or `0.3.29`) runs a mixed server and alternates 0.0.28 and 0.3.29K connections. It adds the
     0.3 pairs before the game, the 0.3 parsers' own payloads (the 0.3 item types held, titles, lookups, captcha
     answers, each with junk after its fields) and families 52 (BOSS) and 249 (CAPTCHA).
@@ -129,15 +154,16 @@ top-level `CMakeLists.txt` forces the server off under Emscripten.
 ## The developer suite
 
     verity-test --only server                    # one build, every deterministic test; exit 0 or 1
+    verity-test --only server -- --list          # what it would run; also --preset NAME and --jobs N (default 4)
 
 The quick check a developer runs while working, from a fresh clone: the server half of `verity-test`
-(tools/test/ServerHalf.h). It configures and builds the primary preset once (windows-clang, linux-clang elsewhere),
-and runs ctest on it, the developer tools' own tests (`devtools_tests`) among them. About 50 s on a built tree; a
-first build adds the compile. It needs `VCPKG_ROOT` and the toolchain of "Requirements", and nothing else: no game
-data, no archive, no network, no port. The only processes it starts are the build's own two programs, on temporary
-folders (`programs_tests`, tests/server/app/programs_test.cpp): verity-dbtool's init, import, export and verify, and
-verity-server making logs/ and stopping at its settings before it opens a port. The half's last line is
-`server: OK (<seconds> s)` or `server: FAILED: <step>`.
+(tools/test/ServerHalf.h). It configures and builds the primary preset once (windows-clang, linux-clang, macos-clang),
+and runs ctest on it. About 50 s on a built tree; a first build adds the compile. It needs `VCPKG_ROOT` and the
+toolchain of "Requirements", and nothing else: no game data, no archive, no network, no port. The only processes it
+starts are the build's own programs, on temporary folders (`programs_tests`, tests/server/app/programs_test.cpp):
+verity-dbtool's init, import, export and verify, and verity-server making logs/ and stopping at its settings before it
+opens a port. The half's last line is `server: OK (<seconds> s)` or
+`server: FAILED: <step>`.
 
 - `world_tests` is its core: the whole server in the test process (tests/server/world). TGUI is built as the server
   builds it (LoadMainForm, FormCreate) in a fresh folder under the test's working folder, connections are in-process
@@ -170,20 +196,24 @@ that is running it. Build it once, and again after a change under tools/:
 
 Then, from the repository's root, every commit passes:
 
-    # format, all compilers of this OS, Debug and Release
-    build/windows-tools/tools/check/verity-check
-    # format, primary compiler only (Debug and Release)
-    build/windows-tools/tools/check/verity-check --quick
+    build/windows-tools/tools/check/verity-check              # every compiler of this OS, Debug and Release
+    build/windows-tools/tools/check/verity-check --quick      # the primary compiler only (Debug and Release)
     build/windows-tools/tools/check/verity-check --sanitizers --tidy
 
-The live stages (`--root`) run `verity-flow` (tools/flows), built by the primary preset.
+Every program it starts runs at the lowest CPU priority (Idle on Windows, nice 19 elsewhere). On Windows it loads the
+Visual Studio environment (vcvars64) itself when it is not already loaded. The live stages (`--root`) run
+`verity-flow` (tools/flows), built by the primary preset: `verity-flow account` is the password flow (the legacy
+golden, argon2id, the upgrade at login), `verity-flow dbtool` the dbtool round trip and imports (with
+`VERITY_TEST_MYSQL` for its MariaDB half), `verity-flow replay` the lockstep replays (`--replays`, from the hooks
+build), and `verity-flow FLOW --help` gives a flow's options. `--help` prints the options; an option it does not take
+exits 2 with them.
 
 The lockstep replays (`--replays`) read the 0.0.28 archive's `GameServer` folder: `--archive DIR`, `VERITY_ARCHIVE`,
 or `VERITY_GAME_DATA` naming a folder laid out as the 0.0.28 archive (its `GameServer`). `--replays` without one stops
 the run, as does an archive that is named but has no `src/` (tools/check/tests/check_test.cpp tests it).
 
-Two other outside inputs. `VCPKG_ROOT` must name a vcpkg checkout: without it verity-check stops at once ("verity-check:
-set VCPKG_ROOT to a vcpkg checkout"), before the format step, since every later step builds. `--oracle DIR` (default:
+Two other outside inputs. `VCPKG_ROOT` must name a vcpkg checkout: without it verity-check stops at once ("set
+VCPKG_ROOT to a vcpkg checkout"), before the format step, since every later step builds. `--oracle DIR` (default:
 `oracle-out` next to the repository, outside the clone) holds the oracle captures; only the live stages read it
 (`--root`: the packet tests' trace-confirmed files, and `--replays`).
 

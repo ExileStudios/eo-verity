@@ -4,12 +4,15 @@
 #include "Egf.h"
 #include "Files.h"
 
+#include "verity/tools/Fingerprint.h"
 #include "verity/tools/Json.h"
 #include "verity/tools/Process.h"
-#include "verity/tools/Sha256.h"
 #include "verity/tools/Text.h"
 
+#include <verity/net/OfficialHost.h>
+
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <set>
 
@@ -19,10 +22,9 @@ namespace verity::tools::assets {
 
 namespace {
 
-const std::vector<std::string> kDataFolders = {"gfx", "sfx",  "mfx",  "jbox",   "data",
-                                               "pub", "maps", "help", "screen", "config"};
+constexpr std::array kDataFolders{"gfx", "sfx", "mfx", "jbox", "data", "pub", "maps", "help", "screen", "config"};
 // What a 0.3 release folder adds to the 0.0.28 data, besides its graphics updates.
-const std::vector<std::string> kUpdateFolders = {"gfx", "data", "sfx"};
+constexpr std::array kUpdateFolders{"gfx", "data", "sfx"};
 constexpr const char* kUpdateBitmaps = "gfx-update";
 constexpr const char* kManifestPath = "verity/manifest.json";
 // The browser never downloads a graphics library itself: each bitmap is compressed on its own (raw deflate) into the
@@ -37,11 +39,10 @@ constexpr const char* kMapIndexPath = "verity/map-index.json";
 // 100.
 const int kMapLayerLibraries[] = {3, 4, 5, 6, 6, 7, 3, 22, 5};
 constexpr int kMapTileLibrary = 3;
-constexpr int kForbiddenPort = 8078;
 // Fetched by the platform the first time the game opens them (LoadLibrary, the sound and music loaders); everything
 // else is downloaded before main starts.
-const std::vector<std::string> kLazyFolders = {"gfx/", "sfx/", "mfx/", "jbox/", "verity/music/"};
-const std::vector<std::string> kCompressedSuffixes = {".br", ".gz"};
+constexpr std::array kLazyFolders{"gfx/", "sfx/", "mfx/", "jbox/", "verity/music/"};
+constexpr std::array kCompressedSuffixes{".br", ".gz"};
 constexpr std::size_t kMinCompressBytes = 1024;
 constexpr double kMinSaving = 0.10; // a copy that saves less than this is not written
 
@@ -75,7 +76,16 @@ std::optional<int> PortOf(const std::string& text)
 bool EndsWithCompressed(const std::string& name)
 {
     return std::any_of(kCompressedSuffixes.begin(), kCompressedSuffixes.end(),
-                       [&](const std::string& suffix) { return name.ends_with(suffix); });
+                       [&](const char* suffix) { return name.ends_with(suffix); });
+}
+
+// A file and the compressed copies beside it.
+void RemoveWithCopies(const fs::path& path)
+{
+    RemoveFile(path);
+    for (const char* suffix : kCompressedSuffixes) {
+        RemoveFile(fs::path(path) += suffix);
+    }
 }
 
 // Every folder and file under `root`, each with its path below it (the folder's own links are not followed).
@@ -114,7 +124,7 @@ bool CopyOf(const fs::path& target, const std::string& suffix, std::string_view 
 std::map<std::string, std::size_t> WriteCompressed(const fs::path& path, std::string_view data, bool best)
 {
     std::map<std::string, std::size_t> written;
-    for (const std::string& suffix : kCompressedSuffixes) {
+    for (const std::string suffix : kCompressedSuffixes) { // a string, so == below compares the text
         const fs::path target = fs::path(path) += suffix;
         if (data.size() < kMinCompressBytes) {
             RemoveFile(target);
@@ -219,11 +229,11 @@ std::pair<std::string, int> SiteAddress(const std::string& server)
     for (std::size_t start = 0; good;) {
         const std::size_t dot = std::min(host.find('.', start), host.size());
         const std::string label = host.substr(start, dot - start);
-        good = !label.empty() && label.size() <= 63 && std::isalnum(static_cast<unsigned char>(label.front())) &&
-               std::isalnum(static_cast<unsigned char>(label.back())) &&
+        good = !label.empty() && label.size() <= 63 && std::isalnum(static_cast<unsigned char>(label.front())) != 0 &&
+               std::isalnum(static_cast<unsigned char>(label.back())) != 0 &&
                std::all_of(label.begin(), label.end(), [](char c) {
                    return c == '-' ||
-                          (static_cast<unsigned char>(c) < 0x80 && std::isalnum(static_cast<unsigned char>(c)));
+                          (static_cast<unsigned char>(c) < 0x80 && std::isalnum(static_cast<unsigned char>(c)) != 0);
                });
         if (dot == host.size()) {
             break;
@@ -233,8 +243,12 @@ std::pair<std::string, int> SiteAddress(const std::string& server)
     if (!good) {
         throw AssetError("--site-server must be HOST:PORT, HOST a DNS name or an IPv4 address");
     }
-    if (*port == kForbiddenPort || *port < 1 || *port > 65535) {
-        throw AssetError("--site-server: the port must be 1-65535 and not " + std::to_string(kForbiddenPort));
+    if (*port < 1 || *port > 65535) {
+        throw AssetError("--site-server: the port must be 1-65535");
+    }
+    // The client's own rule (ConnectionGuard.h): any port, 8078 included, but never an official server.
+    if (verity::net::IsOfficialHost(host)) {
+        throw AssetError("--site-server: " + host + " is an official Endless Online server; name your own server");
     }
     return {host, *port};
 }
@@ -244,10 +258,8 @@ std::pair<std::string, int> LocalAddress(const std::string& server)
     const std::size_t colon = server.rfind(':');
     const std::string host = colon == std::string::npos ? "" : server.substr(0, colon);
     const std::optional<int> port = PortOf(colon == std::string::npos ? server : server.substr(colon + 1));
-    if ((host != "127.0.0.1" && host != "localhost") || !port || *port == kForbiddenPort || *port < 1024 ||
-        *port > 65535) {
-        throw AssetError("--server must be a loopback host and a high port other than " +
-                         std::to_string(kForbiddenPort));
+    if ((host != "127.0.0.1" && host != "localhost") || !port || *port < 1024 || *port > 65535) {
+        throw AssetError("--server must be a loopback host and a high port (1024-65535)");
     }
     return {host, *port};
 }
@@ -261,9 +273,13 @@ std::string PointedAt(std::string_view setupIni, const std::string& host, int po
         std::string line(setupIni.substr(start, end - start));
         const std::string ending = line.ends_with('\r') ? "\r" : "";
         if (line.starts_with("Host=")) {
-            line = "Host=" + host + ending;
+            line = "Host=";
+            line += host;
+            line += ending;
         } else if (line.starts_with("Port=")) {
-            line = "Port=" + std::to_string(port) + ending;
+            line = "Port=";
+            line += std::to_string(port);
+            line += ending;
         }
         out += line;
         if (end == setupIni.size()) {
@@ -274,6 +290,19 @@ std::string PointedAt(std::string_view setupIni, const std::string& host, int po
     }
 }
 
+std::optional<std::string> PubKind(const std::string& name)
+{
+    const std::string lower = tools::Lower(name);
+    if (lower.size() != 10 || lower[6] != '.' || !AllDigits(lower.substr(3, 3))) {
+        return std::nullopt;
+    }
+    const std::string prefix = lower.substr(0, 3);
+    const std::string kind = lower.substr(7);
+    const bool known = (prefix == "dat" && (kind == "eif" || kind == "ecf")) || (prefix == "dtn" && kind == "enf") ||
+                       (prefix == "dsl" && kind == "esf");
+    return known ? std::optional<std::string>(kind) : std::nullopt;
+}
+
 AssetStep::AssetStep(fs::path assets, std::function<void(const std::string&)> say)
     : assets_(std::move(assets)), say_(std::move(say))
 {
@@ -282,7 +311,7 @@ AssetStep::AssetStep(fs::path assets, std::function<void(const std::string&)> sa
 void AssetStep::CopyData(const fs::path& source)
 {
     std::size_t copied = 0;
-    for (const std::string& folder : kDataFolders) {
+    for (const char* folder : kDataFolders) {
         const fs::path from = source / folder;
         if (!IsFolder(from)) {
             throw AssetError("missing data folder: " + Shown(from));
@@ -314,7 +343,7 @@ void AssetStep::ApplyUpdate(const fs::path& update)
         throw AssetError(std::string("not a 0.3 release folder (no ") + kUpdateBitmaps + "/): " + Shown(update));
     }
     std::size_t copied = 0;
-    for (const std::string& folder : kUpdateFolders) {
+    for (const char* folder : kUpdateFolders) {
         const fs::path from = update / folder;
         if (!IsFolder(from)) {
             continue;
@@ -336,6 +365,52 @@ void AssetStep::ApplyUpdate(const fs::path& update)
     const std::size_t patched = PatchLibraries(assets_ / "gfx", UpdatesIn(update / kUpdateBitmaps));
     say_("update: " + std::to_string(copied) + " files copied, " + std::to_string(patched) +
          " bitmaps written into the libraries");
+}
+
+void AssetStep::ApplyOverlay(const fs::path& overlay)
+{
+    if (!IsFolder(overlay / "pub") && !IsFolder(overlay / "maps")) {
+        throw AssetError("not a client overlay (no pub/ or maps/): " + Shown(overlay));
+    }
+    std::size_t copied = 0;
+    std::size_t removed = 0;
+    const std::function<std::optional<std::string>(const std::string&)> isMap = [](const std::string& name) {
+        return tools::Lower(name).ends_with(".emf") ? std::optional<std::string>("emf") : std::nullopt;
+    };
+    for (const auto& [folder, wanted] :
+         std::vector<std::pair<std::string, std::function<std::optional<std::string>(const std::string&)>>>{
+             {"pub", PubKind}, {"maps", isMap}}) {
+        const fs::path from = overlay / folder;
+        std::vector<std::string> names;
+        std::set<std::string> kinds;
+        std::set<std::string> keep;
+        if (IsFolder(from)) {
+            for (const std::string& name : NamesIn(from)) {
+                if (const std::optional<std::string> kind = wanted(name)) {
+                    names.push_back(name);
+                    kinds.insert(*kind);
+                    keep.insert(tools::Lower(name));
+                }
+            }
+        }
+        const fs::path to = assets_ / folder;
+        fs::create_directories(to);
+        for (const std::string& name : NamesIn(to)) {
+            const std::optional<std::string> kind = wanted(name);
+            // not in the overlay, or another spelling of its name
+            if (kind && kinds.count(*kind) != 0 && std::find(names.begin(), names.end(), name) == names.end()) {
+                RemoveWithCopies(to / PathFromUtf8(name));
+                removed += keep.count(tools::Lower(name)) == 0 ? 1U : 0U;
+            }
+        }
+        for (const std::string& name : names) {
+            const fs::path target = to / PathFromUtf8(name);
+            RemoveWithCopies(target);
+            CopyAsNew(from / PathFromUtf8(name), target);
+            ++copied;
+        }
+    }
+    say_("overlay: " + std::to_string(copied) + " files laid over the data, " + std::to_string(removed) + " removed");
 }
 
 void AssetStep::CopyFonts(const fs::path& folder)
@@ -587,9 +662,9 @@ void AssetStep::WriteManifest(const fs::path& startupList)
         entry.set("path", tools::JsonValue::String(rel));
         entry.set("size", tools::JsonValue::Integer(static_cast<std::int64_t>(data.size())));
         entry.set("hash", tools::JsonValue::String(tools::Sha256Hex(data).substr(0, 16)));
-        const bool lazy = std::any_of(kLazyFolders.begin(), kLazyFolders.end(),
-                                      [&](const std::string& f) { return rel.starts_with(f); }) &&
-                          !Utf8(path.filename()).starts_with(".");
+        const bool lazy =
+            std::any_of(kLazyFolders.begin(), kLazyFolders.end(), [&](const char* f) { return rel.starts_with(f); }) &&
+            !Utf8(path.filename()).starts_with('.');
         if (lazy) {
             entry.set("lazy", tools::JsonValue::Bool(true));
             lazyBytes += data.size();
@@ -606,7 +681,7 @@ void AssetStep::WriteManifest(const fs::path& startupList)
             WriteCompressed(path, sent ? std::string_view(data) : std::string_view(), startupPacks.count(rel) != 0);
         if (packedLibraries.count(rel) == 0) { // what a browser can be sent: everything but the packed libraries
             totals["raw"] += data.size();
-            for (const std::string& suffix : kCompressedSuffixes) {
+            for (const char* suffix : kCompressedSuffixes) {
                 const auto found = written.find(suffix);
                 totals[suffix] += found == written.end() ? data.size() : found->second;
             }

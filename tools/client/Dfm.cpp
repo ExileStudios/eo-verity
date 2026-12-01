@@ -18,19 +18,23 @@ namespace {
 
 // Properties that only described the designer (icon positions of non-visual components, the designer's font metrics
 // and scaling), or that the VCL read once and that have no run-time effect on this form.
-const std::set<std::string, std::less<>> kDesignOnly = {
-    "Left",           // a non-visual component's icon position in the designer; the form's own Left/Top are
-    "Top",            // overridden by Position = poScreenCenter before the form is shown
-    "OldCreateOrder", // the order is fixed by Forms::TApplication::CreateForm (docs/client/SEMANTICS.md #20)
-    "Scaled",
-    "PixelsPerInch",
-    "TextHeight",
-    "Font.Charset",
-    "Font.Height", // designer font metrics; Font.Name and the default size stand (MS Sans Serif 8 = height -11)
-};
+const std::set<std::string, std::less<>>& DesignOnly()
+{
+    static const std::set<std::string, std::less<>> designOnly = {
+        "Left",           // a non-visual component's icon position in the designer; the form's own Left/Top are
+        "Top",            // overridden by Position = poScreenCenter before the form is shown
+        "OldCreateOrder", // the order is fixed by Forms::TApplication::CreateForm (docs/client/SEMANTICS.md #20)
+        "Scaled",
+        "PixelsPerInch",
+        "TextHeight",
+        "Font.Charset",
+        "Font.Height", // designer font metrics; Font.Name and the default size stand (MS Sans Serif 8 = height -11)
+    };
+    return designOnly;
+}
 
 // How a property's value is written.
-enum class Kind { Int, Bool, Enum, String, Set, Flags, Component };
+enum class Kind : std::uint8_t { Int, Bool, Enum, String, Set, Flags, Component };
 
 struct Rule {
     Kind kind;
@@ -39,22 +43,30 @@ struct Rule {
 
 // The form's properties emitted as assignments. The 0.3 forms (client/game-0.3.29k) keep the window's outer size and
 // its placement instead of the client size.
-const std::map<std::string, Rule, std::less<>> kFormProperties = {
-    {"BorderStyle", {Kind::Enum, {}}}, {"Caption", {Kind::String, {}}},
-    {"ClientHeight", {Kind::Int, {}}}, {"ClientWidth", {Kind::Int, {}}},
-    {"Color", {Kind::Enum, {}}},       {"Font.Color", {Kind::Enum, {}}},
-    {"Font.Name", {Kind::String, {}}}, {"Font.Style", {Kind::Set, "TFontStyles"}},
-    {"FormStyle", {Kind::Enum, {}}},   {"Width", {Kind::Int, {}}},
-    {"Height", {Kind::Int, {}}},       {"Position", {Kind::Enum, {}}},
-};
+const std::map<std::string, Rule, std::less<>>& FormProperties()
+{
+    static const std::map<std::string, Rule, std::less<>> formProperties = {
+        {"BorderStyle", {Kind::Enum, {}}}, {"Caption", {Kind::String, {}}},
+        {"ClientHeight", {Kind::Int, {}}}, {"ClientWidth", {Kind::Int, {}}},
+        {"Color", {Kind::Enum, {}}},       {"Font.Color", {Kind::Enum, {}}},
+        {"Font.Name", {Kind::String, {}}}, {"Font.Style", {Kind::Set, "TFontStyles"}},
+        {"FormStyle", {Kind::Enum, {}}},   {"Width", {Kind::Int, {}}},
+        {"Height", {Kind::Int, {}}},       {"Position", {Kind::Enum, {}}},
+    };
+    return formProperties;
+}
 
 // The components' properties emitted as assignments. A TDx set property (Flags_, Caps_) holds the lower-case names of
 // DirectX flag constants, a trailing underscore marking a name that clashed with another; its value is their OR.
-const std::map<std::string, Rule, std::less<>> kComponentProperties = {
-    {"Active", {Kind::Bool, {}}},     {"ClientType", {Kind::Enum, {}}}, {"Enabled", {Kind::Bool, {}}},
-    {"Interval", {Kind::Int, {}}},    {"Port", {Kind::Int, {}}},        {"Flags_", {Kind::Flags, "Flags"}},
-    {"Caps_", {Kind::Flags, "Caps"}}, {"SCaps", {Kind::Component, {}}},
-};
+const std::map<std::string, Rule, std::less<>>& ComponentProperties()
+{
+    static const std::map<std::string, Rule, std::less<>> componentProperties = {
+        {"Active", {Kind::Bool, {}}},     {"ClientType", {Kind::Enum, {}}}, {"Enabled", {Kind::Bool, {}}},
+        {"Interval", {Kind::Int, {}}},    {"Port", {Kind::Int, {}}},        {"Flags_", {Kind::Flags, "Flags"}},
+        {"Caps_", {Kind::Flags, "Caps"}}, {"SCaps", {Kind::Component, {}}},
+    };
+    return componentProperties;
+}
 
 bool IsIdentifier(std::string_view text)
 {
@@ -273,7 +285,7 @@ public:
         const std::uint64_t value = unsignedNumber(size);
         const unsigned bits = static_cast<unsigned>(size * 8);
         if (bits < 64 && (value >> (bits - 1)) != 0) {
-            return static_cast<std::int64_t>(value) - (std::int64_t{1} << bits);
+            return static_cast<std::int64_t>(value) - static_cast<std::int64_t>(std::uint64_t{1} << bits);
         }
         return static_cast<std::int64_t>(value);
     }
@@ -363,7 +375,7 @@ void ReadObject(Reader& in, std::size_t indent, std::string& text)
     const std::string pad(2 * indent, ' ');
     text += pad + "object " + name + ": " + className + "\n";
     for (std::string property = in.shortString(); !property.empty(); property = in.shortString()) {
-        text += pad + "  " + property + " = " + Value(in) + "\n";
+        text.append(pad).append("  ").append(property).append(" = ").append(Value(in)).append("\n");
     }
     while (in.peek() != 0) {
         ReadObject(in, indent + 1, text);
@@ -488,11 +500,11 @@ std::string Generate(const Object& root, std::string_view header)
             events.push_back({{}, property, value});
             continue;
         }
-        if (kDesignOnly.contains(property)) {
+        if (DesignOnly().contains(property)) {
             continue;
         }
-        const auto rule = kFormProperties.find(property);
-        if (rule == kFormProperties.end()) {
+        const auto rule = FormProperties().find(property);
+        if (rule == FormProperties().end()) {
             unknown.push_back(root.name + "." + property);
             continue;
         }
@@ -510,11 +522,11 @@ std::string Generate(const Object& root, std::string_view header)
                 events.push_back({child.name, property, value});
                 continue;
             }
-            if (kDesignOnly.contains(property)) {
+            if (DesignOnly().contains(property)) {
                 continue;
             }
-            const auto rule = kComponentProperties.find(property);
-            if (rule == kComponentProperties.end()) {
+            const auto rule = ComponentProperties().find(property);
+            if (rule == ComponentProperties().end()) {
                 unknown.push_back(child.name + "." + property);
                 continue;
             }
@@ -536,7 +548,10 @@ std::string Generate(const Object& root, std::string_view header)
             throw DfmError("not a method name: " + event.method);
         }
         const std::string receiver = event.owner.empty() ? "form." : "form." + event.owner + "->";
-        emit("    " + receiver + event.property + " = Handler(form, &" + form + "::" + event.method + ");");
+        std::string line = "    ";
+        line.append(receiver).append(event.property).append(" = Handler(form, &").append(form).append("::");
+        line.append(event.method).append(");");
+        emit(line);
     }
     emit("");
     emit("    application.FormLoaded(&form);");

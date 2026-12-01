@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <string>
 
 namespace Dbtables {
 
@@ -37,6 +38,12 @@ TFieldKind fieldKind(verity::db::FieldKind kind)
         break;
     }
     return fkString;
+}
+
+// atoi's value: the leading number, 0 when there is none (glibc's and the UCRT's atoi are strtol cast to int).
+int leadingInt(const std::string& text)
+{
+    return static_cast<int>(std::strtol(text.c_str(), nullptr, 10));
 }
 
 } // namespace
@@ -76,16 +83,16 @@ AnsiString TField::GetAsString() const
     const std::string raw = rawValue(query_, index_);
     switch (kind_) {
     case fkInteger:
-        return IntToStr(std::atoi(raw.c_str())); // Str(L, Result)
+        return IntToStr(leadingInt(raw)); // Str(L, Result)
     case fkFloat:
         return FloatToStr(std::strtod(raw.c_str(), nullptr));
     case fkDate: {
         // The MySQL ODBC driver's text, 'YYYY-MM-DD', not ShortDateFormat: oracle run E (s40) has the guild info
         // reply carry endl_guilds.signup as 2026-11-24 although the Packets constructor sets "yyyy/mm/dd".
         // MySQL's zero date has no TDateTime (BDE gave NULL).
-        const int y = std::atoi(raw.substr(0, 4).c_str());
-        const int m = std::atoi(raw.substr(5, 2).c_str());
-        const int d = std::atoi(raw.substr(8, 2).c_str());
+        const int y = leadingInt(raw.substr(0, 4));
+        const int m = leadingInt(raw.substr(5, 2));
+        const int d = leadingInt(raw.substr(8, 2));
         if (y == 0 || m == 0 || d == 0) {
             return "";
         }
@@ -102,7 +109,7 @@ int TField::GetAsInteger() const
 {
     switch (kind_) {
     case fkInteger:
-        return IsNull() ? 0 : std::atoi(rawValue(query_, index_).c_str());
+        return IsNull() ? 0 : leadingInt(rawValue(query_, index_));
     case fkFloat: {
         if (IsNull()) {
             return 0;

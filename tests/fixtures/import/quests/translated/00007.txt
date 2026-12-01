@@ -1,0 +1,35 @@
+// Quest 7 from EOSERV, translated by verity-worldtool import
+
+Main
+{
+	questname	"Rat Hunt (daily)"
+	version		1
+}
+
+state begin
+{
+	desc		"Talk to the hunter"
+	action		AddNpcText(7, "The rats are back. Kill five for me?");
+	action		AddNpcInput(7, 1, "I'll do it");
+	rule		InputNpc(1) goto hunt
+}
+
+state hunt
+{
+	desc		"Kill 5 rats"
+	action		ShowHint("Kill 5 rats");
+	rule		EnterCoord(2, 7, 7) goto report
+	rule		KilledNpcs(1, 5) goto report
+}
+
+state report
+{
+	desc		"Talk to the hunter"
+	action		AddNpcText(7, "Five rats, well done. Come back tomorrow.");
+	rule		TalkedToNpc(7) goto done_daily
+}
+
+state done_daily
+{
+	action		ResetDaily();
+}

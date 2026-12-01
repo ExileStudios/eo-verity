@@ -626,6 +626,7 @@ public:
                 return;
             }
             std::vector<const std::pair<std::string, JsonValue>*> members;
+            members.reserve(v.members.size());
             for (const auto& member : v.members) {
                 members.push_back(&member);
             }
@@ -654,7 +655,7 @@ private:
     {
         if (writing_.indent) {
             out_ += '\n';
-            out_.append(static_cast<std::size_t>(std::max(0, *writing_.indent) * level), ' ');
+            out_.append(static_cast<std::size_t>(std::max(0, *writing_.indent)) * static_cast<std::size_t>(level), ' ');
         }
     }
 

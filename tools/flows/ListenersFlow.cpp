@@ -92,16 +92,16 @@ std::string WsInit(int port, const std::string& path)
     }
     const std::string payload = InitPacket();
     const std::string mask = RandomBytes(4);
-    std::string frame = std::string(1, '\x82') + static_cast<char>(0x80 | payload.size()) + mask;
+    std::string frame = std::string(1, '\x82') + static_cast<char>(0x80U | payload.size()) + mask;
     for (std::size_t i = 0; i < payload.size(); ++i) {
-        frame += static_cast<char>(payload[i] ^ mask[i % 4]);
+        frame += static_cast<char>(static_cast<unsigned char>(payload[i]) ^ static_cast<unsigned char>(mask[i % 4]));
     }
     s.SendAll(frame);
     const std::string raw = ReadSome(s);
     if (raw.size() < 2 || raw[0] != '\x82') {
         return "FRAME " + raw.substr(0, 8);
     }
-    return raw.substr(2, static_cast<std::size_t>(raw[1] & 0x7F));
+    return raw.substr(2, static_cast<std::size_t>(static_cast<unsigned char>(raw[1]) & 0x7FU));
 }
 
 // Creates (or drops) the verity_smoke database with the server's own schema file, through the mariadb client inside
@@ -187,7 +187,7 @@ std::string Joined(const std::vector<std::string>& lines)
     return text;
 }
 
-std::string Stripped(std::string text)
+std::string Stripped(const std::string& text)
 {
     const std::size_t from = text.find_first_not_of(" \t\r\n");
     const std::size_t to = text.find_last_not_of(" \t\r\n");
@@ -265,7 +265,8 @@ int ListenersFlow(const std::vector<std::string>& args)
                     env["VERITY_DATABASE_MYSQL_PORT"] = port;
                     env["VERITY_DATABASE_MYSQL_USER"] = user;
                     env["VERITY_DATABASE_MYSQL_DATABASE"] = "verity_smoke";
-                    dbLine = "database: mysql " + user + "@" + host + ":" + port + "/verity_smoke";
+                    dbLine = "database: mysql ";
+                    dbLine.append(user).append("@").append(host).append(":").append(port).append("/verity_smoke");
                 }
                 Server server(exe, root, env);
                 Finally(

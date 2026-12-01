@@ -1,0 +1,79 @@
+{
+  "about": "The fixture quests (source/, EOSERV's .eqf), what verity-worldtool import makes of each (translated/, the original's quests/NNNNN.txt, CR LF), and each one's class, state indexes and counter slots as import/world-map.json gives them. Changed only on purpose, with the import: worldtool_program_tests (tests/tools/cpp, QuestTest) checks that the import still makes exactly these, worldtool_tests (WorldTranslateQuest) the translated/ files.",
+  "quests": {
+    "00000.eqf": {
+      "class": "untranslatable",
+      "reason": "quest 0, which EOSERV starts by itself at login; the original starts a quest only from its quest NPC"
+    },
+    "00001.eqf": {
+      "class": "exact",
+      "file": "translated/00001.txt",
+      "id": 1,
+      "version": 2,
+      "states": {
+        "begin": 0,
+        "fetch": 1,
+        "back": 2,
+        "reward": 3,
+        "done": 4
+      },
+      "counters": {}
+    },
+    "00002.eqf": {
+      "class": "approximate",
+      "file": "translated/00002.txt",
+      "id": 2,
+      "version": 65538,
+      "states": {
+        "begin": 0,
+        "walk": 1,
+        "field": 2,
+        "away": 3,
+        "home": 4,
+        "end": 5
+      },
+      "counters": {},
+      "differences": [
+        "hidden: EOSERV keeps it out of the quest list; the original lists every quest",
+        "state begin: AddNpcChat is left out (EOSERV does nothing with it; the original would have the NPC say it)",
+        "state begin: ShowHint is left out: EOSERV runs begin's actions as the quest starts, the original none of its first state's",
+        "state begin: AddNpcText: a double quote becomes ' (the original's texts cannot hold one)",
+        "state field: goto away as an action becomes the rule Always() goto away",
+        "state away: the desc 'desc' gets a trailing space, or the original's reader takes it as the word desc",
+        "state away: LeaveMap(2) holds in EOSERV whenever the player is off that map; in the original once the player leaves it",
+        "state home: End() as an action becomes the rule Always() goto end"
+      ]
+    },
+    "00003.eqf": {
+      "class": "untranslatable",
+      "reason": "state check: `if` (a branch); the original's states have no branches"
+    },
+    "00004.eqf": {
+      "class": "untranslatable",
+      "reason": "state send: StartQuest (a cross-quest action) has no counterpart in the original"
+    },
+    "00005.eqf": {
+      "class": "untranslatable",
+      "reason": "no quest NPC (ENF type 15) has vendor id 5, so nothing starts it"
+    },
+    "00006.eqf": {
+      "class": "untranslatable",
+      "reason": "does not parse (line 11: expected a word, found the end of the file); the source server does not load it either"
+    },
+    "00007.eqf": {
+      "class": "exact",
+      "file": "translated/00007.txt",
+      "id": 7,
+      "version": 1,
+      "states": {
+        "begin": 0,
+        "hunt": 1,
+        "report": 2,
+        "done_daily": 3
+      },
+      "counters": {
+        "hunt": 1
+      }
+    }
+  }
+}

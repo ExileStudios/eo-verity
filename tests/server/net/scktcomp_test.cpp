@@ -28,7 +28,7 @@
 
 namespace asio = boost::asio;
 namespace websocket = boost::beast::websocket;
-using tcp = asio::ip::tcp;
+using boost::asio::ip::tcp;
 
 namespace {
 
@@ -291,7 +291,7 @@ TEST_F(ActivityFixture, AWebSocketClientsCloseAndResetAreTheClients)
         const bool ended = done;
         if (!ended) {
             boost::system::error_code ignored;
-            socket.close(ignored);
+            ignored = socket.close(ignored); // only unblocks the call: the test fails on `ended` either way
         }
         caller.join();
         return ended;
@@ -342,6 +342,6 @@ TEST(Endpoint, ForbiddenPortFailsLoudly)
     listen.wsEnabled = false;
     listen.forbiddenPorts = {8078};
     verity::net::Endpoint endpoint(io, listen);
-    EXPECT_THROW(endpoint.listen(8078, [](std::shared_ptr<verity::net::Connection>) {}), std::system_error);
+    EXPECT_THROW(endpoint.listen(8078, [](const std::shared_ptr<verity::net::Connection>&) {}), std::system_error);
     EXPECT_NE(endpoint.lastError().find("8078"), std::string::npos);
 }

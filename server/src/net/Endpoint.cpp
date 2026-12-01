@@ -33,7 +33,7 @@ namespace asio = boost::asio;
 namespace beast = boost::beast;
 namespace http = beast::http;
 namespace websocket = beast::websocket;
-using tcp = asio::ip::tcp;
+using asio::ip::tcp;
 using boost::system::error_code;
 
 bool TlsAvailable()
@@ -86,8 +86,8 @@ public:
     TcpConnection(tcp::socket socket, std::string address) : socket_(std::move(socket)), address_(std::move(address))
     {
         error_code ec;
-        socket_.set_option(tcp::no_delay(true), ec); // Winsock's default Nagle is irrelevant to correctness; packets
-                                                     // are small and latency-bound
+        ec = socket_.set_option(tcp::no_delay(true), ec); // Winsock's default Nagle is irrelevant to correctness;
+                                                          // packets are small and latency-bound
     }
 
     void start(Handlers handlers) override
@@ -182,8 +182,8 @@ private:
     void finish()
     {
         error_code ec;
-        socket_.shutdown(tcp::socket::shutdown_both, ec);
-        socket_.close(ec);
+        ec = socket_.shutdown(tcp::socket::shutdown_both, ec);
+        ec = socket_.close(ec);
     }
 
     tcp::socket socket_;
@@ -217,7 +217,7 @@ public:
         timer_.async_wait([self = shared_from_this()](error_code ec) {
             if (!ec) {
                 error_code ignored;
-                self->socket_.close(ignored);
+                ignored = self->socket_.close(ignored);
             }
         });
         // v1 ends at CRLF: read it a byte at a time. v2 says its length in the first 16 bytes.
@@ -261,7 +261,7 @@ private:
             debug_(std::string(listener_) + " connection from proxy " + peer_ + " closed: no valid PROXY header");
         }
         error_code ignored;
-        socket_.close(ignored);
+        ignored = socket_.close(ignored);
     }
 
     tcp::socket socket_;
@@ -617,19 +617,19 @@ struct Endpoint::Impl {
             throw std::system_error(ec, where + ": not an IP address");
         }
         const tcp::endpoint endpoint(address, static_cast<unsigned short>(port));
-        acceptor.open(endpoint.protocol(), ec);
+        ec = acceptor.open(endpoint.protocol(), ec);
 #if !defined(_WIN32)
         // POSIX: allows a restart while old connections are in TIME_WAIT (Winsock binds then anyway); a port another
         // process listens on still fails. On Windows SO_REUSEADDR would let a second server share the port, so not.
         if (!ec) {
-            acceptor.set_option(tcp::acceptor::reuse_address(true), ec);
+            ec = acceptor.set_option(tcp::acceptor::reuse_address(true), ec);
         }
 #endif
         if (!ec) {
-            acceptor.bind(endpoint, ec);
+            ec = acceptor.bind(endpoint, ec);
         }
         if (!ec) {
-            acceptor.listen(asio::socket_base::max_listen_connections, ec);
+            ec = acceptor.listen(asio::socket_base::max_listen_connections, ec);
         }
         if (ec) {
             throw std::system_error(ec, where);
@@ -644,11 +644,11 @@ struct Endpoint::Impl {
                              asio::ssl::context::no_sslv3 | asio::ssl::context::no_tlsv1 |
                              asio::ssl::context::no_tlsv1_1);
         error_code ec;
-        context->use_certificate_chain_file(settings.certFile, ec);
+        ec = context->use_certificate_chain_file(settings.certFile, ec);
         if (ec) {
             throw std::system_error(ec, "[network] cert_file '" + settings.certFile + "'");
         }
-        context->use_private_key_file(settings.keyFile, asio::ssl::context::pem, ec);
+        ec = context->use_private_key_file(settings.keyFile, asio::ssl::context::pem, ec);
         if (ec) {
             throw std::system_error(ec, "[network] key_file '" + settings.keyFile + "'");
         }
@@ -715,8 +715,8 @@ void Endpoint::listen(int gamePort, AcceptHandler onAccept)
     } catch (const std::exception& e) {
         impl_->lastError = e.what();
         error_code ec;
-        impl_->tcpAcceptor.close(ec);
-        impl_->wsAcceptor.close(ec);
+        ec = impl_->tcpAcceptor.close(ec);
+        ec = impl_->wsAcceptor.close(ec);
         throw;
     }
     impl_->running = true;
@@ -732,8 +732,8 @@ void Endpoint::stop()
 {
     impl_->running = false;
     error_code ec;
-    impl_->tcpAcceptor.close(ec);
-    impl_->wsAcceptor.close(ec);
+    ec = impl_->tcpAcceptor.close(ec);
+    ec = impl_->wsAcceptor.close(ec);
 }
 
 std::size_t Endpoint::openConnections() const

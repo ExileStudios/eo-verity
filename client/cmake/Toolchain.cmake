@@ -44,6 +44,10 @@ if(VERITY_SANITIZE AND MSVC)
         OUTPUT_VARIABLE _verity_clang_resource_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
     find_path(VERITY_SANITIZER_RUNTIME_DIR "${_verity_sanitizer_probe}"
         PATHS "${_verity_clang_resource_dir}/lib/windows" ENV LIB NO_DEFAULT_PATH REQUIRED)
+elseif(VERITY_DESKTOP_CLIENT AND MSVC)
+    # The desktop client's Windows programs carry the C and C++ runtime inside them (the static CRT, for every target
+    # including SDL), so a player installs nothing to start one. verity-release refuses one that imports the runtime.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
 # The code-generation and runtime options every client target shares, whatever its warning set: wasm exceptions
@@ -137,6 +141,11 @@ endfunction()
 # New code (platform, tests, tools): warnings are errors.
 function(verity_client_target_options target)
     verity_client_base_options(${target})
+    get_target_property(_type ${target} TYPE)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND _type STREQUAL "EXECUTABLE")
+        # A program a player downloads runs on any distribution's C library of the time: the C++ runtime goes in it.
+        target_link_options(${target} PRIVATE -static-libstdc++ -static-libgcc)
+    endif()
     if(MSVC AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         target_compile_options(${target} PRIVATE /W4 /WX /permissive-)
     elseif(MSVC)
@@ -156,11 +165,18 @@ function(verity_client_legacy_options target)
     #   temporary lives until the end of the full expression, so the call reads a valid rectangle (SEMANTICS.md #22).
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         target_compile_options(${target} PRIVATE -Wno-address-of-temporary)
+    elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        # gcc has no switch for that one construct: taking the address of a returned TRect is an error that only
+        # -fpermissive turns into a warning (the same full-expression lifetime, SEMANTICS.md #22, which shows it
+        # downgrades that one diagnostic and nothing else in the game units). The game units alone get it; the
+        # platform, tests and tools stay -Werror without it.
+        target_compile_options(${target} PRIVATE -fpermissive)
     endif()
     # - `(int)library`: the game keeps each HMODULE in an int (SEMANTICS.md #21). With 64-bit pointers clang refuses
     #   that cast unless MS extensions are on (clang-cl has them always); then it compiles as Win32's truncating cast
     #   and warns (-Wvoid-pointer-to-int-cast), which loses nothing because an HMODULE is a small number
-    #   (platform/src/legacy/Runtime.h, AddModule). The warning stays on: it lists every such cast for review.
+    #   (platform/src/legacy/HandleTable.h), as are the HMENU, HGLOBAL and HDC that 0.3.29K keeps in an int. The
+    #   warning stays on: it lists every such cast for review (each one's verdict is in SEMANTICS.md #21).
     if(NOT MSVC AND NOT EMSCRIPTEN AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         target_compile_options(${target} PRIVATE -fms-extensions)
     endif()
