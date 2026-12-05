@@ -2,9 +2,12 @@
 
 #include "verity/tools/Text.h"
 
+#include <cerrno>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <set>
+#include <string>
 #include <system_error>
 
 namespace verity::tools::world {
@@ -316,9 +319,14 @@ private:
             token.remove_prefix(1);
         }
         if (isFloat) {
-            double parsed = 0;
-            const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), parsed);
-            if (error != std::errc() || end != token.data() + token.size() || !std::isfinite(parsed)) {
+            // strtod, not std::from_chars: libc++ has the floating-point from_chars only from macOS 26, and the macOS
+            // packages run from 13.3. The token holds only a sign, digits, a point and an exponent (read above), and
+            // no tool sets a locale, so strtod reads it as from_chars would; ERANGE is its out of range.
+            const std::string owned(token);
+            char* end = nullptr;
+            errno = 0;
+            const double parsed = std::strtod(owned.c_str(), &end);
+            if (errno == ERANGE || end != owned.c_str() + owned.size() || !std::isfinite(parsed)) {
                 failAt(value.line, value.column, "the float " + std::string(token) + " is out of range");
             }
             value.kind = RonValue::Kind::Float;

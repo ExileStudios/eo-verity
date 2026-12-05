@@ -104,6 +104,7 @@ TEST(Ron, WhatItRefusesIsNamedNeverHalfRead)
         {"(a: 1_000)", "line 1, column 6: digit separators and number suffixes are not read"},
         {"(a: 5u8)", "line 1, column 6: digit separators and number suffixes are not read"},
         {"(a: 9223372036854775808)", "line 1, column 5: the integer 9223372036854775808 does not fit in 64 bits"},
+        {"(a: 1e999)", "line 1, column 5: the float 1e999 is out of range"},
         {"(a: \"\\u{41}\")", "line 1, column 7: the escape \\u is not read"},
         {"(a: \"open)", "line 1, column 5: a string is not closed"},
         {"(a: Thing)", "line 1, column 5: \"Thing\" is not a value (a unit struct or an enum is not read)"},
