@@ -19,6 +19,14 @@ Your own copy of the game's data. None of it is in this repository or in the rel
 
 - **The 0.0.28 client's data:** `gfx/`, `sfx/`, `mfx/`, `jbox/`, `data/`, `pub/`, `maps/`, `help/`, `config/`.
 - **The 0.0.28 GameServer's folder:** `config/`, `maps/`, `pub/`, `quests/`, and an empty `logs/` (see "Run").
+- **Optional, the arenas:** `pub/dta001.eaf`, the arena file Apollo's Data Studio writes. With it the server uses its
+  arenas in place of the original's five built-in ones; without it, the built-in ones. A file it cannot use (a bad
+  header, cut short, a map not in `maps/`, a tile outside its map) stops the start-up, naming the arena; the start-up
+  log says which arenas are in use (`arenas: ...`). Each arena's fields: active (0 is off); spawn_time, the time
+  between rounds in the original server's seconds, each 1.5625 real seconds at the default `tick_ms` (the original's
+  60, roughly 94 real seconds; 0 means 60); min_players, how many fighters still inside hold the next round (the
+  original's 4, and 2 in its rooms, maps 137 and 138); and its spawn tiles. The format: docs/server/ADAPTATIONS.md,
+  A-ARENAS.
 - **For 0.3.29K,** also the 0.3.29K release's folder ([Choosing a game version](#choosing-a-game-version)).
 
 The release packages (below) need nothing else installed, for the server or the asset step. To build from source
@@ -49,6 +57,13 @@ instead, see the build documents above.
 2. Serve the page. Serve the page's files (a web package's `site/`, or from a source build `index.html`, `verity-*`
    and `verity_client.*` in the build folder; not the rest of that folder, which holds CMake's files and the tests)
    as the site root, and the `assets/` folder at `assets/`, from any static HTTP server that answers Range requests.
+   The server must serve every file `assets/verity/manifest.json` lists: the page stops loading at the first one it
+   is refused (`verity-assets` lists no dotfiles, so a rule that denies those is fine).
+   The page's `verity-version.json` and the assets' `verity/manifest-id.json` must be served uncached
+   (`Cache-Control: no-cache`, or no caching header at all; never a long `max-age`): an open page reads them every
+   few minutes to learn that the site was deployed again, and then suggests a reload. A deploy of either the page
+   or the data changes them. `verity-assets` writes `manifest-id.json` with the manifest (also with
+   `--manifest-only`); a data folder made before 1.3.1 has none, and its pages then notice only a new page build.
    Optional extras:
    - a server that sends `FILE.br` or `FILE.gz` for the matching `Accept-Encoding` saves most of the download;
    - a server that accepts `POST crash-log` receives the page's crash reports.
@@ -119,6 +134,42 @@ name under it, refused by every build). It keeps no test hooks. Everything else 
    setups on this machine: an https page under its own host name (mapped to 127.0.0.1 in the browser) entering the
    game over the server's own wss listener, and through a TLS proxy at `/game`.
 
+## List the server on the SLN
+
+The Server Link Network (https://apollo-games.com/SLN/sln.php/) is the community list of Endless Online servers. A
+server joins it by checking in; nothing is listed until it does, and EO Verity never checks in unless told to.
+
+1. Read the SLN's rules (https://apollo-games.com/SLN/sln.php/info): the name is the server's name alone, the site is
+   a web site and not a client download, nothing is falsified, and bots must be marked.
+2. Give the server a host name that resolves to it, and open its TCP port to the internet: the SLN checks each
+   check-in by connecting to the game port, and lists the players it reads there. The browser's WebSocket listener
+   is not enough; `[network] tcp_enabled` must be on.
+3. Add an `[sln]` section to `config/verity.ini` ([docs/server/CONFIG.md](server/CONFIG.md), "[sln]"):
+
+   ```
+   [sln]
+   enabled = on
+   host = game.example.org
+   name = Example Online
+   site = https://example.org/
+   clienturl = https://play.example.org/
+   zone = Test
+   ```
+
+   `zone = Test` lists a server that is public but mostly for testing; leave it out for the Public zone.
+4. If accounts on the server are played by programs (bots), mark them with `bot_accounts`, a regular expression the
+   whole account name must match (`bot_accounts = vb[0-9]+`). The SLN then leaves their characters out of its player
+   count; players in the game still see them.
+5. Start the server. The log says `sln: on (...)`, then one line per reply: `sln: (200) check-in accepted` and
+   `sln: next check-in in 600 s` when all is well. A `(4xx) configuration error` names the setting to fix (a 401 url
+   drops the site from the next check-ins); `(500) SLN error: ...` usually means the host name does not resolve to
+   the server's address; a `(300) warning` names a value the SLN changed (the name, the site or the period), which
+   the server uses from the next check-in. Each check-in runs on a thread of its own, so a slow or dead SLN never
+   holds the game.
+
+The list shows the software as EO Verity and the version from the VERSION file. The SLN's software catalogue links
+the software names it knows; ask the SLN's operator to add EO Verity if it is not linked yet.
+
 ## Operator configuration
 
 - **Server.** `config/verity.ini` covers:
@@ -126,7 +177,8 @@ name under it, refused by every build). It keeps no test hooks. Everything else 
   - `wss://` with a certificate, and proxies;
   - MariaDB/MySQL instead of SQLite;
   - password hashing: read [Security](server/CONFIG.md#security) before a server goes public;
-  - the seamless reconnect's window.
+  - the seamless reconnect's window;
+  - the SLN listing (`[sln]`, above).
 
   Every key has a default and can also come from the environment (`VERITY_NETWORK_WS_PORT=8080`,
   `VERITY_DB_PASSWORD=...`). See [docs/server/CONFIG.md](server/CONFIG.md), and
@@ -161,9 +213,9 @@ next load.
   reached directly, or the path a reverse proxy forwards (`"/game"`), which is also the server's `ws_path`. It is `/`
   followed by letters, digits, `-`, `.`, `_`, `~` and `%XX`, with single slashes. The scheme is not a setting: it
   follows the page (https: `wss://`).
-- `fixes`: the 0.3.29K client's opt-in fixes, each `true` or `false`, all `false` when left out (the original's
-  behaviour, its faults included). The 0.0.28 client has none of these and ignores the section. The extended preset
-  (below) turns them all on.
+- `fixes`: the clients' opt-in fixes, each `true` or `false`, all `false` when left out (the original's behaviour,
+  its faults included). All but `systemTabWrap` and `warpClosesQuestDialog` are the 0.3.29K client's; the 0.0.28
+  client ignores them. The extended preset (below) turns them all on.
   - `npcBalloonQueue`: an npc that speaks while its balloon shows no longer ends in a fault (our 0.3.29L build).
   - `spellPopupGuard`: a discover spell at an npc missing from the npc file shows no popup instead of a fault (0.3.29L).
   - `discoverSpellTarget`: discover spells take a target and show the npc's weakness (0.3.29L).
@@ -171,9 +223,15 @@ next load.
     F1 to F8 the second row (0.3.29M).
   - `spellIconUntilCast`: the armed-spell icon on the map stays until the spell is cast or dropped (a player's
     suggestion).
+  - `systemTabWrap`: the chat's system tab wraps a line too long for the panel (the admin's server stats, for one)
+    as the other tabs do, instead of running it under the scrollbar and off the panel (a player's report). Both
+    clients.
+  - `warpClosesQuestDialog`: a quest dialog open when a warp is accepted closes, as the shop and bank do, so a
+    later click on its link no longer drops the connection (the server's idle warp beside a quest npc). Both
+    clients.
 
   What each does with the setting off and on is in [client/ADAPTATIONS.md](client/ADAPTATIONS.md#the-0329k-tree)
-  (A030-A034).
+  (A030-A034, A042, A043).
 
 The shipped file is the one above. A missing file, one that is not JSON, or a value of the wrong type keeps the
 shipped value for what it got wrong and warns in the browser's console; the page always starts.
@@ -192,7 +250,10 @@ and why, is in the two ADAPTATIONS files ([server](server/ADAPTATIONS.md), [clie
 `presets/` for the site's two, the server packages' `presets/` for the server's). There are three:
 `presets/0.0.28`, `presets/0.3.29k` (the base 0.3.29K settings, pinned as 1.1.0 shipped them) and, from 1.2.0,
 `presets/0.3.29k-extended`: the base 0.3.29K settings with the client's fixes on (`fixes`, above) and the server's
-`[v03] show_others_tp = on` ([CONFIG.md](server/CONFIG.md#v03)), which shows other players' TP drains and recoveries.
+`[v03] show_others_tp = on` ([CONFIG.md](server/CONFIG.md#v03)), which shows other players' TP drains and
+recoveries, `[server] view_edge_updates = on` ([CONFIG.md](server/CONFIG.md#server)), so a player or an npc that
+leaves the view is not left drawn at its edge, and `[game] count_levelup_kills = on`
+([CONFIG.md](server/CONFIG.md#game)), so the kill that levels a player up counts toward a quest's kill step.
 Its steps are 0.3.29K's below, with its files in place of `presets/0.3.29k`'s.
 
 | File | Goes | What it sets |
@@ -206,7 +267,7 @@ not a file to replace. The 0.0.28 preset is 1.0.0's shipped settings: applying i
 
 ### 0.3.29K: the steps
 
-From the release packages (`eo-verity-VERSION-server-*`, `-web.zip`, `-tools-*`; [Releases](#releases)).
+From the release packages (`eo-verity-<version>-server-*`, `-web.zip`, `-tools-*`; [Releases](#releases)).
 Each step's source-build form follows it.
 
 1. **Server.** The same GameServer folder (the 0.0.28 one, with `logs/`: "Run") and the same programs. Put the lines
@@ -294,17 +355,17 @@ build/windows-tools/tools/release/verity-release   # from the repository's root,
 
 (the `windows-tools` preset builds it) builds and packs what an operator downloads:
 
-- `eo-verity-VERSION-server-windows-x64.zip`;
-- `eo-verity-VERSION-server-linux-x64.tar.gz` (built in Docker, `server/docker/Dockerfile` stage `release-bin`;
+- `eo-verity-<version>-server-windows-x64.zip`;
+- `eo-verity-<version>-server-linux-x64.tar.gz` (built in Docker, `server/docker/Dockerfile` stage `release-bin`;
   `--no-linux` without Docker);
-- `eo-verity-VERSION-web.zip` (the operator release: `site/` the 0.0.28 page, `site-0.3.29k/` the 0.3.29K one);
-- `eo-verity-VERSION-tools-windows-x64.zip` and `eo-verity-VERSION-tools-linux-x64.tar.gz` (the asset step and
+- `eo-verity-<version>-web.zip` (the operator release: `site/` the 0.0.28 page, `site-0.3.29k/` the 0.3.29K one);
+- `eo-verity-<version>-tools-windows-x64.zip` and `eo-verity-<version>-tools-linux-x64.tar.gz` (the asset step and
   the world tool, built for each system, below);
-- from 1.3.0, `eo-verity-VERSION-lxc-amd64.tar.xz` and `eo-verity-VERSION-lxc-incus-metadata.tar.xz`, the LXC
+- from 1.3.0, `eo-verity-<version>-lxc-amd64.tar.xz` and `eo-verity-<version>-lxc-incus-metadata.tar.xz`, the LXC
   container template for Proxmox VE and Incus (built in Docker, `server/lxc/Dockerfile`, from the Linux package's
   programs; `verity-release lxc` makes it alone; [docs/server/LXC.md](server/LXC.md));
-- from 1.3.0, the desktop clients `eo-verity-VERSION-client-windows-x86.zip` and
-  `eo-verity-VERSION-client-linux-x86.tar.gz` (both game versions; Linux's built in Docker, `client/docker`);
+- from 1.3.0, the desktop clients `eo-verity-<version>-client-windows-x86.zip` and
+  `eo-verity-<version>-client-linux-x86.tar.gz` (both game versions; Linux's built in Docker, `client/docker`);
 - `SHA256SUMS`.
 
 On macOS, `verity-release --macos` makes the macOS packages, for Apple Silicon: `server-macos-arm64.tar.gz`,

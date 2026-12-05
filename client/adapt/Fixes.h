@@ -1,5 +1,6 @@
-// The 0.3.29K client's opt-in fixes (docs/client/ADAPTATIONS.md, "The 0.3.29K tree"): what our 0.3.29L and 0.3.29M
-// builds fixed, and one change a player suggested, each its own setting. The site turns them on in verity-site.json's
+// The clients' opt-in fixes (docs/client/ADAPTATIONS.md, "The 0.3.29K tree"): what our 0.3.29L and 0.3.29M builds
+// fixed, and changes players asked for, each its own setting; all are 0.3.29K's but systemTabWrap and
+// warpClosesQuestDialog, which both clients have. The site turns them on in verity-site.json's
 // "fixes" section (verity-site.js; the page hands them over as Module.verityFixes before the game starts). Every fix
 // is off unless the site turns it on: off runs the original's path, and where that path was a fault in the
 // original, off raises the fault the original's runtime raised (Sysutils::EAccessViolation) at the same point,
@@ -19,6 +20,10 @@ enum class VerityFix {
     FkeySpellFallback,
     // spellIconUntilCast: the map's armed-spell icon stays until the spell is sent or dropped (A034).
     SpellIconUntilCast,
+    // systemTabWrap: the chat's system tab wraps a long line as the other tabs do (A042, ChatWrap.h). Both clients.
+    SystemTabWrap,
+    // warpClosesQuestDialog: a quest dialog open when a warp is accepted closes (A043, QuestWarp.h). Both clients.
+    WarpClosesQuestDialog,
 };
 
 // Whether the fix is on: the test override if one is set, else the page's setting, else off.

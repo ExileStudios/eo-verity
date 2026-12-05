@@ -308,6 +308,48 @@ TEST_F(Dbtool, TheAccountsRoundTripWithAndWithoutAHash)
     }
 }
 
+// A dump need not list a table's rows in key order (an operator's mysqldump of endless_db had 65518 rows out of
+// ident order, and verify said every one of them differed): verify matches rows by primary key, and still names a
+// changed row and a row on one side only.
+TEST_F(Dbtool, VerifyMatchesRowsByPrimaryKeyInAnyOrder)
+{
+    const std::string ordered = verity::tools::ReadFile(AccountsDump());
+    std::vector<std::string> inserts;
+    std::string head;
+    for (std::size_t at = 0; at < ordered.size();) {
+        const std::size_t end = std::min(ordered.find('\n', at), ordered.size());
+        const std::string line = ordered.substr(at, end - at + 1);
+        if (line.rfind("INSERT", 0) == 0) {
+            inserts.push_back(line);
+        } else {
+            head += line;
+        }
+        at = end + 1;
+    }
+    ASSERT_EQ(inserts.size(), 2U);
+    const fs::path dump = folder_ / "out-of-order.sql";
+    verity::tools::WriteFile(dump, head + inserts[1] + inserts[0]);
+    const fs::path db = folder_ / "out-of-order.sqlite";
+    Ok({"import", Utf8(dump), Utf8(db)});
+    const ToolRun same = Ok({"verify", Utf8(dump), Utf8(db)});
+    EXPECT_TRUE(Contains(same.out, "verify: OK")) << same.out;
+    EXPECT_TRUE(Contains(same.out, "dump 2, database 2, equal 2")) << same.out;
+    {
+        Database database(db, Database::Mode::ReadWrite);
+        database.PassMysqlFunctionsThrough();
+        database.Script("UPDATE endl_accounts SET realname = 'Someone Else' WHERE ident = 2;"
+                        "CREATE TEMP TABLE extra AS SELECT * FROM endl_accounts WHERE ident = 1;"
+                        "UPDATE extra SET ident = 7, account = 'extra';"
+                        "INSERT INTO endl_accounts SELECT * FROM extra;");
+    }
+    const ToolRun changed = Tool({"verify", Utf8(dump), Utf8(db)});
+    EXPECT_EQ(changed.code, 1) << changed.out;
+    EXPECT_TRUE(Contains(changed.out, "endl_accounts row ident 2 differs")) << changed.out;
+    EXPECT_TRUE(Contains(changed.out, "endl_accounts row ident 7 is not in the dump")) << changed.out;
+    EXPECT_FALSE(Contains(changed.out, "ident 1 ")) << changed.out;
+    EXPECT_TRUE(Contains(changed.out, "verify: 2 rows differ")) << changed.out;
+}
+
 TEST_F(Dbtool, TheResumeTokensImportAndTheExportLeavesThemOut)
 {
     const fs::path accounts = AccountsDump();

@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -696,8 +697,9 @@ TEST(ReleasePresets, TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120)
         EXPECT_TRUE(value.kind == tools::JsonValue::Kind::Bool && value.boolean) << name;
         on.push_back(name);
     }
-    EXPECT_EQ(on, (std::vector<std::string>{"npcBalloonQueue", "spellPopupGuard", "discoverSpellTarget",
-                                            "fkeySpellFallback", "spellIconUntilCast"}));
+    EXPECT_EQ(
+        on, (std::vector<std::string>{"npcBalloonQueue", "spellPopupGuard", "discoverSpellTarget", "fkeySpellFallback",
+                                      "spellIconUntilCast", "systemTabWrap", "warpClosesQuestDialog"}));
     tools::JsonValue rest = tools::JsonValue::Object();
     for (const auto& [key, value] : site.members) {
         if (key != "fixes") {
@@ -708,6 +710,7 @@ TEST(ReleasePresets, TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120)
     sorted.sortKeys = true;
     EXPECT_EQ(tools::WriteJson(rest, sorted), tools::WriteJson(baseSite, sorted));
     EXPECT_NE(tools::ReadFile(extended / "README.txt").find("show_others_tp"), std::string::npos);
+    EXPECT_NE(tools::ReadFile(extended / "README.txt").find("view_edge_updates"), std::string::npos);
     // A 1.1.0 package is complete without the extended preset; a 1.2.0 one is not.
     for (const auto& [key, files, added] : std::vector<std::tuple<std::string, Files, std::vector<std::string>>>{
              {"web", Web(), WebPresets1_2()},
@@ -1259,6 +1262,156 @@ TEST(ReleaseVersion, OneVersionEverywhere)
             break;
         }
     }
+}
+
+// The first line of a command block that downloads a release from GitHub: the newest release's version, looked up
+// by a shell or by PowerShell. The line after it pins a release in a comment (kPin, then a pinned line).
+constexpr std::string_view kShellLookup =
+    R"x(VERSION=$(curl -fsSL https://api.github.com/repos/ExileStudios/eo-verity/releases/latest)x"
+    R"x( | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p'))x";
+constexpr std::string_view kPowerShellLookup =
+    R"x($VERSION = (Invoke-RestMethod https://api.github.com/repos/ExileStudios/eo-verity/releases/latest))x"
+    R"x(.tag_name.TrimStart('v'))x";
+constexpr std::string_view kPin = "# or pin a release: ";
+constexpr std::string_view kDownload = "github.com/ExileStudios/eo-verity/releases/download/";
+
+bool IsLookup(std::string_view line)
+{
+    return line.starts_with("VERSION=$(") || line.starts_with("$VERSION = (");
+}
+
+// The version a pinned line names (`VERSION=1.3.0` in a shell, `$VERSION = "1.3.0"` in PowerShell, either alone or
+// after kPin); nothing for any other line.
+std::optional<std::string> PinnedVersion(std::string_view line)
+{
+    if (line.starts_with(kPin)) {
+        line.remove_prefix(kPin.size());
+    }
+    if (line.starts_with("VERSION=") && !IsLookup(line)) {
+        return std::string(line.substr(8));
+    }
+    if (line.starts_with("$VERSION = \"") && line.ends_with("\"") && line.size() > 13) {
+        return std::string(line.substr(12, line.size() - 13));
+    }
+    return std::nullopt;
+}
+
+// The command blocks' version lines under `root`: every .md file in docs/ and each tools/release/*/QUICKSTART.md.
+// A problem is: a pinned line that names another version than `version`; a lookup line not exactly kShellLookup or
+// kPowerShellLookup; a block that downloads from GitHub without a lookup as its first line and a pin comment as its
+// second (a block that only unpacks a file the reader has may pin with a plain line); a file name still written with
+// the old `VERSION` placeholder. `lines` counts the pinned lines found.
+Problems DocVersionProblems(const fs::path& root, const std::string& version, int& lines)
+{
+    std::vector<fs::path> files;
+    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(root / "docs")) {
+        if (entry.is_regular_file() && entry.path().extension() == ".md") {
+            files.push_back(entry.path());
+        }
+    }
+    for (const fs::directory_entry& entry : fs::directory_iterator(root / "tools" / "release")) {
+        if (entry.is_directory() && fs::is_regular_file(entry.path() / "QUICKSTART.md")) {
+            files.push_back(entry.path() / "QUICKSTART.md");
+        }
+    }
+    std::sort(files.begin(), files.end());
+    Problems problems;
+    lines = 0;
+    for (const fs::path& file : files) {
+        const std::string name = fs::relative(file, root).generic_string();
+        int number = 0;
+        int opened = 0;
+        std::vector<std::string> block;
+        for (const std::string& raw : tools::SplitLines(tools::ReadFile(file))) {
+            ++number;
+            const std::string line = tools::StripBlanks(raw);
+            const std::string where = name + ":" + std::to_string(number);
+            if (line.starts_with("```")) {
+                if (opened == 0) {
+                    opened = number;
+                    block.clear();
+                    continue;
+                }
+                const bool downloads = std::any_of(block.begin(), block.end(), [](const std::string& text) {
+                    return text.find(kDownload) != std::string::npos;
+                });
+                if (downloads && (block.size() < 2 || !IsLookup(block[0]) || !block[1].starts_with(kPin) ||
+                                  !PinnedVersion(block[1]))) {
+                    problems.push_back(name + ":" + std::to_string(opened) +
+                                       ": a block that downloads from GitHub does not open with the latest-release "
+                                       "lookup and its pinned release");
+                }
+                opened = 0;
+                continue;
+            }
+            if (opened != 0) {
+                block.push_back(line);
+            }
+            if (line.find("eo-verity-VERSION") != std::string::npos || line.find("/vVERSION/") != std::string::npos) {
+                problems.push_back(where + ": a file name with the VERSION placeholder: " + line);
+            }
+            if (IsLookup(line) && line != kShellLookup && line != kPowerShellLookup) {
+                problems.push_back(where + ": not the latest-release lookup: " + line);
+            }
+            if (const std::optional<std::string> pinned = PinnedVersion(line)) {
+                ++lines;
+                if (*pinned != version) {
+                    problems.push_back(where + ": " + line + " is not VERSION's " + version);
+                }
+            }
+        }
+    }
+    return problems;
+}
+
+std::string Lines(const Problems& problems)
+{
+    std::string text;
+    for (const std::string& problem : problems) {
+        text += problem + "\n";
+    }
+    return text;
+}
+
+TEST(ReleaseVersion, TheDocsCommandsNameVERSION)
+{
+    const std::string version = Version(Layout(Repo()));
+    int lines = 0;
+    const Problems problems = DocVersionProblems(Repo(), version, lines);
+    EXPECT_TRUE(problems.empty()) << Lines(problems);
+    EXPECT_GT(lines, 0) << "no VERSION= line in docs/ or tools/release/*/QUICKSTART.md";
+}
+
+TEST(ReleaseVersion, ADocsVersionLineThatIsNotVERSIONIsNamed)
+{
+    const std::string download = "https://github.com/ExileStudios/eo-verity/releases/download/v$VERSION/x.tar.xz\n";
+    Folder folder;
+    folder.write("docs/server/A.md", "```\n" + std::string(kShellLookup) +
+                                         "\n# or pin a release: VERSION=1.2.3\nwget " + download + "```\n");
+    folder.write("docs/B.md", "```\nVERSION=1.2.2\ntar xzf eo-verity-$VERSION-x.tar.gz\n```\n");
+    folder.write("docs/C.md", "```\nVERSION=1.2.3\nwget " + download + "```\n");
+    folder.write("docs/D.md",
+                 "```\nVERSION=$(curl https://api.github.com/repos/ExileStudios/eo-verity/releases/latest)\n"
+                 "# or pin a release: VERSION=1.2.3\nwget " +
+                     download + "```\n");
+    folder.write("tools/release/lxc/QUICKSTART.md", "   ```powershell\n   " + std::string(kPowerShellLookup) +
+                                                        "\n   # or pin a release: $VERSION = \"1.2.4\"\n"
+                                                        "   Invoke-WebRequest " +
+                                                        download + "   ```\n");
+    folder.write("tools/release/web/QUICKSTART.md", "tar xzf eo-verity-VERSION-web.zip\n");
+    int lines = 0;
+    const Problems problems = DocVersionProblems(folder.path(), Ver(), lines);
+    EXPECT_EQ(lines, 5);
+    ASSERT_EQ(problems.size(), 5u) << Lines(problems);
+    EXPECT_EQ(problems[0], "docs/B.md:2: VERSION=1.2.2 is not VERSION's 1.2.3");
+    EXPECT_EQ(problems[1], "docs/C.md:1: a block that downloads from GitHub does not open with the latest-release "
+                           "lookup and its pinned release");
+    EXPECT_EQ(problems[2], "docs/D.md:2: not the latest-release lookup: VERSION=$(curl "
+                           "https://api.github.com/repos/ExileStudios/eo-verity/releases/latest)");
+    EXPECT_EQ(problems[3],
+              "tools/release/lxc/QUICKSTART.md:3: # or pin a release: $VERSION = \"1.2.4\" is not VERSION's 1.2.3");
+    EXPECT_NE(problems[4].find("tools/release/web/QUICKSTART.md:1: a file name with the VERSION placeholder"),
+              std::string::npos);
 }
 
 TEST(ReleaseVersion, VersionsCompareAsNumbers)

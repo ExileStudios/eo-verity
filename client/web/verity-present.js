@@ -288,6 +288,20 @@
     stats.backdropMs += performance.now() - started;
   }
 
+  // A reading of the page's clock (an animation frame's time, performance.now()): Module.verityClockStep is the least
+  // change seen between two readings in a row, after Module.verityClockReads readings. A fine clock soon shows a step
+  // of under a millisecond; one clamped to steps of 16.67 ms or 100 ms never does. The game's draws read it too.
+  function verityClockRead(t) {
+    const last = Module.verityClockLast;
+    if (typeof last === 'number' && t !== last) {
+      const step = Math.abs(t - last);
+      if (!(Module.verityClockStep <= step)) Module.verityClockStep = step;
+    }
+    Module.verityClockLast = t;
+    Module.verityClockReads = (Module.verityClockReads || 0) + 1;
+  }
+  self.verityClockRead = verityClockRead;
+
   function frame(now) {
     requestAnimationFrame(frame);
     if (lastFrameAt) {
@@ -296,6 +310,16 @@
     }
     lastFrameAt = now;
     if (!presenting) return;
+    // The refresh a frame the game draws from now on reaches the screen one refresh after: Modern draws each frame at
+    // this time, whenever in the refresh it is drawn (client/adapt/DrawRate.cpp, VerityFrameMs). The refreshes are
+    // counted, and the clock's step read (Module.verityClockStep, the least change seen between two readings): a
+    // coarse clock (Firefox's privacy.resistFingerprinting) times them by their count instead (VerityRefreshCadence).
+    if (self.Module) {
+      Module.verityRefreshAt = now;
+      Module.verityRefreshCount = (Module.verityRefreshCount || 0) + 1;
+      verityClockRead(now);
+      verityClockRead(performance.now());
+    }
     const made = self.Module && Module.verityFrame;
     if (made && made.serial !== serial) {
       if (serial) stats.dropped += made.serial - serial - 1;
@@ -384,9 +408,9 @@
     show(fit(area));
     // No letterbox space holds the corner bar (the picture fills the area: exactly 800 x 600, a phone): the game is
     // fitted again beside a strip kept for the bar, on top or on the right, whichever leaves the larger picture.
-    if (!placeBar()) {
+    if (!placeBar(true)) {
       show(barStrips(area).map((strip) => fit(strip, false)).reduce(larger));
-      placeBar();
+      placeBar(true);
     }
     publish();
   }
@@ -419,20 +443,21 @@
   // pixels. window.verityRegions() returns the latest; the verity-layout event (detail: the layout, with these as
   // detail.regions) follows every change; and :root carries --verity-game-* and --verity-bar-* (left, top, width,
   // height, in px) for CSS. On a touch screen the bar keeps out of the side bands whenever a band above or below the
-  // picture holds it; otherwise it takes the top corner of the right band (regions.bar says where); and
+  // picture holds it; otherwise it takes the top corner of a side band, the right one unless the controls fit better
+  // with the left (placeBar; regions.bar says where); and
   // regions.controls holds the touch controls' two bands (controlBands, below).
   let regions = null;
   function box(left, top, width, height) {
     return { left, top, width: Math.max(0, width), height: Math.max(0, height), right: left + Math.max(0, width),
       bottom: top + Math.max(0, height) };
   }
-  function publish() {
+  // The regions with the bar where `shown` (its rectangle) says.
+  function regionsFor(shown) {
     const area = visibleArea();
     const game = box(layout.left, layout.top + layout.lift, layout.cssWidth, layout.cssHeight);
-    const shown = overlay.getBoundingClientRect();
     const right = area.left + area.width;
     const bottom = area.top + area.height;
-    regions = {
+    const found = {
       area: box(area.left, area.top, area.width, area.height), game,
       bar: box(shown.left, shown.top, shown.width, shown.height),
       left: box(area.left, area.top, game.left - area.left, area.height),
@@ -440,7 +465,11 @@
       top: box(area.left, area.top, area.width, game.top - area.top),
       bottom: box(area.left, game.bottom, area.width, bottom - game.bottom),
     };
-    regions.controls = controlBands(regions);
+    found.controls = controlBands(found);
+    return found;
+  }
+  function publish() {
+    regions = regionsFor(overlay.getBoundingClientRect());
     layout.regions = regions;
     const style = document.documentElement.style;
     for (const [name, rect] of [['game', regions.game], ['bar', regions.bar]]) {
@@ -456,24 +485,26 @@
   // or the left and right halves of the band below it (CONTROLS_PX, fit above); less the corner bar where it sits
   // in one (the part of the band above or below the bar, whichever is taller). align: where the controls go in their
   // bands, 'center' beside the picture, 'top' below it (right under the picture). Beside the picture each band is
-  // also cut to the same height above and below the picture's middle, so the pad and the buttons centre on the picture
-  // even where the corner bar takes the top of the right band.
+  // also cut to the same height above and below the picture's middle (middle), so the pad and the buttons centre on
+  // the picture even where the corner bar takes the top of the right band; room holds the bands uncut, for a part the
+  // cut band is too short for (verity-controls.js puts it as near the middle as the whole band lets it). Below the
+  // picture room is the same two bands.
   function controlBands(found) {
     if (!TOUCH || !layout.controls) return null;
     let { left, right } = found;
     if (layout.controls === 'below') {
       const { bottom } = found;
-      left = box(bottom.left, bottom.top, bottom.width / 2, bottom.height);
-      right = box(bottom.left + bottom.width / 2, bottom.top, bottom.width / 2, bottom.height);
-      return { left: clearOfBar(left, found.bar), right: clearOfBar(right, found.bar), align: 'top' };
+      left = clearOfBar(box(bottom.left, bottom.top, bottom.width / 2, bottom.height), found.bar);
+      right = clearOfBar(box(bottom.left + bottom.width / 2, bottom.top, bottom.width / 2, bottom.height), found.bar);
+      return { left, right, room: { left, right }, align: 'top' };
     }
     const middle = found.game.top + found.game.height / 2;
     const centred = (band) => {
       const half = Math.max(0, Math.min(middle - band.top, band.bottom - middle));
       return box(band.left, middle - half, band.width, 2 * half);
     };
-    return { left: centred(clearOfBar(left, found.bar)), right: centred(clearOfBar(right, found.bar)),
-      align: 'center' };
+    const room = { left: clearOfBar(left, found.bar), right: clearOfBar(right, found.bar) };
+    return { left: centred(room.left), right: centred(room.right), room, middle, align: 'center' };
   }
   function clearOfBar(band, bar) {
     const overlaps = bar.width > 0 && bar.left < band.right && bar.right > band.left && bar.top < band.bottom
@@ -564,12 +595,20 @@
   // inside the visible area. A short screen (a phone on its side) tries the side margins first, then everything again
   // with compact buttons; columns wrap to fit the height. Returns false when no place is clear (apply then keeps a
   // strip for it; while an on-screen keyboard lifts the game, the bar stays in its first place until the refit).
+  // On a touch screen with the controls beside the picture, the bar takes a band of theirs: of the clear places, the
+  // one where the controls fit best (window.verityControls.score, verity-controls.js), the first on a tie. On a phone
+  // on its side with the address bar shown (about 277 CSS px tall) the right band less the bar cannot hold 0.3.29K's
+  // four rows of buttons, while the left band less the bar still holds the pad: the bar goes to the top left there.
+  // The place is chosen again only for a new fit (choose: apply) or new controls (the verity-controls-changed event);
+  // otherwise (the bar's size changing, the keyboard) the bar keeps its place while it is clear there.
   const ROW_TOP = { flexDirection: 'row', top: '8px', right: '8px', left: 'auto', bottom: 'auto' };
+  const ROW_TOP_LEFT = { flexDirection: 'row', top: '8px', left: '8px', right: 'auto', bottom: 'auto' };
   const RIGHT = { flexDirection: 'column', top: '8px', right: '8px', left: 'auto', bottom: 'auto' };
   const LEFT = { flexDirection: 'column', top: '8px', left: '8px', right: 'auto', bottom: 'auto' };
   const ROW_BOTTOM = { flexDirection: 'row', bottom: '8px', right: '8px', left: 'auto', top: 'auto' };
   const SHORT_BELOW = 480; // CSS pixels of visible height
-  function placeBar() {
+  let barPlace = null; // the place chosen beside the touch controls: { place, compact }
+  function placeBar(choose = false) {
     if (!layout) return true;
     const area = visibleArea();
     const top = layout.top + layout.lift;
@@ -582,12 +621,34 @@
       : fitted && fitted.height < SHORT_BELOW ? [RIGHT, LEFT, ROW_TOP, ROW_BOTTOM]
         : [ROW_TOP, RIGHT, LEFT, ROW_BOTTOM];
     const maxHeight = `${Math.max(0, area.height - 16)}px`;
-    for (const compact of [false, true]) {
+    const put = ({ place, compact }) => {
       overlay.classList.toggle('compact', compact);
+      Object.assign(overlay.style, place, { maxHeight: place.flexDirection === 'column' ? maxHeight : 'none',
+        marginTop: place.top === 'auto' ? '0' : `${area.top}px` });
+      return clear(overlay.getBoundingClientRect());
+    };
+    const controls = TOUCH && layout.controls === 'sides' ? window.verityControls : null;
+    if (controls) {
+      if (!choose && barPlace && put(barPlace)) return true;
+      let best = null;
+      for (const compact of [false, true]) {
+        for (const place of [ROW_TOP, ROW_BOTTOM, ROW_TOP_LEFT, RIGHT, LEFT]) {
+          if (!put({ place, compact })) continue;
+          const score = controls.score(regionsFor(overlay.getBoundingClientRect()).controls);
+          if (!best || score > best.score) best = { place, compact, score };
+        }
+      }
+      if (best) {
+        // Kept when chosen for the fit; a place found only while the bar is larger (the window menu open) is not, so
+        // the bar goes back to the chosen place when it is small again.
+        if (choose || !barPlace) barPlace = best;
+        put(best);
+        return true;
+      }
+    }
+    for (const compact of [false, true]) {
       for (const place of places) {
-        Object.assign(overlay.style, place, { maxHeight: place.flexDirection === 'column' ? maxHeight : 'none',
-          marginTop: place.top === 'auto' ? '0' : `${area.top}px` });
-        if (clear(overlay.getBoundingClientRect())) return true;
+        if (put({ place, compact })) return true;
       }
     }
     overlay.classList.remove('compact');
@@ -607,6 +668,12 @@
   }
   addEventListener('resize', refit);
   addEventListener('orientationchange', refit);
+  // The touch controls changed what they need (0.3.29K's More page added): the bar's place chosen again.
+  addEventListener('verity-controls-changed', () => {
+    if (!layout) return;
+    if (!placeBar(true) && !keyboardUp) apply(fitted ?? visibleArea());
+    else publish();
+  });
   if (window.visualViewport) {
     visualViewport.addEventListener('resize', refit);
     visualViewport.addEventListener('scroll', refit);

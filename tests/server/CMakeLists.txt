@@ -42,6 +42,10 @@ if(TARGET verity_vcl)
         security/password_test.cpp
         resume/resume_test.cpp
         versions/versions_test.cpp
+        maps/warp_levels_test.cpp
+        arenas/arena_file_test.cpp
+        arenas/built_in_test.cpp
+        sln/sln_test.cpp
         app/no_dialogs_test.cpp
         app/presets_test.cpp
         app/log_text_test.cpp
@@ -49,7 +53,8 @@ if(TARGET verity_vcl)
     target_link_libraries(server_tests PRIVATE verity_vcl verity_schema verity_toollib GTest::gtest GTest::gtest_main)
     target_compile_definitions(server_tests PRIVATE
         VERITY_EXAMPLE_INI="${PROJECT_SOURCE_DIR}/server/config/verity.example.ini"
-        VERITY_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")
+        VERITY_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets"
+        VERITY_ARENA_FIXTURES="${PROJECT_SOURCE_DIR}/tests/fixtures/arenas")
     verity_strict_warnings(server_tests)
     verity_semantics(server_tests)
     if(MSVC)
@@ -88,7 +93,7 @@ if(TARGET verity_vcl)
     # built as the units are (legacy warnings: they include the units' headers).
     add_executable(game_tests game/uninit_test.cpp game/idtable_test.cpp game/console_test.cpp game/zeroed_heap_test.cpp
         game/chest_test.cpp game/stdio_test.cpp game/missing_pub_test.cpp game/tile_spec_test.cpp
-        game/banned_test.cpp game/import_boards_test.cpp
+        game/banned_test.cpp game/import_boards_test.cpp game/quest_counters_test.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/Console.cpp ${PROJECT_SOURCE_DIR}/server/src/app/TestHooks.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/ZeroedHeap.cpp
         $<TARGET_OBJECTS:verity_test_no_dialogs>)
@@ -109,9 +114,10 @@ if(TARGET verity_vcl)
     # The whole server in the test process (world/World.h): the game's rules driven through its packets, with no
     # listener, port, game data or other process. The developer suite's core (docs/server/BUILD.md).
     add_executable(world_tests world/World.cpp world/WorldData.cpp world/Protocol.cpp world/Flows.cpp world/Game.cpp
-        world/account_test.cpp world/db_error_test.cpp world/game_test.cpp world/v03_game_test.cpp world/v03_create_test.cpp world/v03_player_test.cpp world/v03_items_test.cpp world/v03_screen_test.cpp world/v03_shop_test.cpp world/v03_lookup_test.cpp world/quirks_test.cpp world/v03_tp_test.cpp world/activity_test.cpp
-        world/logtext_test.cpp
-        world/import_login_test.cpp world/import_quest_test.cpp
+        world/account_test.cpp world/db_error_test.cpp world/game_test.cpp world/v03_game_test.cpp world/v03_create_test.cpp world/v03_player_test.cpp world/v03_items_test.cpp world/v03_screen_test.cpp world/v03_shop_test.cpp world/v03_lookup_test.cpp world/quirks_test.cpp world/v03_tp_test.cpp world/activity_test.cpp world/viewedge_test.cpp world/sln_test.cpp
+        world/logtext_test.cpp world/warp_levels_test.cpp world/arenas_test.cpp world/home_scroll_test.cpp
+        world/client_maps_test.cpp world/levelup_kill_test.cpp world/respawn_hp_test.cpp
+        world/import_login_test.cpp world/import_quest_test.cpp world/login_work_test.cpp world/double_login_test.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/MainFormLoader.cpp ${PROJECT_SOURCE_DIR}/server/src/app/TestHooks.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/ZeroedHeap.cpp
         $<TARGET_OBJECTS:verity_test_no_dialogs>)
@@ -120,7 +126,8 @@ if(TARGET verity_vcl)
     target_link_libraries(world_tests PRIVATE verity_game verity_vcl verity_schema verity_import GTest::gtest
         GTest::gtest_main)
     target_compile_definitions(world_tests PRIVATE
-        VERITY_QUEST_FIXTURES="${PROJECT_SOURCE_DIR}/tests/fixtures/import/quests")
+        VERITY_QUEST_FIXTURES="${PROJECT_SOURCE_DIR}/tests/fixtures/import/quests"
+        VERITY_ARENA_FIXTURES="${PROJECT_SOURCE_DIR}/tests/fixtures/arenas")
     verity_legacy_warnings(world_tests)
     verity_semantics(world_tests)
     if(MSVC)

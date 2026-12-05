@@ -40,7 +40,7 @@ set(VERITY_GAME_TEST_HEAP "${CMAKE_CURRENT_LIST_DIR}/../../platform/src/legacy/H
 if(TARGET verity_game)
     add_executable(client_game_tests $<TARGET_OBJECTS:client_tests_main> $<TARGET_OBJECTS:client_tests_no_dialogs>
         game/SweepTest.cpp game/DrawRateTest.cpp game/HunkTest.cpp game/PacketTest.cpp game/PubTest.cpp
-        game/ConfigTest.cpp ${VERITY_GAME_TEST_HEAP})
+        game/ChatWrapTest.cpp game/ConfigTest.cpp game/QuestWarpTest.cpp ${VERITY_GAME_TEST_HEAP})
     target_compile_definitions(client_game_tests PRIVATE VERITY_PRESETS_DIR="${CMAKE_CURRENT_LIST_DIR}/../../presets")
     target_link_libraries(client_game_tests PRIVATE verity_game compat::vcl verity_platform_legacy verity_doctest)
     verity_client_legacy_options(client_game_tests)
@@ -58,7 +58,7 @@ if(TARGET verity_game_0329k)
     add_executable(client_game_tests_0329k $<TARGET_OBJECTS:client_tests_main>
         $<TARGET_OBJECTS:client_tests_no_dialogs> game/DrawRateTest.cpp game/ConfigTest03.cpp game/ClockTest03.cpp
         game/MenuTest03.cpp game/PacketTest.cpp game/PubTest.cpp game/HunkTest03.cpp game/FixesTest03.cpp
-        game/PointerWidthTest03.cpp
+        game/PointerWidthTest03.cpp game/ChatWrapTest.cpp game/QuestWarpTest.cpp
         ${VERITY_GAME_TEST_HEAP})
     target_compile_definitions(client_game_tests_0329k PRIVATE
         VERITY_PRESETS_DIR="${CMAKE_CURRENT_LIST_DIR}/../../presets")

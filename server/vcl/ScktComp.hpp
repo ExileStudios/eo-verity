@@ -69,6 +69,8 @@ public:
         bool closedByPeer = false;  // the client closed it (end of stream, or a WebSocket close)
         int socketError = 0;        // the first socket error (a client's reset)
         bool heldForResume = false; // its resume token is held for the window
+        std::string packet;         // the family and action of the packet being handled ("" before they are read)
+        std::string droppedFor;     // the server closed it while handling this packet
     };
     Activity& activity() { return activity_; }
     const Activity& activity() const { return activity_; }

@@ -1,0 +1,16 @@
+# A-WARPLEVELS, [game] ignore_warp_levels = on. After k-enter-game.steps, for heroine seeded by warp-level.seed.json:
+# level 0, on map 5 at 85,45 facing right, beside the warp at 86,45 that the map gives level 7 (to map 7). Run with
+# --server-reuse --server-setting game.clients=0.3.29 --server-setting game.ignore_warp_levels=on.
+# The server served map 5 with its levels cleared and a changed id, so K downloaded it at login; its own level check
+# (Ctrl_game.cpp, from that file) lets the step go out, and the server's takes it through the warp.
+
+ingame
+wait:1000
+shot:beside-warp
+
+key:ArrowRight@600
+packet:out OP_MOVE
+packet:in OP_MAP AC_REQUEST@15
+packet:in OP_MAP AC_UPDATE@30
+wait:2000
+shot:through-warp

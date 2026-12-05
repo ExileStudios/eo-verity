@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "Configuration.h"
+#include "WindowScale.h"
 #include <io.h>
 #include <Classes.hpp>
 #include <Forms.hpp>
@@ -612,6 +613,7 @@ bool Config::LoadSettings()
         scale = 1;
     if (scale > 4)
         scale = 4;
+    scale = VerityWindowScale(scale); // verity: always 1 in the browser, whose page sizes the frame (A041)
     if (minimap_mode < MinimapMode_Toggled)
         minimap_mode = 0;
     if (minimap_mode > MinimapMode_Radar)

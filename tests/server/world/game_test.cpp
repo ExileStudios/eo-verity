@@ -3,6 +3,7 @@
 #include "world/Game.h"
 #include "world/Protocol.h"
 
+#include "MainForm.h"
 #include "Packets.h"
 #include "Playercommand.h"
 
@@ -165,6 +166,22 @@ TEST(WorldBossBars, OffSendsNoBar)
     }
     EXPECT_GT(answered, 0);
     EXPECT_EQ(bars, 0);
+}
+
+// A-UNINIT-4: the constructor's first ping compares each new value with the last three, which the original never set
+// (the zeroed heap's 0); every packet's sequence is then checked against them (Packets.cpp's "one of the last three").
+// The zeroed operator new hides a missing set; valgrind, whose operator new replaces it, shows both reads before the
+// fix.
+TEST(WorldUninit, ThePingHistoryStartsAtZeroAndAPacketIsCheckedAgainstIt)
+{
+    World world(World::Options{});
+    const Packets& server = *world.gui().server_ctrl;
+    EXPECT_GE(server.ping_history[0], 10);
+    EXPECT_LE(server.ping_history[0], 211);
+    EXPECT_EQ(server.ping_history[1], 0);
+    EXPECT_EQ(server.ping_history[2], 0);
+    InGame p = Join(world, "ping", {{"nav_x", "3"}, {"nav_y", "2"}});
+    EXPECT_EQ(Refresh(world, p).x, 3) << "the refresh's sequence was one of the last three";
 }
 
 } // namespace

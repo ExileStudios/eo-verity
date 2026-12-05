@@ -13,6 +13,7 @@
 //   pub/dtd001.edf      drops.ini; odds as DropRateMode 3 gives them: one roll, at most one drop, in proportion
 //   pub/din001.eid      home.ini; the default inn is record 0; an inn's record is its innkeeper's vendor id - 1
 //   pub/ttd001.etf      etheos's speech.ini: each NPC's chance and phrases (empty for EOSERV, which has no npc talk)
+//   pub/dta001.eaf      arenas.ini (A-ARENAS; Arenas.cpp): none when the arenas are the original's built-in set
 //   config/news.ini     news.txt's news lines (its first line is the welcome message: joinmessage)
 //   import/world-map.json, import/server.ini.proposed   for the database import, and the operator
 //   client-overlay/     the client pubs and maps again, byte for byte, for the site (assets --overlay)
@@ -156,6 +157,43 @@ protected:
     void convertNews();
     void convertSpeech();
     void convertQuests();
+
+    // -- arenas (Arenas.cpp) --
+    // An arena as the source server runs it, its numbers as the source holds them, before the original's limits.
+    struct SourceArenaSpawn {
+        std::int64_t fromX = 0;
+        std::int64_t fromY = 0;
+        std::int64_t toX = 0;
+        std::int64_t toY = 0;
+    };
+    struct SourceArena {
+        std::int64_t map = 0;
+        bool active = true;
+        // The time between rounds: EOSERV and REOSERV count real time (realMs), which the import turns into the
+        // original's seconds at the new world's tick_ms (carryArenas); an arena file holds the original's seconds.
+        std::optional<double> realMs;
+        std::string realHow;        // how the source makes realMs, for the report ("rate 90 x 8 ticks of ..."), or ""
+        std::int64_t seconds = 0;   // the original's seconds, when there is no realMs
+        std::int64_t timeValue = 0; // the source's own number for the time (timeField), for value_clamped
+        std::int64_t block = 0;     // a round is held while this many or more fighters are inside
+        std::vector<SourceArenaSpawn> spawns;
+        std::string file;      // the source file, for its issues
+        std::string timeField; // the source's name for the time: "time", "rate", "spawn_time"
+        std::string timing;    // how the source's rounds differ from the original's (arena_timing_changed), or ""
+        std::string entry;     // how the source's entry differs (arena_entry_changed), or ""
+    };
+    // EOSERV's and etheos's arenas.ini; REOSERV's Arenas.ron (Reoserv.h).
+    virtual void convertArenas();
+    // The arenas as pub/dta001.eaf: what the new world's maps cannot hold is reported, and a set the server runs as
+    // its built-in one is not written.
+    void carryArenas(const std::vector<SourceArena>& arenas);
+    // An arena file the source already has (Data Studio's, as pub/dta001.eaf or serv_arenas.epf), `file` its name in
+    // the report: read as the server reads it, then copied as it is when the new world's maps hold it, else carried
+    // record by record (carryArenas). A file the server's reader refuses is source_unreadable.
+    void carryArenaFile(const std::filesystem::path& path, const std::string& file);
+    // The width and height of each map the new world loads (its maps/NNNNN.emf, as Mapcontrol.cpp LoadMap reads it).
+    std::map<std::int64_t, std::pair<std::int64_t, std::int64_t>> mapSizes() const;
+
     void finish();
     void reportBaseMaps();
     std::string proposedText() const;

@@ -1421,7 +1421,8 @@ Player * Players::FindByName(String name)
 {
     for (vector<Player *>::iterator it = players.begin(); it != players.end(); it++)
     {
-        if (LowerCase((*it)->name) == LowerCase(name))
+        // A-ADMINTARGET: one in the game; a connection still at the login has no name or map yet
+        if ((*it)->logged_in && LowerCase((*it)->name) == LowerCase(name))
             return *it;
     }
     return 0;
@@ -1505,4 +1506,5 @@ void Players::UpdatePeakOnline()
     }
     if (online_count > peak_online)
         peak_online = online_count;
+    verity::sln::PeakCounted(this); // A-SLN
 }

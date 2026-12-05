@@ -32,6 +32,7 @@
 //        | wait:ms | shot:name (the game's frame) | pageshot:name (the whole screen, the controls too) | eval:js
 //        | call:server-restart|server-crash|server-expire (lib/reconnect.mjs, on the server this run started)
 //        | osk:px (the screen made px shorter, as an on-screen keyboard leaves it; osk:0 gives the height back)
+//        | turn (the phone turned: the screen's width and height swap)
 //        | cpu (logs the main thread's busy share since the last cpu step) | throttle:N (Chrome's CPU throttling
 //        from here on: 4, 6 a slow phone; 1 none)
 //        | at[:seconds] (notes the own figure's tile once it stands, up to 10 s by default; test builds)
@@ -479,6 +480,12 @@ async function main() {
         fullHeight ??= height;
         await page.setViewportSize({ width, height: fullHeight - Number(value) });
         await page.waitForTimeout(500);
+      } else if (kind === 'turn') {
+        // The phone turned: the screen's width and height swap (an osk: step's shortening undone first).
+        const { width, height } = page.viewportSize();
+        await page.setViewportSize({ width: fullHeight ?? height, height: width });
+        fullHeight = null;
+        await page.waitForTimeout(800);
       } else if (kind === 'at') {
         const until = Date.now() + Number(value || WALKED_WAIT_S) * 1000;
         while (!(mark = await ownTile()) && Date.now() < until) {

@@ -41,6 +41,7 @@ void QuestCounters::Clear()
             }
         }
     }
+    closedir(dir_stream); // A-DIRCLOSE
 }
 
 // Loads a counter for every cache/quest<id>.chk file.
@@ -61,6 +62,7 @@ void QuestCounters::Load()
             }
         }
     }
+    closedir(dir_stream); // A-DIRCLOSE
     vector<QuestCounter>::iterator it;
     for (it = counters.begin(); it != counters.end(); it++)
     {

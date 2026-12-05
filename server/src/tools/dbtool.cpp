@@ -6,7 +6,8 @@
 //                                                    password_hash when the dump has it)
 //   verity-dbtool export <db.sqlite> <out.sql>       the rows as MySQL INSERT statements, mysqldump escaping
 //                                                    (not the resume tokens: session state)
-//   verity-dbtool verify <dump.sql> <db.sqlite>      row for row: every table of the dump equals the database
+//   verity-dbtool verify <dump.sql> <db.sqlite>      row for row: every table of the dump equals the database (rows
+//                                                    matched by primary key, in any order)
 //
 // [security] password_hash = argon2id (docs/server/CONFIG.md, SCHEMA.md); <target> is <db.sqlite>, or
 // --config FILE for the database of a settings file (run from the server folder; FILE's [security] parameters are
@@ -48,6 +49,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -166,6 +168,104 @@ std::vector<std::string> tableNames(verity::db::Connection& c)
         names.push_back(row[0].value_or(""));
     }
     return names;
+}
+
+// The table's primary key: the indexes of its columns in key order (PRAGMA table_info's pk column), empty for a table
+// without one (endl_server).
+std::vector<std::size_t> primaryKey(verity::db::Connection& c, const std::string& table)
+{
+    std::map<long long, std::size_t> key;
+    const auto info = c.query("PRAGMA table_info(" + table + ")");
+    for (const auto& column : info->rows) {
+        const long long position = column.size() > 5 && column[5] ? std::atoll(column[5]->c_str()) : 0;
+        if (position > 0 && column[0]) {
+            key[position] = static_cast<std::size_t>(std::atoll(column[0]->c_str()));
+        }
+    }
+    std::vector<std::size_t> columns;
+    for (const auto& [position, index] : key) {
+        columns.push_back(index);
+    }
+    return columns;
+}
+
+struct Comparison {
+    std::size_t equal = 0;
+    std::vector<std::string> problems;
+};
+
+// verify's comparison of one table. A dump need not list its rows in key order (a mysqldump of a table written out of
+// order, a hand-made dump) and the database reads them back in rowid order, so rows are matched by the table's primary
+// key: a dump row equals the database row with its key, and a key on one side only is a problem. A table without a
+// primary key is compared as a multiset: each dump row takes an equal database row, and what is left over on either
+// side is a problem.
+Comparison compareRows(const std::string& table, const std::vector<std::size_t>& key,
+                       const std::vector<std::string>& names, const std::vector<Row>& dump,
+                       const std::vector<Row>& database)
+{
+    const auto keyOf = [&key](const Row& row) {
+        Row values;
+        for (const std::size_t column : key) {
+            values.push_back(column < row.size() ? row[column] : std::nullopt);
+        }
+        return values;
+    };
+    const auto named = [&](const Row& values) {
+        std::string text = table + " row";
+        for (std::size_t i = 0; i < key.size(); ++i) {
+            text += (i > 0 ? ", " : " ") + (key[i] < names.size() ? names[key[i]] : std::string("?")) + " " +
+                    values[i].value_or("NULL");
+        }
+        return text;
+    };
+    Comparison result;
+    if (key.empty()) {
+        std::map<Row, std::size_t> left;
+        for (const Row& row : database) {
+            ++left[row];
+        }
+        for (std::size_t i = 0; i < dump.size(); ++i) {
+            const auto found = left.find(dump[i]);
+            if (found != left.end() && found->second > 0) {
+                --found->second;
+                ++result.equal;
+            } else {
+                result.problems.push_back(table + " dump row " + std::to_string(i + 1) + " is not in the database");
+            }
+        }
+        for (const auto& [row, count] : left) {
+            for (std::size_t i = 0; i < count; ++i) {
+                result.problems.push_back(table + ": a database row is not in the dump");
+            }
+        }
+        return result;
+    }
+    std::map<Row, const Row*> stored;
+    for (const Row& row : database) {
+        stored.emplace(keyOf(row), &row);
+    }
+    std::map<Row, bool> inDump;
+    for (const Row& row : dump) {
+        const Row values = keyOf(row);
+        if (!inDump.emplace(values, true).second) {
+            result.problems.push_back(named(values) + " is in the dump twice");
+            continue;
+        }
+        const auto found = stored.find(values);
+        if (found == stored.end()) {
+            result.problems.push_back(named(values) + " is not in the database");
+        } else if (*found->second == row) {
+            ++result.equal;
+        } else {
+            result.problems.push_back(named(values) + " differs");
+        }
+    }
+    for (const auto& [values, row] : stored) {
+        if (inDump.find(values) == inDump.end()) {
+            result.problems.push_back(named(values) + " is not in the dump");
+        }
+    }
+    return result;
 }
 
 // The database a password command works on, and the Argon2id parameters to use.
@@ -359,17 +459,14 @@ int run(const std::vector<std::string>& args)
         int problems = 0;
         for (const auto& [table, rows] : dump) {
             const auto r = c->query("SELECT * FROM " + table + " ORDER BY rowid");
-            std::size_t same = 0;
-            for (std::size_t i = 0; i < std::max(rows.size(), r->rows.size()); ++i) {
-                if (i < rows.size() && i < r->rows.size() && rows[i] == r->rows[i]) {
-                    ++same;
-                    continue;
-                }
+            const Comparison compared = compareRows(table, primaryKey(*c, table), r->names, rows, r->rows);
+            for (const std::string& problem : compared.problems) {
                 if (++problems <= 20) {
-                    std::printf("%s row %zu differs\n", table.c_str(), i + 1);
+                    std::printf("%s\n", problem.c_str());
                 }
             }
-            std::printf("%-18s dump %zu, database %zu, equal %zu\n", table.c_str(), rows.size(), r->rows.size(), same);
+            std::printf("%-18s dump %zu, database %zu, equal %zu\n", table.c_str(), rows.size(), r->rows.size(),
+                        compared.equal);
         }
         std::printf(problems == 0 ? "verify: OK\n" : "verify: %d rows differ\n", problems);
         return problems == 0 ? 0 : 1;

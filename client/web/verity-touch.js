@@ -270,18 +270,25 @@
   });
   // Android's back key hides the keyboard but leaves the field focused, and a later tap anywhere (a control) would
   // bring it back: once the visible area is whole again (the keyboard gone), the field lets go too. tallest: the
-  // visible height with no keyboard, at this width.
+  // visible height with no keyboard, at this width. A turn of the phone (a new width) is not the keyboard going: the
+  // keyboard stays up through it, so a turn only reads whether the area at the new width is short (kept per width, so
+  // turning back and forth still tells). Before, a turn with the keyboard up read as the keyboard gone: the field let
+  // go, the keyboard stayed away and the box counted as put away.
+  const tallestAt = new Map();
   let tallest = { width: 0, height: 0 };
   let shrunk = false;
   function keyboardGone() {
     const visible = window.visualViewport ?? { width: innerWidth, height: innerHeight };
-    if (Math.abs(visible.width - tallest.width) >= 1) tallest = { width: visible.width, height: 0 };
+    const turned = Math.abs(visible.width - tallest.width) >= 1;
+    if (turned) tallest = { width: visible.width, height: tallestAt.get(Math.round(visible.width)) ?? 0 };
     tallest.height = Math.max(tallest.height, visible.height);
+    tallestAt.set(Math.round(visible.width), tallest.height);
     if (document.activeElement !== field) {
       shrunk = false;
       return;
     }
-    if (visible.height < tallest.height * 0.85) shrunk = true;
+    if (turned) shrunk = visible.height < tallest.height * 0.85;
+    else if (visible.height < tallest.height * 0.85) shrunk = true;
     else if (shrunk && visible.height >= tallest.height - 1) {
       shrunk = false;
       putAway();
@@ -291,6 +298,7 @@
   (window.visualViewport ?? window).addEventListener('resize', keyboardGone);
   keyboardGone();
   addEventListener('verity-edit', (event) => {
+    const before = boxes;
     boxes = event.detail.boxes;
     const focused = boxes.find((box) => box.focused) ?? null;
     if (focused?.id !== focusedBox?.id) {
@@ -299,6 +307,11 @@
     }
     focusedBox = focused;
     labelEnterKey();
+    // A form that shows (the login form after a lost connection, a dialog's box) gets the field afresh: a field that
+    // kept the focus from before (the phone may have hidden its keyboard meanwhile without a word to the page) shows no
+    // keyboard for it, and its text and the phone's word state are the last box's.
+    const shownNow = focused && focused.id !== CHAT_BOX && !before.some((box) => box.id === focused.id);
+    if (shownNow && keyboardWanted()) closeKeyboard();
     follow();
   });
 
@@ -358,7 +371,22 @@
   let finger = null;
   let lastTap = null;
 
-  function mouse(type, x, y, button, buttons) {
+  // Where a finger was on the game, as fractions of the game's rectangle then, and that spot on the screen now. The
+  // mouse events wait (the rest before a button, the keys typed before them) and the game may have moved meanwhile:
+  // the phone keyboard that a tap on a text box opens lifts the game above it. An event that kept the finger's screen
+  // point landed that far from the box (on the login form, below Password), so the box never took the focus and what
+  // was typed went into the other one; each event now lands on the game pixel the finger was on.
+  function spotOf(x, y) {
+    const rect = canvas.getBoundingClientRect();
+    return { fx: (x - rect.left) / rect.width, fy: (y - rect.top) / rect.height };
+  }
+  function screenOf(spot) {
+    const rect = canvas.getBoundingClientRect();
+    return [rect.left + spot.fx * rect.width, rect.top + spot.fy * rect.height];
+  }
+
+  function mouse(type, spot, button, buttons) {
+    const [x, y] = screenOf(spot);
     const at = Math.round(performance.now());
     if (self.verityTestHooks) touchLog.push({ type, x: Math.round(x), y: Math.round(y), button, at });
     canvas.dispatchEvent(new PointerEvent(type, {
@@ -395,14 +423,11 @@
   function dropFinger() {
     if (!finger) return;
     clearTimeout(finger.timer);
-    if (finger.mode === 'drag') mouseAfter(0, 'pointerup', finger.x, finger.y, 0, 0);
-    else if (finger.mode === 'right') mouseAfter(0, 'pointerup', finger.x, finger.y, 2, 0);
+    if (finger.mode === 'drag') mouseAfter(0, 'pointerup', finger.spot, 0, 0);
+    else if (finger.mode === 'right') mouseAfter(0, 'pointerup', finger.spot, 2, 0);
     finger = null;
   }
-  function gamePixel(x, y) {
-    const rect = canvas.getBoundingClientRect();
-    return [Math.floor(((x - rect.left) * 640) / rect.width), Math.floor(((y - rect.top) * 480) / rect.height)];
-  }
+  const gamePixel = (spot) => [Math.floor(spot.fx * 640), Math.floor(spot.fy * 480)];
 
   // Only the finger that went down on the game; the controls' fingers are theirs (verity-controls.js).
   function onTouch(event) {
@@ -412,31 +437,33 @@
     if (event.type === 'pointerdown') {
       event.preventDefault(); // no compatibility mouse events, and the keyboard field keeps the focus
       if (finger) return; // a second finger does nothing
+      const spot = spotOf(event.clientX, event.clientY);
       finger = { id: event.pointerId, x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY,
-        t0: event.timeStamp, mode: 'pending' };
+        spot0: spot, spot, t0: event.timeStamp, mode: 'pending' };
       canvas.setPointerCapture?.(event.pointerId);
       finger.timer = setTimeout(() => {
         if (finger?.mode !== 'pending') return;
         finger.mode = 'right';
         finger.right = { off: false, sent: false };
         navigator.vibrate?.(15);
-        rightAfter(finger.right, 0, 'pointermove', finger.x0, finger.y0, -1, 0);
-        rightAfter(finger.right, RIGHT_REST_MS, 'pointerdown', finger.x0, finger.y0, 2, 2);
+        rightAfter(finger.right, 0, 'pointermove', finger.spot0, -1, 0);
+        rightAfter(finger.right, RIGHT_REST_MS, 'pointerdown', finger.spot0, 2, 2);
       }, LONG_PRESS_MS);
       return;
     }
     finger.x = event.clientX;
     finger.y = event.clientY;
+    finger.spot = spotOf(event.clientX, event.clientY);
     if (event.type === 'pointermove') {
       if (far(finger.x, finger.y, finger.x0, finger.y0, SLOP_PX)) callOffRight(finger, event);
       if (finger.mode === 'pending' && far(finger.x, finger.y, finger.x0, finger.y0, SLOP_PX)) {
         clearTimeout(finger.timer);
         finger.mode = 'drag';
-        mouseAfter(0, 'pointermove', finger.x0, finger.y0, -1, 0);
-        mouseAfter(REST_MS, 'pointerdown', finger.x0, finger.y0, 0, 1);
+        mouseAfter(0, 'pointermove', finger.spot0, -1, 0);
+        mouseAfter(REST_MS, 'pointerdown', finger.spot0, 0, 1);
       }
-      if (finger.mode === 'drag') mouseAfter(0, 'pointermove', finger.x, finger.y, -1, 1);
-      else if (finger.mode === 'right') rightAfter(finger.right, 0, 'pointermove', finger.x, finger.y, -1, 2);
+      if (finger.mode === 'drag') mouseAfter(0, 'pointermove', finger.spot, -1, 1);
+      else if (finger.mode === 'right') rightAfter(finger.right, 0, 'pointermove', finger.spot, -1, 2);
       return;
     }
     // pointerup or pointercancel: the finger lifted
@@ -445,22 +472,23 @@
     finger = null;
     callOffRight(done, event);
     if (done.mode === 'drag') {
-      mouseAfter(0, 'pointerup', done.x, done.y, 0, 0);
+      mouseAfter(0, 'pointerup', done.spot, 0, 0);
     } else if (done.mode === 'right') {
-      mouseAfter(0, 'pointerup', done.x, done.y, 2, 0);
+      mouseAfter(0, 'pointerup', done.spot, 2, 0);
     } else if (event.type === 'pointerup') {
       const now = performance.now();
-      let { x0: x, y0: y } = done;
-      if (lastTap && now - lastTap.at <= DOUBLE_CLICK_MS && !far(x, y, lastTap.x, lastTap.y, DOUBLE_SLOP_PX)) {
-        ({ x, y } = lastTap);
+      let spot = done.spot0;
+      if (lastTap && now - lastTap.at <= DOUBLE_CLICK_MS
+        && !far(done.x0, done.y0, ...screenOf(lastTap.spot), DOUBLE_SLOP_PX)) {
+        spot = lastTap.spot;
         lastTap = null; // a third tap starts a new pair, as a third click does
       } else {
-        lastTap = { x, y, at: now };
+        lastTap = { spot, at: now };
       }
-      tappedGame(...gamePixel(x, y));
-      mouseAfter(0, 'pointermove', x, y, -1, 0);
-      mouseAfter(REST_MS, 'pointerdown', x, y, 0, 1);
-      mouseAfter(CLICK_HOLD_MS, 'pointerup', x, y, 0, 0);
+      tappedGame(...gamePixel(spot));
+      mouseAfter(0, 'pointermove', spot, -1, 0);
+      mouseAfter(REST_MS, 'pointerdown', spot, 0, 1);
+      mouseAfter(CLICK_HOLD_MS, 'pointerup', spot, 0, 0);
     }
   }
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {

@@ -17,6 +17,7 @@
 #include "net/Endpoint.h"
 #include "resume/Resume.h"
 #include "security/Password.h"
+#include "sln/Sln.h"
 
 #include <AppEvnts.hpp>
 #include <Dialogs.hpp>
@@ -51,6 +52,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -127,8 +129,8 @@ public:
     }
 };
 
-// Exit codes: 0 stopped, 1 stopped during start-up, 2 bad settings, 3 cannot listen (or a fatal fault: abort()),
-// 75 a planned restart (the service manager starts the server again; docs/server/CONFIG.md).
+// Exit codes: 0 stopped, 1 stopped during start-up, 2 bad settings (or a refused pub file), 3 cannot listen (or a
+// fatal fault: abort()), 75 a planned restart (the service manager starts the server again; docs/server/CONFIG.md).
 constexpr int kExitRestart = 75;
 
 // "C:\srv\eo\GameServer.exe" style: the original cuts the folder off ExeName at its last '\'.
@@ -200,8 +202,23 @@ int main(int argc, char** argv) // NOLINT(bugprone-exception-escape): the crash 
 
     verity::port::SetLicenceRequired(settings.licence);
     verity::port::SetRefusedStepRefresh(settings.refusedStepRefresh);
+    verity::port::SetViewEdgeUpdates(settings.viewEdgeUpdates);
+    verity::port::SetIgnoreWarpLevels(settings.ignoreWarpLevels); // A-WARPLEVELS: before the form loads the maps
+    if (settings.ignoreWarpLevels) {
+        log("warp levels: ignored ([game] ignore_warp_levels = on): every warp is open to every level");
+    }
+    verity::port::SetCountLevelUpKills(settings.countLevelUpKills); // A-LEVELUPKILL
+    if (settings.countLevelUpKills) {
+        log("level-up kills: counted ([game] count_levelup_kills = on): the kill that levels a player up counts for "
+            "quests");
+    }
+    verity::port::SetRestoreHpOnRespawn(settings.restoreHpOnRespawn); // A-RESPAWNHP
+    if (settings.restoreHpOnRespawn) {
+        log("respawn hp: restored ([game] restore_hp_on_respawn = on): a player who dies respawns with full hp");
+    }
     verity::port::SetServedClients(settings.clients);
     verity::port::SetV03Settings(settings.v03);
+    verity::sln::Configure(settings.sln.enabled, settings.sln.botAccounts);        // A-SLN
     verity::port::SetDatabaseErrorLog([](const std::string& line) { log(line); }); // A-DBERROR
     verity::db::SetConfig(settings.database);
     verity::security::SetPolicy(settings.passwords);
@@ -346,6 +363,9 @@ int main(int argc, char** argv) // NOLINT(bugprone-exception-escape): the crash 
     log(std::string("resume: ") +
         (settings.resume.enabled ? "on (window " + std::to_string(settings.resume.windowSeconds) + " s)" : "off"));
     log(std::string("refused step refresh: ") + (settings.refusedStepRefresh ? "on" : "off (the original's silence)"));
+    if (settings.viewEdgeUpdates) {
+        log("view edge updates: on");
+    }
 
     // Application->CreateForm(__classid(TGUI), &GUI): construct, stream the .dfm, then OnCreate.
     GUI = new TGUI(Application);
@@ -358,6 +378,39 @@ int main(int argc, char** argv) // NOLINT(bugprone-exception-escape): the crash 
         endpoint.setDebugLog([](const std::string& line) { log("debug: " + line); });
     }
     verity::app::LoadMainForm(GUI);
+    // A-ACTIVITY: a token held for resume is no logout yet. The window's end, with the token unclaimed, is: one line
+    // per token, however many connections held it (a drop, then resumes that were accepted and ended before the game).
+    std::set<std::string> watched;
+    const auto watchWindow = [&io, &resume, &watched](const verity::resume::Held& held, const std::string& who) {
+        if (!watched.insert(held.hash).second) {
+            return;
+        }
+        auto window = std::make_shared<asio::steady_timer>(io, std::chrono::seconds(held.seconds + 1));
+        window->async_wait([window, &resume, &watched, token = held.hash, who](const boost::system::error_code& ec) {
+            if (ec) {
+                return;
+            }
+            watched.erase(token);
+            try {
+                if (resume && resume->stillHeld(token)) {
+                    verity::port::ActivityLine("logout " + who + ", resume window expired");
+                }
+            } catch (const std::exception& e) {
+                log(std::string("resume: ") + e.what());
+            }
+        });
+    };
+    // The tokens the last process left held (it was stopped, restarted or crashed within their window): their
+    // window's end is this process's to report.
+    if (verity::port::ActivityLogOn()) {
+        try {
+            for (const auto& token : resume->heldAtStart()) {
+                watchWindow(token.held, "account=" + token.account + " character=" + token.character);
+            }
+        } catch (const std::exception& e) {
+            log(std::string("resume: ") + e.what());
+        }
+    }
     GUI->server->attach(&endpoint, [&io](std::function<void()> f) { asio::post(io, std::move(f)); });
     GUI->server->setExtensionHandlers(
         [&resume](TCustomWinSocket* socket, const std::string& text) {
@@ -366,7 +419,7 @@ int main(int argc, char** argv) // NOLINT(bugprone-exception-escape): the crash 
                 socket->connection().sendText(std::move(reply));
             }
         },
-        [&resume, &io](TCustomWinSocket* socket) {
+        [&resume, &watchWindow](TCustomWinSocket* socket) {
             if (!resume) {
                 return;
             }
@@ -374,20 +427,8 @@ int main(int argc, char** argv) // NOLINT(bugprone-exception-escape): the crash 
             if (!held || !verity::port::ActivityLogOn()) {
                 return;
             }
-            // A-ACTIVITY: a drop held for resume is no logout yet. The window's end, with the token unclaimed, is.
             socket->activity().heldForResume = true;
-            auto window =
-                std::make_shared<asio::steady_timer>(io, std::chrono::seconds(resume->settings().windowSeconds + 1));
-            window->async_wait([window, &resume, token = *held,
-                                who = verity::port::ActivityWho(*socket)](const boost::system::error_code& ec) {
-                try {
-                    if (!ec && resume && resume->stillHeld(token)) {
-                        verity::port::ActivityLine("logout " + who + ", resume window expired");
-                    }
-                } catch (const std::exception& e) {
-                    log(std::string("resume: ") + e.what());
-                }
-            });
+            watchWindow(*held, verity::port::ActivityWho(*socket));
         });
     timers.setMainTimer(GUI->timer);
 #if defined(VERITY_TEST_HOOKS)
@@ -400,6 +441,12 @@ int main(int argc, char** argv) // NOLINT(bugprone-exception-escape): the crash 
     } catch (...) {
         Application->HandleException(GUI);
     }
+    // A-ARENAS: an arena file the server refuses ends the start-up before the socket opens, as a bad setting does.
+    if (const std::string refusal = verity::arenas::Refusal(); !refusal.empty()) {
+        log("start-up: " + refusal);
+        return 2;
+    }
+    log("arenas: " + verity::arenas::Describe());
     // A listener that cannot open ends the start-up, as in the original (FormCreate's catch calls Terminate); the
     // reason is printed as well.
     if (!endpoint.lastError().empty()) {
@@ -417,6 +464,18 @@ int main(int argc, char** argv) // NOLINT(bugprone-exception-escape): the crash 
         };
         log("trusted proxies: " + n.trustedProxies.describe() + " (PROXY header: tcp " + name(n.tcpProxyProtocol) +
             ", ws " + name(n.wsProxyProtocol) + ")");
+    }
+
+    // A-SLN: the Server Link Network check-in, on its own thread, once the game port is open; off by default.
+    verity::sln::Facts slnFacts = verity::sln::ClientFacts(settings.clients.v0028, settings.clients.v0329);
+    slnFacts.version = VERITY_VERSION;
+    slnFacts.port = endpoint.tcpPort();
+    const std::unique_ptr<verity::sln::CheckIn> sln =
+        verity::sln::Start(settings.sln, slnFacts, [](const std::string& line) { log(line); });
+    if (sln) {
+        log("sln: on (" + settings.sln.url + ", every " + std::to_string(settings.sln.periodS) + " s, port " +
+            std::to_string(settings.sln.port.value_or(slnFacts.port)) +
+            (settings.sln.botAccounts.empty() ? std::string() : ", bot accounts " + settings.sln.botAccounts) + ")");
     }
 
     // Closing the window (Ctrl+C, SIGTERM, the console's shutdown or restart) runs FormClose: the server saves and
@@ -484,6 +543,9 @@ int main(int argc, char** argv) // NOLINT(bugprone-exception-escape): the crash 
         }
     }
     console.stop();
+    if (sln) {
+        sln->stop();
+    }
     verity::port::SetResumeService(nullptr);
     log(exitCode == kExitRestart ? "stopped for a restart" : "stopped");
     return exitCode;

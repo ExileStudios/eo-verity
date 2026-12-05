@@ -47,6 +47,10 @@ Settings::Settings()
     mm_timer = 0;
     refresh_minutes = REFRESH_MINUTES_DEFAULT;
     popup_style = 0;
+    group_max = 0; // A-UNINIT-7: the zeroed heap's 0, the value a server.ini without these keys gets
+    group_balance = 0;
+    sql_smart = 0;
+    db_shutdown = 0;
     LoadConfig();
 }
 

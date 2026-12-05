@@ -23,17 +23,19 @@ Programs: `g` client_game_tests, `k` client_game_tests_0329k, `c` client_tests.
 | A008 | G/HunkTest.cpp (g) "A008: the corner button's hover says whether it changed" |
 | A009 | G/HunkTest.cpp (g) "A009: an npc starts with no queued balloon..." |
 | A010 | N/ResumeTest.cpp (c) "a resume waits 0.25 s, sends hello then resume..." and the cases after it |
-| A011 | gate: the wrap writes into Ctrl_chat.cpp's file-local buffers through the chat window's draw |
+| A011 | G/ChatWrapTest.cpp (g, k) "A011: a server line that wraps to six lines shows them all..." (without the hunk, K on the native sanitizer build showed no line); e2e chat-overflow (typed lines) |
 | A012 | gate: DrawMessageBoxButtons draws through the game's forms and surfaces |
-| A013 | gate: the prefetch fetches through the browser's asset store (map-draw.steps) |
-| A014 | G/DrawRateTest.cpp (g, k): every "A014: ..." case, incl. "...rounded half away from zero" |
-| A015 | G/SweepTest.cpp (g) "A015: the news and help wrappers have a slot for each of the 13 lines..." |
+| A013 | gate: the prefetch fetches through the browser's asset store (map-draw.steps); K's second call after a warp's `LoadMap`: stalls.mjs, the town and locker windows (no read of the new map's tiles from the network); the call after `AC_NEW`'s `LoadMap` (both trees): stalls.mjs, the remap window |
+| A014 | G/DrawRateTest.cpp (g, k): every "A014: ..." case, incl. "...a whole number of quarters of the pass..." and "...on the step's slant: across twice down on every frame" |
+| A015 | G/SweepTest.cpp (g) "A015: the news and help wrappers have a slot for each of the 13 lines..."; G/ChatWrapTest.cpp (g, k) "A015: a news item and a help text that wrap to thirteen lines..." |
 | A016 | G/SweepTest.cpp (g) "A016: a map item starts in range..." |
 | A017 | gate: AddPreviewPlayer needs the create-character form (new-player.steps) |
 | A018 | G/SweepTest.cpp (g) "A018: a map effect with no table entry is not added" |
 | A019 | G/SweepTest.cpp (g) "A019: an npc whose graphic has no table entry is not added" |
 | A020 | G/SweepTest.cpp (g) "A020: an item id the item file lacks..." and "A020: a class id past the class file..." |
 | A021 | gate: FormCreate/FormDestroy run only as the program starts and stops (missing-file.mjs) |
+| A042 | G/ChatWrapTest.cpp (g, k) every "A042 systemTabWrap: ..." case (through `AddSystemMessage`, on a test face) |
+| A043 | G/QuestWarpTest.cpp (g, k) every "A043 warpClosesQuestDialog: ..." case (through `MapController::AcceptPendingWarp`) |
 
 ## The 0.3.29K tree
 
@@ -43,6 +45,8 @@ Programs: `g` client_game_tests, `k` client_game_tests_0329k, `c` client_tests.
 | A003 (K) | G/PacketTest.cpp (k) "Packets: the scramble..." (K's `char *` calls) |
 | A006 (K) | G/PacketTest.cpp (k) "Packets: A006's requests..." (SendPasswordReset, SendChooseTitle) |
 | A014 (K) | G/DrawRateTest.cpp (k): every "A014: ..." case, incl. "A014: a VerityDrawPass draws as OnIdle's hooks do" |
+| A011 (K) | as A011 (k) |
+| A015 (K) | as A015 (k) |
 | A022 | G/PubTest.cpp (k) "Pub files: the npc file as the server sends it..." (Npcvalues.cpp writes with it) |
 | A023 | G/ConfigTest03.cpp (k) "0.3.29K setup.ini: the preset reads every key..." (Configuration.cpp runs it) |
 | A024 | gate: the returns end draw and inventory functions run from the game's forms (K start-up e2e) |
@@ -62,6 +66,7 @@ Programs: `g` client_game_tests, `k` client_game_tests_0329k, `c` client_tests.
 | A038 | G/PointerWidthTest03.cpp (k) "A038: K's paste reads the clipboard's text..." (K's statements; the key handling around them: gate) |
 | A039 | G/PointerWidthTest03.cpp (k) "A039: the offscreen DC that TMainForm keeps in an INT_PTR..." (through `DrawGroupHealthBars`) |
 | A040 | G/PointerWidthTest03.cpp (k) "A040: the experience to the next level is a 32-bit long..." (through `SetExperience`) |
+| A041 | G/ConfigTest03.cpp (k) "A041: a saved Scale is the window's on the desktop; the browser keeps 1 and offers no Size" (native and web) |
 | No Forte | T/font_faces_test.cpp `ClientDevKFontFaces.*` |
 
 (*) Windows also opens `.\pub\dtn001.enf` as `pub/dtn001.enf`, natively and in node's NODERAWFS, so only the
@@ -107,8 +112,8 @@ browser's file system shows the old separator failing (k-mobile-controls.steps).
 | Phones: page stays put | gate: CSS and browser gestures (present.mjs, touch.steps) |
 | Corner bar, layout regions | gate: layout (present.mjs) |
 | Touch: typing | U/touch-timing "a typed key goes up in the task it went down in..." and the six after it |
-| Touch: keyboard follows boxes | U/touch-timing "the keyboard opens when a box takes the focus..." and the 3 after it |
-| Touch: on-screen controls | gate: verity-controls.js has no unit test (open gap, below) |
+| Touch: keyboard follows boxes | U/touch-timing "the keyboard opens when a box takes the focus..." and the 3 after it; U/touch-keyboard (a turn of the phone, the login form after a lost connection) |
+| Touch: on-screen controls | gate: layout on 13 phone and tablet sizes, Attack holds Ctrl, every page (controls.mjs); verity-controls.js has no unit test of its layout (open gap, below) |
 | Touch: room for the controls | gate: layout (present.mjs) |
 | Touch: mouse buttons | U/touch-timing "a tap lifted at 120 ms...", "a press lifted at 900 ms...", "...10 px..." |
 | Touch: tile under the finger | U/touch-timing "a tap: the pointer rests 130 ms...", "a long press: the pointer..." |
@@ -123,7 +128,9 @@ browser's file system shows the old separator failing (k-mobile-controls.steps).
 | Test hooks option | none: a build switch; the play and operator builds |
 | Data files kept | gate: IndexedDB across two visits (revisit.mjs) |
 | Server address in setup.ini | gate: the site file linked into the program's FS (revisit.mjs) |
+| Player's settings kept | U/game-settings, all eleven cases; gate: localStorage across visits and a resume (game-settings.mjs) |
 | Offline second visit | gate, open: verity-sw.js has no test at all (below) |
+| A newer build of the site | U/update-check, all nine cases; client/tools/assets/tests (assets_tests: `TheManifestIdNamesTheManifest`) |
 | Own persistent folder | U/persist-mount "0.0.28 mounts /persist...", "0.3.29K mounts its own folder..." |
 | Storage names | U/site-settings "the eoweb-draw-rate key moves to verity-draw-rate once..."; cache: gate |
 | Play build: LAN | N/ConnectionGuardTest.cpp (c) "the play build also allows private and link-local IPv4..." |
@@ -138,9 +145,16 @@ browser's file system shows the old separator failing (k-mobile-controls.steps).
 
 | item | covered by |
 | --- | --- |
-| Unreleased: K's opt-in fixes | as A030-A034; the `fixes` section: U/site-settings "the fixes: each true or false..." |
-| Unreleased: others' TP | as A035 |
-| Unreleased: `presets/0.3.29k-extended` | tools/release/tests/release_test.cpp `TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120` |
+| 1.3.1 the system tab's wrap (`systemTabWrap`) | as A042; the setting: U/site-settings "every valid value is taken" and "the fixes: ..."; the extended preset: `TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120` |
+| 1.3.1 the quest dialog closed by a warp (`warpClosesQuestDialog`) | as A043; the setting: U/site-settings "the fixes: ..."; the extended preset: `TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120` |
+| 1.3.1 K's six-line chat message, long news and help (A011, A015 in K) | as A011 (K), A015 (K) |
+| 1.3.1 Modern's walk jitter | G/DrawRateTest.cpp (g, k) "A014: Modern draws each frame at the page's latest...", "...frame time never steps back...", "...a frame that stands for a time before the latest pass...", "...overlay with the view...", "...slides 0.3.29K's radar..."; U/jitter-analyze; gate: `call:jitter` |
+| 1.3.1 K's minimaps still shook in Modern (the own mark, the radar's frame, Firefox's clocks) | G/DrawRateTest.cpp (g, k) "A014: Modern keeps the own player's marks on 0.3.29K's overlay still...", "A014: Classic draws 0.3.29K's full-map overlay and radar where the original does"; U/jitter-analyze "the own mark on the overlay and the radar's frame...", "a frame after an irregular refresh..."; gate: `call:jitter` (`tests/e2e/flows/k-jitter.steps`) in Chrome and in Firefox (`VERITY_BROWSER_ENGINE=firefox`) |
+| 1.3.1 Modern's walk jittered in Firefox with resistFingerprinting (a coarse clock) | G/DrawRateTest.cpp (g, k) "A014: on a coarse clock, Modern's refreshes keep their even cadence...", "A014: on a coarse clock, callbacks that miss refreshes neither restart nor shake..."; U/jitter-analyze "a coarse clock times the frames by the refreshes counted..."; gate: `call:jitter` in Firefox with `VERITY_FIREFOX_PREFS='{"privacy.resistFingerprinting":true}'` (also `layout.frame_rate` 30 and 144, `privacy.reduceTimerPrecision` with a 100 ms clamp) and in Chrome |
+| 1.3.1 Modern's map shook side to side walking straight | G/DrawRateTest.cpp (g, k) "A014: Modern keeps the map and every walker on the step's slant: across twice down on every frame", "A014: an in-between move is a whole number of quarters of the pass...", the overlay and radar cases (exactly on their slant); U/jitter-analyze "x and y rounded each by itself put the map a pixel either side of the walk's line: sideways", "a place held a refresh longer than a least move asks is a stall...", "standing, the view gliding off the slant...", "refreshes the browser skipped..."; gate: `call:jitter` (`sideways`, `overlaySideways`, `radarSideways`, in Modern and Classic) in Firefox at `--device-scale-factor` 1, 1.25 and 1.5, and with a player's profile (`VERITY_FIREFOX_PREFS`), on Aeven (`flows/k-aeven.seed.json`) |
+| 1.2.0 K's opt-in fixes | as A030-A034; the `fixes` section: U/site-settings "the fixes: each true or false..." |
+| 1.2.0 others' TP | as A035 |
+| 1.2.0 `presets/0.3.29k-extended` | tools/release/tests/release_test.cpp `TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120` |
 | 1.1.0 K in the browser, `client.version` | U/persist-mount "each client's program and assets folder..." |
 | 1.1.0 K's window menu | U/site-settings "0.3.29K's window menu: a corner button..."; G/MenuTest03.cpp |
 | 1.1.0 K's setup.ini keys, reads a 0.0.28 file | G/ConfigTest03.cpp (k), all three cases |

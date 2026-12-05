@@ -30,6 +30,9 @@ The original had two threads, and so does the port:
   - The port keeps that protocol and its observable rules: the S-DBDEDUPE drop and the 25 ms sleep.
   - It does not keep the original's lost wake-up, in which a query could wait more than 10 s (S-THREAD, a deliberate
     difference).
+  - Under `password_hash = argon2id` it also does a login's, a create's or a password change's Argon2id work before
+    it hands their result over, so the game thread never waits for it; the callback still takes every decision
+    (A-PWTHREAD).
 
 ## A packet's path
 

@@ -56,7 +56,7 @@ anything, `verity-test` checks the tools as `verity-doctor` does and stops with 
 | --- | --- | --- | --- |
 | 0.0.28 (the default) | `0.0.28` | [presets/0.0.28](presets/0.0.28) | your 0.0.28 client's data and the original server's data folder (its `config/`, `maps/`, `pub/`, `quests/`) |
 | 0.3.29K | `0.3.29` | [presets/0.3.29k](presets/0.3.29k) | the same two, plus your 0.3.29K client's folder |
-| 0.3.29K, extended | `0.3.29` | [presets/0.3.29k-extended](presets/0.3.29k-extended): the client's opt-in fixes and the other players' TP | the same as 0.3.29K |
+| 0.3.29K, extended | `0.3.29` | [presets/0.3.29k-extended](presets/0.3.29k-extended): the client's opt-in fixes, the other players' TP and no ghosts at the view's edge | the same as 0.3.29K |
 
 The server setting writes 0.3.29K as `0.3.29`, and folder names write it as `0.3.29k`.
 [docs/OPERATING.md](docs/OPERATING.md#choosing-a-game-version) has the steps for each.

@@ -45,6 +45,9 @@ Player::Player(Scktcomp::TCustomWinSocket *socket)
     this->character_id = -1;
     this->idle_ticks = 0;
     this->map_id = 0;
+    this->x = 0; // A-UNINIT-8: the zeroed heap's values, until the login sets the tile and a first action the flag
+    this->y = 0;
+    this->fast_action = false;
     this->stat_points = 0;
     this->skill_points = 0;
     this->save_ticks = 0;
@@ -54,6 +57,11 @@ Player::Player(Scktcomp::TCustomWinSocket *socket)
     this->party_requested_id = -1;
     this->trade_partner_id = -1;
     this->session_token = -1;
+    this->warp_map = 0; // A-WARPACCEPT: no warp yet
+    this->warp_x = 0;
+    this->warp_y = 0;
+    this->warp_effect = 0;
+    this->warp_pending = false;
     this->trade_accepted = false;
     this->stats_dirty = false;
     this->dead = false;

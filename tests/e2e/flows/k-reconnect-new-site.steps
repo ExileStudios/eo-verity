@@ -1,0 +1,19 @@
+# 0.3.29K: a planned restart after the site was deployed again under the open page (a new build's page files at the
+# same URLs, as a `current` link switched to a new release does). The page keeps running the build it loaded, so the
+# resume goes on as after any restart: the new server's `resume ok`, the login again, the player back in game with a
+# new live token. Before 1.3.1 the page asked the site for its build id while it reconnected, saw the new one, and
+# closed the accepted connection ("fell back (a new client build)"): the player was out of the game. In game after
+# k-new-player.steps, with another K build to swap in (the control: the same build's folder):
+#   client.mjs <K build> --server --server-setting game.clients=0.3.29 --server-setting server.activity_log=on
+#     --swap-site <another K build> --steps-file flows/k-new-player.steps --steps-file flows/k-reconnect-new-site.steps
+
+call:resume-tokens-1
+click:418,197
+wait:1000
+call:site-swap
+call:server-restart
+call:reconnect-wait
+log:resume ok
+call:resume-live
+wait:1000
+shot:resumed-after-new-site

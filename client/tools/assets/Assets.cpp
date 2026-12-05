@@ -27,6 +27,9 @@ constexpr std::array kDataFolders{"gfx", "sfx", "mfx", "jbox", "data", "pub", "m
 constexpr std::array kUpdateFolders{"gfx", "data", "sfx"};
 constexpr const char* kUpdateBitmaps = "gfx-update";
 constexpr const char* kManifestPath = "verity/manifest.json";
+// The manifest's id, {"id": the first 16 hex digits of its SHA-256}: a small file an open page reads now and then to
+// learn that the site's data has changed (client/web/verity-update.js), where the manifest itself is tens of KB.
+constexpr const char* kManifestIdPath = "verity/manifest-id.json";
 // The browser never downloads a graphics library itself: each bitmap is compressed on its own (raw deflate) into the
 // library's pack, and the index says where each lies, so the page fetches one bitmap with an HTTP Range request, or
 // the whole pack.
@@ -88,12 +91,19 @@ void RemoveWithCopies(const fs::path& path)
     }
 }
 
-// Every folder and file under `root`, each with its path below it (the folder's own links are not followed).
+// Every folder and file under `root`, each with its path below it (the folder's own links are not followed). A name
+// that starts with a dot (a `.gitkeep` placeholder, a version control folder) is no game file: it is never copied or
+// listed in the manifest, whose every file the page fetches, and a web server that refuses dotfiles (a common
+// hardening rule) answered 403 for it and stopped the page while it loaded.
 void Walk(const fs::path& root, const std::function<void(const fs::path& path, const fs::path& relative)>& file,
           const std::function<void(const fs::path& relative)>& folder)
 {
     std::error_code error;
     for (fs::recursive_directory_iterator it(root, error), end; !error && it != end; it.increment(error)) {
+        if (Utf8(it->path().filename()).starts_with('.')) {
+            it.disable_recursion_pending();
+            continue;
+        }
         const fs::path relative = it->path().lexically_relative(root);
         if (it->is_directory(error) && !it->is_symlink(error)) {
             folder(relative);
@@ -647,7 +657,8 @@ void AssetStep::WriteManifest(const fs::path& startupList)
         assets_,
         [&](const fs::path& path, const fs::path& relative) {
             const std::string rel = Utf8(relative);
-            if (rel != kManifestPath && !EndsWithCompressed(rel) && !rel.ends_with(kRecordSuffix)) {
+            if (rel != kManifestPath && rel != kManifestIdPath && !EndsWithCompressed(rel) &&
+                !rel.ends_with(kRecordSuffix)) {
                 paths.emplace_back(rel, path);
             }
         },
@@ -663,8 +674,7 @@ void AssetStep::WriteManifest(const fs::path& startupList)
         entry.set("size", tools::JsonValue::Integer(static_cast<std::int64_t>(data.size())));
         entry.set("hash", tools::JsonValue::String(tools::Sha256Hex(data).substr(0, 16)));
         const bool lazy =
-            std::any_of(kLazyFolders.begin(), kLazyFolders.end(), [&](const char* f) { return rel.starts_with(f); }) &&
-            !Utf8(path.filename()).starts_with('.');
+            std::any_of(kLazyFolders.begin(), kLazyFolders.end(), [&](const char* f) { return rel.starts_with(f); });
         if (lazy) {
             entry.set("lazy", tools::JsonValue::Bool(true));
             lazyBytes += data.size();
@@ -691,7 +701,11 @@ void AssetStep::WriteManifest(const fs::path& startupList)
     tools::JsonValue manifest = tools::JsonValue::Object();
     manifest.set("files", std::move(files));
     manifest.set("startup", std::move(startup));
-    WriteBytes(assets_ / kManifestPath, tools::WriteJson(manifest, Compact()));
+    const std::string manifestText = tools::WriteJson(manifest, Compact());
+    WriteBytes(assets_ / kManifestPath, manifestText);
+    tools::JsonValue manifestId = tools::JsonValue::Object();
+    manifestId.set("id", tools::JsonValue::String(tools::Sha256Hex(manifestText).substr(0, 16)));
+    WriteBytes(assets_ / kManifestIdPath, tools::WriteJson(manifestId, Compact()));
     say_("manifest: " + std::to_string(paths.size()) + " files, " + std::to_string(lazyBytes) +
          " bytes of them fetched on first use; a browser can be sent " + std::to_string(totals["raw"]) +
          " bytes, as brotli " + std::to_string(totals[".br"]) + ", gzip " + std::to_string(totals[".gz"]));

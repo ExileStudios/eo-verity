@@ -39,6 +39,10 @@ std::string Hash(const std::string& password, const PasswordPolicy& policy);
 // True when `password` matches the PHC string `stored` (constant time in the password).
 bool Verify(const std::string& stored, const std::string& password);
 
+// How many Argon2id hashes and verifies (Hash, Verify) the calling thread has run. A-PWTHREAD's test reads it on the
+// game thread: a database result's callback that did the work itself would count there.
+std::uint64_t Argon2idRunsOnThisThread();
+
 // True when the two byte strings are equal; the time taken depends on their lengths only, not on their bytes.
 bool ConstantTimeEquals(const std::string& a, const std::string& b);
 

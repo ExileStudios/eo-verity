@@ -16,7 +16,8 @@ const SITE_SOURCE = readFileSync(resolve(WEB, 'verity-site.js'), 'utf8');
 const SETTINGS_SOURCE = readFileSync(resolve(WEB, 'verity-settings.js'), 'utf8');
 const SHIPPED_FILE = JSON.parse(readFileSync(resolve(WEB, 'verity-site.json'), 'utf8'));
 const NO_FIXES = { npcBalloonQueue: false, spellPopupGuard: false, discoverSpellTarget: false,
-  fkeySpellFallback: false, spellIconUntilCast: false };
+  fkeySpellFallback: false, spellIconUntilCast: false, systemTabWrap: false,
+  warpClosesQuestDialog: false };
 const SHIPPED = { client: { version: '0.0.28' }, drawing: { default: 'modern', playerChoice: true },
   fixes: NO_FIXES, server: { path: '/' } };
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -58,7 +59,7 @@ test('the shipped verity-site.json reads as the shipped settings, with no warnin
 test('every valid value is taken', async () => {
   const file = { client: { version: '0.3.29k' }, drawing: { default: 'classic', playerChoice: false },
     fixes: { npcBalloonQueue: true, spellPopupGuard: true, discoverSpellTarget: true, fkeySpellFallback: true,
-      spellIconUntilCast: true },
+      spellIconUntilCast: true, systemTabWrap: true, warpClosesQuestDialog: true },
     server: { path: '/game/' } };
   const site = await siteOf(file);
   assert.deepEqual(site.settings, file);

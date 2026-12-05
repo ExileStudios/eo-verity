@@ -76,6 +76,7 @@ TEST_F(SettingsFile, DefaultsWithoutAFile)
     EXPECT_FALSE(s.licence);
     EXPECT_DOUBLE_EQ(s.tickMs, 15.625); // 64 Hz, as the original ran (S-TIMER)
     EXPECT_TRUE(s.refusedStepRefresh);  // A-STEPSYNC: on unless the operator asks for the original
+    EXPECT_FALSE(s.viewEdgeUpdates);    // A-VIEWEDGE: the original's recipients
     EXPECT_TRUE(s.network.tcpEnabled);
     EXPECT_FALSE(s.network.tcpPort.has_value()); // server.ini's port
     EXPECT_TRUE(s.network.wsEnabled);
@@ -109,6 +110,7 @@ void expectSameSettings(const verity::app::Settings& file, const verity::app::Se
     EXPECT_EQ(file.debugLog, defaults.debugLog);
     EXPECT_EQ(file.activityLog, defaults.activityLog);
     EXPECT_EQ(file.refusedStepRefresh, defaults.refusedStepRefresh);
+    EXPECT_EQ(file.viewEdgeUpdates, defaults.viewEdgeUpdates);
     EXPECT_EQ(std::tie(a.tcpProxyProtocol, a.wsProxyProtocol), std::tie(b.tcpProxyProtocol, b.wsProxyProtocol));
     EXPECT_EQ(a.trustedProxies.describe(), b.trustedProxies.describe());
     const auto& e = file.passwords;
@@ -118,7 +120,11 @@ void expectSameSettings(const verity::app::Settings& file, const verity::app::Se
     EXPECT_EQ(std::tie(file.resume.enabled, file.resume.windowSeconds),
               std::tie(defaults.resume.enabled, defaults.resume.windowSeconds));
     EXPECT_EQ(file.clients, defaults.clients);
+    EXPECT_EQ(file.ignoreWarpLevels, defaults.ignoreWarpLevels);
+    EXPECT_EQ(file.countLevelUpKills, defaults.countLevelUpKills);
+    EXPECT_EQ(file.restoreHpOnRespawn, defaults.restoreHpOnRespawn);
     EXPECT_EQ(file.v03, defaults.v03);
+    EXPECT_TRUE(file.sln == defaults.sln); // [sln]: off, and every key at its default
 }
 
 std::string readText(const std::filesystem::path& path)
@@ -176,7 +182,8 @@ TEST_F(SettingsFile, The0329kPresetFragmentServesThe03Client)
 }
 
 // The 0.3.29K extended preset's fragment is the 0.3.29K preset's settings, every key the same, but for
-// show_others_tp = on (A-V03-TPOTHERS) and activity_log = on (A-ACTIVITY).
+// show_others_tp = on (A-V03-TPOTHERS), activity_log = on (A-ACTIVITY), view_edge_updates = on (A-VIEWEDGE) and
+// count_levelup_kills = on (A-LEVELUPKILL).
 TEST_F(SettingsFile, The0329kExtendedPresetFragmentAddsItsKeys)
 {
     const std::filesystem::path presets(VERITY_PRESETS_DIR);
@@ -185,8 +192,12 @@ TEST_F(SettingsFile, The0329kExtendedPresetFragmentAddsItsKeys)
     auto expected = load(readText(presets / "0.3.29k/verity.ini.fragment"));
     EXPECT_FALSE(expected.v03.showOthersTp);
     EXPECT_FALSE(expected.activityLog);
+    EXPECT_FALSE(expected.viewEdgeUpdates);
+    EXPECT_FALSE(expected.countLevelUpKills);
     expected.v03.showOthersTp = true;
     expected.activityLog = true;
+    expected.viewEdgeUpdates = true;
+    expected.countLevelUpKills = true;
     expectSameSettings(load(fragment), expected);
 }
 
@@ -284,6 +295,46 @@ TEST_F(SettingsFile, V03ShowOthersTp)
               path_.string() + ":2: expected on or off, got 'yes please'");
 }
 
+// [game] ignore_warp_levels (A-WARPLEVELS): off by default, every warp keeps the level the original asks for.
+TEST_F(SettingsFile, IgnoreWarpLevels)
+{
+    EXPECT_FALSE(verity::app::Settings{}.ignoreWarpLevels);
+    EXPECT_FALSE(load("[game]\nclients = 0.3.29\n").ignoreWarpLevels);
+    EXPECT_TRUE(load("[game]\nignore_warp_levels = on\n").ignoreWarpLevels);
+    EXPECT_FALSE(load("[game]\nignore_warp_levels = off\n").ignoreWarpLevels);
+    EXPECT_TRUE(load("", {{"VERITY_GAME_IGNORE_WARP_LEVELS", "on"}}).ignoreWarpLevels);
+    EXPECT_EQ(error("[game]\nignore_warp_levels = sometimes\n"),
+              path_.string() + ":2: expected on or off, got 'sometimes'");
+}
+
+// [game] count_levelup_kills (A-LEVELUPKILL): off by default, the kill that levels its killer up never counts toward
+// a quest, as in the original; on in the extended preset.
+TEST_F(SettingsFile, CountLevelUpKills)
+{
+    EXPECT_FALSE(verity::app::Settings{}.countLevelUpKills);
+    EXPECT_FALSE(load("[game]\nclients = 0.3.29\n").countLevelUpKills);
+    EXPECT_TRUE(load("[game]\ncount_levelup_kills = on\n").countLevelUpKills);
+    EXPECT_FALSE(load("[game]\ncount_levelup_kills = off\n").countLevelUpKills);
+    EXPECT_TRUE(load("[game]\ncount_levelup_kills = 1\n").countLevelUpKills);
+    EXPECT_FALSE(load("[game]\ncount_levelup_kills = 0\n").countLevelUpKills);
+    EXPECT_TRUE(load("", {{"VERITY_GAME_COUNT_LEVELUP_KILLS", "on"}}).countLevelUpKills);
+    EXPECT_EQ(error("[game]\ncount_levelup_kills = some\n"), path_.string() + ":2: expected on or off, got 'some'");
+}
+
+// [game] restore_hp_on_respawn (A-RESPAWNHP): off by default, in the example file and in every preset: a player who
+// dies respawns with 0 hp, as in the original.
+TEST_F(SettingsFile, RestoreHpOnRespawn)
+{
+    EXPECT_FALSE(verity::app::Settings{}.restoreHpOnRespawn);
+    EXPECT_FALSE(load("[game]\nclients = 0.3.29\n").restoreHpOnRespawn);
+    EXPECT_TRUE(load("[game]\nrestore_hp_on_respawn = on\n").restoreHpOnRespawn);
+    EXPECT_FALSE(load("[game]\nrestore_hp_on_respawn = off\n").restoreHpOnRespawn);
+    EXPECT_TRUE(load("[game]\nrestore_hp_on_respawn = 1\n").restoreHpOnRespawn);
+    EXPECT_TRUE(load("", {{"VERITY_GAME_RESTORE_HP_ON_RESPAWN", "on"}}).restoreHpOnRespawn);
+    EXPECT_EQ(error("[game]\nrestore_hp_on_respawn = some\n"), path_.string() + ":2: expected on or off, got 'some'");
+    // The example file and the three presets' fragments leave it off: expectSameSettings compares it in their tests.
+}
+
 // [server] activity_log (A-ACTIVITY): off by default, so a drop-in's console stays as it was.
 TEST_F(SettingsFile, ActivityLog)
 {
@@ -292,6 +343,16 @@ TEST_F(SettingsFile, ActivityLog)
     EXPECT_FALSE(load("[server]\nactivity_log = off\n").activityLog);
     EXPECT_TRUE(load("", {{"VERITY_SERVER_ACTIVITY_LOG", "on"}}).activityLog);
     EXPECT_EQ(error("[server]\nactivity_log = loud\n"), path_.string() + ":2: expected on or off, got 'loud'");
+}
+
+// [server] view_edge_updates (A-VIEWEDGE): off by default, the original's recipients; on in the extended preset.
+TEST_F(SettingsFile, ViewEdgeUpdates)
+{
+    EXPECT_FALSE(verity::app::Settings{}.viewEdgeUpdates);
+    EXPECT_TRUE(load("[server]\nview_edge_updates = on\n").viewEdgeUpdates);
+    EXPECT_FALSE(load("[server]\nview_edge_updates = off\n").viewEdgeUpdates);
+    EXPECT_TRUE(load("", {{"VERITY_SERVER_VIEW_EDGE_UPDATES", "on"}}).viewEdgeUpdates);
+    EXPECT_EQ(error("[server]\nview_edge_updates = maybe\n"), path_.string() + ":2: expected on or off, got 'maybe'");
 }
 
 TEST_F(SettingsFile, EverySectionAndKey)
@@ -356,7 +417,7 @@ TEST_F(SettingsFile, MalformedFilesNameTheLine)
     EXPECT_EQ(error("[network]\nws_prot = 1\n"),
               path_.string() + ":2: unknown key 'ws_prot' in [network] (docs/server/CONFIG.md)");
     EXPECT_EQ(error("[netwrok]\n"),
-              path_.string() + ":1: unknown section [netwrok] (server, network, database, security, game, v03)");
+              path_.string() + ":1: unknown section [netwrok] (server, network, database, security, game, v03, sln)");
     EXPECT_EQ(error("ws_port = 1\n"), path_.string() + ":1: key before the first [section]");
     EXPECT_EQ(error("[server]\nlicence = maybe\n"), path_.string() + ":2: expected on or off, got 'maybe'");
     EXPECT_EQ(error("[network]\nws_path = eo\n"),

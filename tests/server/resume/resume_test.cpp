@@ -46,11 +46,12 @@ protected:
         path_ = std::filesystem::temp_directory_path() / ("verity_resume_" + std::to_string(rd()) + ".sqlite");
         // the two tables the service reads, with the rows it needs
         verity::db::CreateSqliteDatabase(
-            path_.string(), "CREATE TABLE endl_accounts (ident INT, account CHAR(16));"
-                            "CREATE TABLE endl_characters (ident INT, ident_account INT, nav_map INT);"
-                            "INSERT INTO endl_accounts (ident, account) VALUES (1, 'alice');"
-                            "INSERT INTO endl_accounts (ident, account) VALUES (2, 'bob');"
-                            "INSERT INTO endl_characters (ident, ident_account, nav_map) VALUES (7, 1, 5);");
+            path_.string(),
+            "CREATE TABLE endl_accounts (ident INT, account CHAR(16));"
+            "CREATE TABLE endl_characters (ident INT, ident_account INT, nav_map INT, name CHAR(16));"
+            "INSERT INTO endl_accounts (ident, account) VALUES (1, 'alice');"
+            "INSERT INTO endl_accounts (ident, account) VALUES (2, 'bob');"
+            "INSERT INTO endl_characters (ident, ident_account, nav_map, name) VALUES (7, 1, 5, 'heroine');");
         service_ = make(verity::resume::Settings{});
     }
 
@@ -168,18 +169,66 @@ TEST_F(Resume, AnEndedConnectionTellsWhichTokenItHolds)
     if (!held.has_value()) {
         FAIL() << "the ended connection holds no token";
     }
-    EXPECT_EQ(*held, verity::resume::HashToken(token));
-    EXPECT_TRUE(service_->stillHeld(*held));
+    EXPECT_EQ(held->hash, verity::resume::HashToken(token));
+    EXPECT_EQ(held->seconds, 30);
+    EXPECT_TRUE(service_->stillHeld(held->hash));
     ASSERT_EQ(resume(B, token), "resume-result ok account=alice character=7");
-    EXPECT_FALSE(service_->stillHeld(*held)) << "claimed by the resuming connection";
+    EXPECT_FALSE(service_->stillHeld(held->hash)) << "claimed by the resuming connection";
     ASSERT_TRUE(service_->takeGrant(B, 1));
     ASSERT_TRUE(service_->enteredGame(B, 1, 7).has_value());
-    EXPECT_FALSE(service_->stillHeld(*held)) << "replaced once the resume completed";
+    EXPECT_FALSE(service_->stillHeld(held->hash)) << "replaced once the resume completed";
     int d = 0;
     EXPECT_FALSE(service_->ended(&d).has_value()) << "never said hello";
     playing(C);
     EXPECT_TRUE(service_->onText(C, "logout").empty());
     EXPECT_FALSE(service_->ended(C).has_value()) << "a logout holds nothing";
+}
+
+// A resume accepted whose connection ends before it enters the game (the client closed it, or it dropped): the token
+// is not replaced, so it stays held, with the window it had, for another resume; the activity log reports the end as
+// held (BACKLOG 1.3.1 item 11: "resume ok", then "closed by the client", and no line after it).
+TEST_F(Resume, AResumeThatEndsBeforeTheGameStillHoldsTheToken)
+{
+    const std::string token = playing(A);
+    service_->ended(A);
+    now_ += 5;
+    ASSERT_EQ(resume(B, token), "resume-result ok account=alice character=7");
+    const auto held = service_->ended(B);
+    EXPECT_TRUE(held.has_value()) << "the accepted resume's end holds nothing";
+    if (held.has_value()) {
+        EXPECT_EQ(held->hash, verity::resume::HashToken(token));
+        EXPECT_EQ(held->seconds, 25) << "the window it had, not a new one";
+    }
+    EXPECT_TRUE(service_->stillHeld(verity::resume::HashToken(token)));
+    now_ += 20;
+    EXPECT_EQ(resume(C, token), "resume-result ok account=alice character=7");
+}
+
+// The tokens a stopped process left held are the next process's to report when their window ends: start() lists them
+// with whose they are, and what is left of each window.
+TEST_F(Resume, TheNextProcessKnowsTheTokensTheLastOneHeld)
+{
+    const std::string token = playing(A);
+    service_->ended(A);
+    playing(B, 2, 9); // still in game when the process died: a crash, its window starts at the next start
+    service_.reset();
+    now_ += 4;
+    service_ = make(verity::resume::Settings{});
+    auto held = service_->heldAtStart();
+    ASSERT_EQ(held.size(), 2U);
+    if (held[0].held.hash != verity::resume::HashToken(token)) {
+        std::swap(held[0], held[1]);
+    }
+    EXPECT_EQ(held[0].held.hash, verity::resume::HashToken(token));
+    EXPECT_EQ(held[0].held.seconds, 26);
+    EXPECT_EQ(held[0].account, "alice");
+    EXPECT_EQ(held[0].character, "heroine");
+    EXPECT_EQ(held[1].held.seconds, 30);
+    EXPECT_EQ(held[1].account, "bob");
+    EXPECT_EQ(held[1].character, "") << "no such character";
+    service_.reset();
+    service_ = make(verity::resume::Settings{false, 30});
+    EXPECT_TRUE(service_->heldAtStart().empty()) << "resume off: nothing held";
 }
 
 TEST_F(Resume, LogoutEndsTheToken)

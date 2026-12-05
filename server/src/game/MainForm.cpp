@@ -89,31 +89,39 @@ void __fastcall TGUI::FormCreate(System::TObject *Sender)
     door_control = new DoorController(map_control);
     msgboard_control = new MsgBoardController();
     game_control = new Game();
-    // .. the arenas' spawn tiles: map, the tile a player waits on, and the tile in the arena
-    map_control->AddArenaSpawn(MapId_PvpMainArena, 11, 44, 12, 24);
-    map_control->AddArenaSpawn(MapId_PvpMainArena, 13, 44, 12, 17);
-    map_control->AddArenaSpawn(MapId_PvpMainArena, 15, 44, 12, 10);
-    map_control->AddArenaSpawn(MapId_PvpMainArena, 17, 44, 18, 24);
-    map_control->AddArenaSpawn(MapId_PvpMainArena, 19, 44, 18, 10);
-    map_control->AddArenaSpawn(MapId_PvpMainArena, 21, 44, 24, 24);
-    map_control->AddArenaSpawn(MapId_PvpMainArena, 23, 44, 24, 17);
-    map_control->AddArenaSpawn(MapId_PvpMainArena, 25, 44, 24, 10);
-    map_control->AddArenaSpawn(MapId_PvpRoom1, 17, 9, 14, 10);
-    map_control->AddArenaSpawn(MapId_PvpRoom1, 17, 11, 6, 10);
-    map_control->SetArenaBlock(MapId_PvpRoom1, 2);
-    map_control->AddArenaSpawn(MapId_PvpRoom2, 17, 9, 14, 10);
-    map_control->AddArenaSpawn(MapId_PvpRoom2, 17, 11, 6, 10);
-    map_control->SetArenaBlock(MapId_PvpRoom2, 2);
-    map_control->AddArenaSpawn(MapId_SmallArena2, 18, 39, 16, 12);
-    map_control->AddArenaSpawn(MapId_SmallArena2, 20, 39, 16, 28);
-    map_control->AddArenaSpawn(MapId_SmallArena2, 22, 39, 22, 20);
-    map_control->AddArenaSpawn(MapId_SmallArena2, 24, 39, 28, 28);
-    map_control->AddArenaSpawn(MapId_SmallArena2, 26, 39, 28, 12);
-    map_control->AddArenaSpawn(MapId_SmallArena1, 18, 39, 16, 12);
-    map_control->AddArenaSpawn(MapId_SmallArena1, 20, 39, 16, 28);
-    map_control->AddArenaSpawn(MapId_SmallArena1, 22, 39, 22, 20);
-    map_control->AddArenaSpawn(MapId_SmallArena1, 24, 39, 28, 28);
-    map_control->AddArenaSpawn(MapId_SmallArena1, 26, 39, 28, 12);
+    // A-ARENAS: the arenas of pub/dta001.eaf in place of the built-in ones when the server has the file; a file
+    // refused ends the start-up here, with the socket still closed
+    const int file_arenas = verity::arenas::AddFileArenas(map_control);
+    if (file_arenas < 0)
+        return;
+    if (!file_arenas)
+    {
+        // .. the arenas' spawn tiles: map, the tile a player waits on, and the tile in the arena
+        map_control->AddArenaSpawn(MapId_PvpMainArena, 11, 44, 12, 24);
+        map_control->AddArenaSpawn(MapId_PvpMainArena, 13, 44, 12, 17);
+        map_control->AddArenaSpawn(MapId_PvpMainArena, 15, 44, 12, 10);
+        map_control->AddArenaSpawn(MapId_PvpMainArena, 17, 44, 18, 24);
+        map_control->AddArenaSpawn(MapId_PvpMainArena, 19, 44, 18, 10);
+        map_control->AddArenaSpawn(MapId_PvpMainArena, 21, 44, 24, 24);
+        map_control->AddArenaSpawn(MapId_PvpMainArena, 23, 44, 24, 17);
+        map_control->AddArenaSpawn(MapId_PvpMainArena, 25, 44, 24, 10);
+        map_control->AddArenaSpawn(MapId_PvpRoom1, 17, 9, 14, 10);
+        map_control->AddArenaSpawn(MapId_PvpRoom1, 17, 11, 6, 10);
+        map_control->SetArenaBlock(MapId_PvpRoom1, 2);
+        map_control->AddArenaSpawn(MapId_PvpRoom2, 17, 9, 14, 10);
+        map_control->AddArenaSpawn(MapId_PvpRoom2, 17, 11, 6, 10);
+        map_control->SetArenaBlock(MapId_PvpRoom2, 2);
+        map_control->AddArenaSpawn(MapId_SmallArena2, 18, 39, 16, 12);
+        map_control->AddArenaSpawn(MapId_SmallArena2, 20, 39, 16, 28);
+        map_control->AddArenaSpawn(MapId_SmallArena2, 22, 39, 22, 20);
+        map_control->AddArenaSpawn(MapId_SmallArena2, 24, 39, 28, 28);
+        map_control->AddArenaSpawn(MapId_SmallArena2, 26, 39, 28, 12);
+        map_control->AddArenaSpawn(MapId_SmallArena1, 18, 39, 16, 12);
+        map_control->AddArenaSpawn(MapId_SmallArena1, 20, 39, 16, 28);
+        map_control->AddArenaSpawn(MapId_SmallArena1, 22, 39, 22, 20);
+        map_control->AddArenaSpawn(MapId_SmallArena1, 24, 39, 28, 28);
+        map_control->AddArenaSpawn(MapId_SmallArena1, 26, 39, 28, 12);
+    }
     // .. the socket opens only with a valid licence
     if (serial->IsValid() || !verity::port::LicenceRequired())
     {

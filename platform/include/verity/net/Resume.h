@@ -97,12 +97,9 @@ private:
     std::function<void()> pass_hook_;
 };
 
-// The page's build (verity-version.json): a resume is only for the same build, since a new one may read the data
-// differently. StartVersionCheck fetches the file again; the answer comes later.
-enum class VersionCheck { kPending, kSame, kChanged };
+// The page's build (verity-version.json, as the page read it when it opened): the `hello` names it. A resume does
+// not depend on it: a site deployed again under an open page leaves that page running the build it loaded.
 std::string PageBuildId();
-void StartVersionCheck();
-VersionCheck GetVersionCheck();
 
 // Tries to resume until it gets `ok`, a refusal it cannot retry, or the window ends.
 class Resumer {

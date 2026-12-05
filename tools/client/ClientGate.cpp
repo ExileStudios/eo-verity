@@ -290,6 +290,11 @@ private:
                 run({"node", "present.mjs", page, "--quick", "--out", Text(repo_ / "out" / "check-present")}, e2e)) {
             return code;
         }
+        // The touch controls on phone and tablet sizes, the address bar shown and hidden: Attack is always there.
+        if (const int code =
+                run({"node", "controls.mjs", page, "--out", Text(repo_ / "out" / "check-controls")}, e2e)) {
+            return code;
+        }
         if (const int code = run({"node", "unsupported.mjs", page}, e2e)) {
             return code;
         }

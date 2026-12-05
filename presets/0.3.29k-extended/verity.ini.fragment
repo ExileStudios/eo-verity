@@ -28,3 +28,11 @@ show_others_tp = on
 ; A console line for each connection and session event: connect, login, create, enter game, logout, disconnect;
 ; never a password or token (on/off; docs/server/CONFIG.md, [server]).
 activity_log = on
+; A player or an npc that walks out of view, or an npc killed at the edge of it, no longer stays drawn there until
+; F12: the server puts right whatever a client draws in view where it is not (on/off; docs/server/CONFIG.md, [server]).
+view_edge_updates = on
+
+[game]
+; The kill that levels a player up also counts toward a quest's kill step, as every other kill does; the original
+; never counts it (on/off; docs/server/CONFIG.md, [game]). It adds to the [game] section above, whose clients stay.
+count_levelup_kills = on

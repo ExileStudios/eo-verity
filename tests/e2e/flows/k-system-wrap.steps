@@ -1,0 +1,24 @@
+# 0.3.29K's system tab with fixes.systemTabWrap (docs/client/ADAPTATIONS.md A042): the admin's server stats line,
+# wider than the panel (a player's report: it ran under the scrollbar, x 569), wraps within the tab's 420 px.
+# After k-enter-game.steps with --seed flows/k-items.seed.json (heroine at admin level 4: $c stats needs a guardian,
+# 2) and --site presets/0.3.29k-extended/verity-site.json (every fix on); run as k-enter-game.steps says.
+# Without the site file (the fix off) the last check fails: the line's end is drawn in the strip.
+click:418,197
+wait:1000
+
+# The system tab (Ctrl_chat.cpp OnMouseClick: x 523-565 on the tab strip, y 435-451). Its text rows start at 124,332,
+# 14 px each; the strip between the wrap's edge and the scrollbar is x 548-566.
+click:544,443
+wait:1000
+look:strip@548,332,19,98
+look:rows@124,332,420,98
+
+# $c stats: the server answers the map with OP_CHAT AC_SYSTEM (the original GameServer's Packets.cpp), which K adds to
+# the local, global and system tabs.
+type:$c stats
+key:Enter
+packet:in OP_CHAT AC_SYSTEM@10
+wait:1500
+shot:system-tab-wrapped
+differs:rows@200
+same:strip

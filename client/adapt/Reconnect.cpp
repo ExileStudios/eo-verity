@@ -57,9 +57,7 @@ std::uint64_t ClockMs()
     return verity::host::Current().NowMs();
 }
 
-// How long the version check may take once the server has said ok (its grant lasts 10 s), and how long logging in
-// again may take before the client gives up and shows the original message.
-constexpr std::uint64_t kVersionWaitMs = 4000;
+// How long logging in again may take before the client gives up and shows the original message.
 constexpr std::uint64_t kLoginAgainMs = 30000;
 // The loading screen's wait counter one step before the original asks for the game data: 0.0.28 does at 50; 0.3.29K
 // enters the game at 12 and, past it, says the server is busy at 150 (Animationprotector.cpp), so its skip stops at 11.
@@ -80,7 +78,6 @@ enum class Phase { kIdle, kTrying, kLoggingIn, kFallingBack };
 struct Reconnect {
     Phase phase = Phase::kIdle;
     std::unique_ptr<resume::Resumer> resumer;
-    std::uint64_t ready_at = 0;
     std::uint64_t deadline = 0;
     std::string account;
     int character = 0;
@@ -353,18 +350,9 @@ void Tick()
     case resume::Resumer::State::kReady:
         break;
     }
-    // A new client build is on the server: it may read the data differently, so the player starts it fresh.
-    const resume::VersionCheck version = resume::GetVersionCheck();
-    if (version == resume::VersionCheck::kChanged) {
-        FallBack("a new client build");
-        return;
-    }
-    if (version == resume::VersionCheck::kPending) {
-        if (state.ready_at == 0)
-            state.ready_at = now;
-        if (now - state.ready_at < kVersionWaitMs)
-            return;
-    }
+    // The site may hold a newer page build by now (deployed under this open page): this page keeps running the
+    // program it loaded, as it did before the connection was lost, so the resume goes on. What a resume must agree
+    // on is the server's to check (compat, the pubs, the map); a reload, when the player chooses, takes the new one.
     StartLoginAgain(state);
 }
 
@@ -383,7 +371,6 @@ void StartTrying(Reconnect& state, resume::Session& session)
         std::make_unique<resume::Resumer>([] { return verity::net::Transport::Create(); }, host.c_str(),
                                           MainForm->client->GetPort(), resume::PageBuildId(), grant, state.loaded, now);
     state.phase = Phase::kTrying;
-    state.ready_at = 0;
 }
 
 // The resumed connection was lost while logging in again, with no refusal: the token is only replaced once the game
@@ -430,8 +417,6 @@ bool VerityReconnectInstead()
     state.lost_at = ClockMs();
     state.window_ends = ClockMs() + static_cast<std::uint64_t>(session.GetGrant().window_s) * 1000;
     StartTrying(state, session);
-    state.ready_at = 0;
-    resume::StartVersionCheck();
     session.SetPassHook(Tick);
     session.SetReconnecting(true);
     ShowReconnectingBox();

@@ -12,6 +12,9 @@
 DoorController::DoorController(MapContainer *map_control)
 {
     this->map_control = map_control;
+    // A-UNINIT-5: no tick yet, the zeroed heap's 0: the first tick finds more than a second gone (no door is open)
+    this->last_tick.Time = 0;
+    this->last_tick.Date = 0;
 }
 
 DoorController::~DoorController()

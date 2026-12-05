@@ -1,0 +1,15 @@
+# A-WARPLEVELS, [game] ignore_warp_levels = off (the default): the original's refusal. After k-enter-game.steps, for
+# heroine seeded by warp-level.seed.json: level 0, on map 5 at 85,45 facing right, beside the warp at 86,45 that the
+# map gives level 7. Run with --server-reuse --server-setting game.clients=0.3.29. K refuses the step itself and
+# says why in the status bar ("You are not ready - LVL 7", Ctrl_game.cpp); it sends nothing, and the server warps
+# no one. k-warp-level-on.steps is the same walk with the setting on.
+
+ingame
+wait:1000
+shot:beside-warp
+
+key:ArrowRight@600
+wait:300
+shot:not-ready
+quiet:out OP_MOVE@3
+quiet:in OP_MAP@3

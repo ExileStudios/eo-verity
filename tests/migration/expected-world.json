@@ -1,9 +1,11 @@
 {
   "about": "What the world half of the fresh-agent test expects of the sample EOSERV install (verity-flow migration-sandbox): the world import's losses by code, and where each quest lands. Written by verity-flow migration-scripted --write-expected; migration-accept checks every run against it.",
   "losses": {
+    "arena_entry_changed": 1,
+    "arena_timing_changed": 1,
     "arenas_not_carried": 1,
     "config_not_carried": 1,
-    "field_dropped": 1,
+    "field_dropped": 2,
     "level_tiers_not_carried": 1,
     "quest_not_carried": 5,
     "source_missing": 1,

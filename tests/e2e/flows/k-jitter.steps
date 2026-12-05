@@ -1,0 +1,20 @@
+# Modern drawing's smoothness while walking in 0.3.29K (lib/jitter.mjs, call:jitter; ADAPTATIONS.md A014): the view,
+# the own character, the corner radar and the full-map overlay, frame by frame, in the four directions, with and without
+# key repeat, idle and under load, each on its step's straight slant; then Classic's long runs, for where it draws. A
+# test-hook build (verity-clientdev build web --client 0.3.29k --config Release), after k-new-player.steps (or
+# k-enter-game.steps with --server-reuse); in either browser (VERITY_BROWSER_ENGINE), at any device pixel ratio:
+#   node client.mjs BUILD --server --server-setting game.clients=0.3.29 --steps-file flows/k-new-player.steps
+#     --steps-file flows/k-jitter.steps --jitter-assert
+# On Aeven's square (the author's town), with the character made by an earlier run:
+#   node client.mjs BUILD --server --server-reuse --server-setting game.clients=0.3.29 --seed flows/k-aeven.seed.json
+#     --steps-file flows/k-enter-game.steps --steps-file flows/k-jitter.steps --jitter-assert
+#     --viewport 1536x730 --device-scale-factor 1.25
+
+# "Safety comment (once)": OK. Tab shows the full-map overlay (minimap mode 1) for the screenshots.
+click:418,197
+wait:1000
+key:Tab
+wait:500
+shot:jitter-overlay
+call:jitter
+shot:jitter-after

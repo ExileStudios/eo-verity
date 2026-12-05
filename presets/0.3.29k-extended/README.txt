@@ -1,8 +1,11 @@
 EO Verity preset: the 0.3.29K client, extended
 
-What is different from presets/0.3.29k: the client's fixes (our 0.3.29L and 0.3.29M builds, and the spell icon
-a player suggested) are on in verity-site.json, the server sends the other players' TP (show_others_tp = on), and
-the server prints a console line for each connection and session event (activity_log = on).
+What is different from presets/0.3.29k: the client's fixes (our 0.3.29L and 0.3.29M builds, the spell icon a
+player suggested, the system tab's wrap a player asked for, and the quest dialog closed by a warp) are on in
+verity-site.json, the server sends the other players' TP (show_others_tp = on), the server prints a console line
+for each connection and session event (activity_log = on), a player or an npc that leaves the view is not left
+drawn at its edge until F12 (view_edge_updates = on), and the kill that levels a player up counts toward a quest's
+kill step, which the original never counted (count_levelup_kills = on).
 
 The settings for a server and site that serve the 0.3.29K client with these changes. The full steps, including the
 0.3.29K assets, are in the repository's README.md, section "Choosing a game version"; the fixes are in
@@ -11,10 +14,11 @@ docs/OPERATING.md, section "Site configuration".
 What is here, and where each file goes:
 
   verity.ini.fragment   Server package. Add its lines to the server's config/verity.ini in place of any
-                        [game] clients line and [v03] section there. It sets [game] clients = 0.3.29,
-                        [security] password_hash = argon2id, the [v03] keys, and [server] activity_log = on
-                        (verity.ini has a [server] section already: set the key there). Keep the database and
-                        network settings that verity.ini already has.
+                        [game] clients line and [v03] section there. It sets [game] clients = 0.3.29 and
+                        count_levelup_kills = on, [security] password_hash = argon2id, the [v03] keys, and [server]
+                        activity_log = on and view_edge_updates = on (verity.ini has a [server] section already: set
+                        the keys there).
+                        Keep the database and network settings that verity.ini already has.
   verity-site.json      Web package. client.version = 0.3.29k, and every fix in "fixes" set to true. Copy it
                         over site-0.3.29k/verity-site.json in the web package.
   setup.ini             Web package. The same as presets/0.3.29k's: copy it over
@@ -29,6 +33,9 @@ The fixes in verity-site.json, each its own setting (true or false):
   fkeySpellFallback     F1 to F8 with an empty hotkey cast the spell in that column of the spell panel, Shift
                         with F1 to F8 the second row (0.3.29M)
   spellIconUntilCast    the armed-spell icon on the map stays until the spell is cast or dropped
+  systemTabWrap         the chat's system tab wraps a line too long for the panel, as the other tabs do
+  warpClosesQuestDialog a quest dialog open when a warp is accepted closes, so a later click on it no longer
+                        drops the connection
 
 The client still reports version 0.3.29 to the server.
 

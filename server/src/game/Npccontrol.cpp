@@ -336,6 +336,8 @@ void NpcController::Tick()
             {
                 if ((*map_npc)->pos_pending && Npc_IsWithinRange((*it)->x, (*it)->y, (*map_npc)->x, (*map_npc)->y))
                     pos.Insert((*map_npc)->pos_buffer, pos.Length() + 1);
+                else if ((*map_npc)->pos_pending && verity::viewedge::NpcLeftView(*it, *map_npc)) // A-VIEWEDGE
+                    pos.Insert((*map_npc)->pos_buffer, pos.Length() + 1);
                 if ((*map_npc)->talk_pending && Npc_IsWithinRange((*it)->x, (*it)->y, (*map_npc)->x, (*map_npc)->y))
                     talk.Insert((*map_npc)->talk_buffer, talk.Length() + 1);
                 if ((*map_npc)->attack_pending && Npc_IsWithinRange((*it)->x, (*it)->y, (*map_npc)->x, (*map_npc)->y))

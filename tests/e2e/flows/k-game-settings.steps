@@ -1,0 +1,96 @@
+# 0.3.29K: the settings a player changes in game are kept by the browser (client/web/verity-game-settings.js,
+# client/web_hooks/GameSettings.cpp; docs/client/SETUP_INI.md, "What the browser keeps"). In game after
+# k-new-player.steps, run by game-settings.mjs (which reads the eval lines): what the game read at its start, then
+# every setting of the settings panel and of the window menu changed by real clicks, then a server restart the page
+# resumes from, after which the game holds the same settings and the music it was told to stop stays silent.
+
+# "Safety comment (once)": OK.
+click:418,197
+wait:1000
+eval:Module.verityGameSettings
+eval:localStorage.getItem('verity-game-settings-v1')
+
+# The settings panel (590-633, 430-448), Ctrl_settings.cpp's switches. Left, x 317-336: sound (y 355) 100 -> 0,
+# music (373) 50 -> 100 -> 0, keyboard (391) 0 -> 1, language (409) 0 -> 1, private messages (427) off.
+click:610,439
+wait:1000
+click:326,362
+wait:400
+click:326,380
+wait:400
+click:326,380
+wait:400
+click:326,398
+wait:400
+click:326,416
+wait:400
+click:326,435
+packet:out OP_PCHAT AC_SET
+wait:400
+# Right, x 557-576: balloons (355) off, shadows (373) off, the word filter (391) off -> on -> strict, chat log (409)
+# on, requests (427) off.
+click:566,362
+wait:400
+click:566,380
+wait:400
+click:566,398
+wait:400
+click:566,398
+wait:400
+click:566,416
+wait:400
+click:566,435
+wait:1000
+shot:settings-changed
+
+# The window menu (verity-settings.js; K's WMSysCommand): Widget Coords, Minimap Radar, icons off, grid on; Game's
+# drop bars, elemental icons, tooltips, balloon names, grid cursor, wasd and ghost (Show Chat Balloons is the panel's
+# balloons, already off).
+press:[aria-label="Window menu"]
+press:button:has-text("Widget ▸")
+press:[data-command="177"]
+wait:800
+press:button:has-text("Minimap ▸")
+press:[data-command="181"]
+wait:800
+press:[data-command="182"]
+wait:800
+press:[data-command="183"]
+wait:800
+press:button:has-text("Game ▸")
+press:[data-command="184"]
+wait:800
+press:[data-command="185"]
+wait:800
+press:[data-command="186"]
+wait:800
+press:[data-command="187"]
+wait:800
+press:[data-command="188"]
+wait:800
+press:[data-command="190"]
+wait:800
+press:[data-command="191"]
+wait:800
+press:[data-command="193"]
+wait:800
+press:[data-command="194"]
+wait:800
+press:[aria-label="Window menu"]
+wait:500
+eval:Module.verityGameSettings
+eval:localStorage.getItem('verity-game-settings-v1')
+
+# A planned restart: the page resumes, logging in again on the original's paths (Reconnect.cpp). The game keeps its
+# settings in memory, so they are the same after it, and the login tells the new server private messages are off.
+eval:(() => { const music = Module.verityMusic; if (music) { music.peak = 0; music.peaks = 0; } return 'reset'; })()
+call:server-restart
+call:reconnect-wait
+log:resume ok
+packet:out OP_PCHAT AC_SET@30
+call:resume-live
+wait:3000
+shot:resumed
+eval:Module.verityGameSettings
+eval:localStorage.getItem('verity-game-settings-v1')
+eval:Module.verityMusic || null

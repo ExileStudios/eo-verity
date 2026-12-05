@@ -5,6 +5,7 @@
 #include "Tmainform.h"
 #include "Ctrl_game.h"
 #include "Packetoperations.h"
+#include "ChatWrap.h"
 #include <stdlib.h>
 
 #pragma package(smart_init)
@@ -301,6 +302,8 @@ void ChatController::DragScrollbar(int mouse_y)
 // Adds a line to the system tab (the last 100 are kept) and writes it to the chat log.
 void ChatController::AddSystemMessage(int icon, int color, String text, bool silent)
 {
+    if (VerityAddWrappedSystemMessage(*this, icon, color, text, silent, MAX_SYSTEM_LINES)) // verity: A042, ChatWrap.cpp
+        return;
     // The tab keeps its last 100 lines.
     if (system_lines->Count > MAX_SYSTEM_LINES)
     {
@@ -357,7 +360,7 @@ void ChatController::AddPrivateMessage(int tab_index, int color, String sender, 
     int wrap_width = 420;
     int line_count = 0;
     int next_start = 1;
-    String wrapped_lines[5];
+    String wrapped_lines[6];
     if (MainForm->fonts->BeginOffscreenIf(200))
     {
         try
@@ -472,7 +475,7 @@ void ChatController::AddLocalMessage(int icon, int color, String sender, String 
     int wrap_width = 420;
     int line_count = 0;
     int next_start = 1;
-    String wrapped_lines[5];
+    String wrapped_lines[6];
     if (MainForm->fonts->BeginOffscreenIf(200))
     {
         try
@@ -597,7 +600,7 @@ void ChatController::AddGroupMessage(int icon, int color, String sender, String 
     int wrap_width = 420;
     int line_count = 0;
     int next_start = 1;
-    String wrapped_lines[5];
+    String wrapped_lines[6];
     if (MainForm->fonts->BeginOffscreenIf(200))
     {
         try
@@ -719,7 +722,7 @@ void ChatController::AddGlobalMessage(int icon, int color, String sender, String
     int wrap_width = 420;
     int line_count = 0;
     int next_start = 1;
-    String wrapped_lines[5];
+    String wrapped_lines[6];
     if (MainForm->fonts->BeginOffscreenIf(200))
     {
         try

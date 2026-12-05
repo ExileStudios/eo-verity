@@ -4,6 +4,7 @@
 #include <vcl.h>
 
 #include "Configuration.h"
+#include "WindowScale.h"
 
 #include <doctest/doctest.h>
 
@@ -165,7 +166,11 @@ TEST_CASE("0.3.29K setup.ini: keys in any case and spacing, switches, volumes, l
     CHECK(config.GetLighting() == 2);      // unreadable: the default
     CHECK(config.GetFullscreen() == 1);
     CHECK(config.GetSizeable() == 0);
+#if defined(__EMSCRIPTEN__)
+    CHECK(config.GetScale() == 1); // the browser: always 1 (A041)
+#else
     CHECK(config.GetScale() == 4); // 1 to 4
+#endif
     // SoundBuffers is read as a volume, as in K: 0 is a switch (off, 0), then kept to 2 to 6; 1 would be "on", 100,
     // and so 6.
     CHECK(config.GetSoundBuffers() == 2);
@@ -175,4 +180,28 @@ TEST_CASE("0.3.29K setup.ini: keys in any case and spacing, switches, volumes, l
     CHECK(config.GetDefaultColor() == 0);
     CHECK(config.GetNpcColor() == 3);
     CHECK(config.GetThemeFile() == AnsiString("dark.ini"));
+}
+
+TEST_CASE("A041: a saved Scale is the window's on the desktop; the browser keeps 1 and offers no Size")
+{
+    const SetupIni ini("[WINDOWED MODE]\r\nScale=2\r\n");
+    Config config;
+    CHECK(config.settings_loaded);
+#if defined(__EMSCRIPTEN__)
+    // The page sizes and zooms the 640 x 480 frame: a player's 2x from before is drawn at 1, and TMainForm's
+    // constructor leaves the Size submenu out of the window menu (VerityWindowScale(4) > 1 is false).
+    CHECK(config.GetScale() == 1);
+    CHECK(VerityWindowScale(4) == 1);
+#else
+    CHECK(config.GetScale() == 2);
+    CHECK(VerityWindowScale(4) == 4);
+#endif
+    for (int scale = 1; scale <= 4; ++scale) {
+        CAPTURE(scale);
+#if defined(__EMSCRIPTEN__)
+        CHECK(VerityWindowScale(scale) == 1);
+#else
+        CHECK(VerityWindowScale(scale) == scale);
+#endif
+    }
 }

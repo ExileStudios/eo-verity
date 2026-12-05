@@ -188,6 +188,9 @@ namespace verity::port {
 namespace {
 std::atomic<bool> g_licenceRequired{false};
 std::atomic<bool> g_refusedStepRefresh{true};
+std::atomic<bool> g_viewEdgeUpdates{false};
+std::atomic<bool> g_countLevelUpKills{false};
+std::atomic<bool> g_restoreHpOnRespawn{false};
 } // namespace
 
 bool LicenceRequired()
@@ -208,6 +211,36 @@ bool RefusedStepRefresh()
 void SetRefusedStepRefresh(bool refresh)
 {
     g_refusedStepRefresh.store(refresh);
+}
+
+bool ViewEdgeUpdates()
+{
+    return g_viewEdgeUpdates.load();
+}
+
+void SetViewEdgeUpdates(bool on)
+{
+    g_viewEdgeUpdates.store(on);
+}
+
+bool CountLevelUpKills()
+{
+    return g_countLevelUpKills.load();
+}
+
+void SetCountLevelUpKills(bool on)
+{
+    g_countLevelUpKills.store(on);
+}
+
+bool RestoreHpOnRespawn()
+{
+    return g_restoreHpOnRespawn.load();
+}
+
+void SetRestoreHpOnRespawn(bool on)
+{
+    g_restoreHpOnRespawn.store(on);
 }
 
 } // namespace verity::port

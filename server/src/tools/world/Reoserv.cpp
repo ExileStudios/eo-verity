@@ -695,6 +695,7 @@ void ReoservImport::Convert()
     convertMaps();
     convertNews();
     convertQuests();
+    convertArenas();
     reportNotCarried();
     proposeConfig();
     finish();
@@ -1094,10 +1095,10 @@ void ReoservImport::reportNotCarried()
     std::vector<std::string> other;
     for (const std::string& name : NamesIn(config)) {
         const std::string low = Lower(name);
-        if (low == "arenas.ron") {
-            report_.Add("arenas_not_carried", "config/" + name + ": the original's arenas are built in",
-                        {{"file", "config/" + name}});
-        } else if (low == "formulas.ron") {
+        if (low == "arenas.ron" || low == "arenas.local.ron") {
+            continue; // carried: convertArenas
+        }
+        if (low == "formulas.ron") {
             report_.Add("formulas_not_carried", "config/" + name + ": the original's formulas are built in",
                         {{"file", "config/" + name}});
         } else if (endsWith(low, ".ron")) {

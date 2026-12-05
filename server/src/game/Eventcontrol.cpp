@@ -78,9 +78,11 @@ void EventController::Tick()
         if (map_iter->arena_enabled)
         {
             map_iter->arena_ticks++;
-            if (!(map_iter->arena_ticks % 60))
+            // A-ARENAS: 60, or the arena file's spawn_time; the countdown wraps at twice it (the original's 120)
+            int round_seconds = verity::arenas::RoundSeconds(map_iter->map_id);
+            if (!(map_iter->arena_ticks % round_seconds))
             {
-                if (map_iter->arena_ticks > 119)
+                if (map_iter->arena_ticks > 2 * round_seconds - 1)
                     map_iter->arena_ticks = 0;
                 int fighter_count = players->CountArenaPlayers(map_iter->map_id);
                 int warped_count = 0;

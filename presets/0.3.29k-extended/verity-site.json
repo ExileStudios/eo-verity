@@ -11,7 +11,9 @@
     "spellPopupGuard": true,
     "discoverSpellTarget": true,
     "fkeySpellFallback": true,
-    "spellIconUntilCast": true
+    "spellIconUntilCast": true,
+    "systemTabWrap": true,
+    "warpClosesQuestDialog": true
   },
   "server": {
     "path": "/"

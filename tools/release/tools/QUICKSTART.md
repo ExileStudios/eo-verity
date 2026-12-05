@@ -2,7 +2,7 @@
 
 These tools turn your own copy of the 0.0.28 client's data into the `assets/` folder your site serves beside the web
 package's page, and move a world from another server. There are two packages of them, one per system:
-`eo-verity-VERSION-tools-windows-x64.zip` and `eo-verity-VERSION-tools-linux-x64.tar.gz`. Each holds the same
+`eo-verity-<version>-tools-windows-x64.zip` and `eo-verity-<version>-tools-linux-x64.tar.gz`. Each holds the same
 programs built for its system. Below, `verity-assets` is `verity-assets.exe` on Windows and `./verity-assets` on
 Linux.
 

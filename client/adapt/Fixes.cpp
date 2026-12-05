@@ -1,4 +1,4 @@
-// The 0.3.29K client's opt-in fixes (Fixes.h).
+// The clients' opt-in fixes (Fixes.h).
 #include <vcl.h>
 #pragma hdrstop
 
@@ -29,11 +29,12 @@ int VerityPageFix(const char*)
 
 namespace {
 
-constexpr std::size_t kFixCount = static_cast<std::size_t>(VerityFix::SpellIconUntilCast) + 1;
+constexpr std::size_t kFixCount = static_cast<std::size_t>(VerityFix::WarpClosesQuestDialog) + 1;
 
 // The setting names, as verity-site.json has them.
-constexpr std::array<const char*, kFixCount> kNames = {"npcBalloonQueue", "spellPopupGuard", "discoverSpellTarget",
-                                                       "fkeySpellFallback", "spellIconUntilCast"};
+constexpr std::array<const char*, kFixCount> kNames = {
+    "npcBalloonQueue",    "spellPopupGuard", "discoverSpellTarget",  "fkeySpellFallback",
+    "spellIconUntilCast", "systemTabWrap",   "warpClosesQuestDialog"};
 
 std::array<std::optional<bool>, kFixCount>& Overrides()
 {

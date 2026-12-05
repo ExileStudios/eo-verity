@@ -282,10 +282,15 @@ walk (`client/game/Sys_mouse.cpp`, `tests/e2e/lib/tiles.mjs` `npcTakesClick`), t
   back this up, but they are not a licence check.
 - No SQL text built from client input without `SqlText` (`server/vcl/verity_sql.h`) or bound parameters
   (`docs/server/SQL_AUDIT.md`).
-- Version: SemVer. `VERSION` is the one source. `vcpkg.json`'s `version-string` and the newest `## X.Y.Z` heading in
-  `CHANGELOG.md` must agree (`tools/release/tests/release_test.cpp`, ReleaseVersion). Changelog entries are written for
-  operators. New entries go under `## Unreleased` at the top (add it if the newest heading is a version); the version
-  commit renames it and bumps `VERSION` and `vcpkg.json` together. Never add to a released version's section.
+- Version: SemVer. `VERSION` is the one source. `vcpkg.json`'s `version-string`, the newest `## X.Y.Z` heading in
+  `CHANGELOG.md` and the pinned `VERSION=X.Y.Z` lines in the command blocks of `docs/` and the release QUICKSTART.md
+  files must agree (`tools/release/tests/release_test.cpp`, ReleaseVersion). A block that fetches from GitHub
+  opens with the latest-release lookup (the test's `kShellLookup` or `kPowerShellLookup`, exactly) and then
+  `# or pin a release: VERSION=X.Y.Z`; a block that only unpacks starts with the pinned line. A command names a
+  release file with `$VERSION`; prose writes the pattern as `eo-verity-<version>-...`. Changelog entries are written
+  for operators. New entries go under `## Unreleased` at the top (add it if the newest heading is a version); the
+  version commit renames it and bumps `VERSION`, `vcpkg.json` and those lines together. Never add to a released
+  version's section.
 - Lines are at most 120 columns. New C++ passes `clang-format` (the gates' format stage).
 
 ## Done means

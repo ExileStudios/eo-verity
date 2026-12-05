@@ -198,6 +198,31 @@ export function assetsPath(version) {
   return version === '0.3.29k' ? 'assets-0.3.29k/' : 'assets/';
 }
 
+/** The files a page folder (client/web) puts over a build's, as startStaticServer's overrides: a page change checked
+ * against an earlier build, no rebuild. verity-controls.js and verity-present.js whole, and the build's index.html
+ * with its style from the touch controls' comment to the end of the style element taken from the folder's (the rest
+ * of the build's page stays its own), served for the folder's root too. None without a page folder. */
+export function pageOverrides(build, page) {
+  if (!page) return {};
+  const block = (text) => {
+    const from = text.indexOf('  /* The touch controls');
+    const to = text.indexOf('</style>');
+    if (from < 0 || to < from) throw new Error('index.html: no touch controls style block');
+    return [from, to];
+  };
+  const built = readFileSync(join(build, 'index.html'), 'utf8');
+  const mine = readFileSync(join(page, 'index.html'), 'utf8');
+  const [builtFrom, builtTo] = block(built);
+  const [mineFrom, mineTo] = block(mine);
+  const index = Buffer.from(built.slice(0, builtFrom) + mine.slice(mineFrom, mineTo) + built.slice(builtTo));
+  return {
+    'verity-controls.js': readFileSync(join(page, 'verity-controls.js')),
+    'verity-present.js': readFileSync(join(page, 'verity-present.js')),
+    'index.html': index,
+    '': index,
+  };
+}
+
 /** The shipped setup.ini with only its Host= and Port= values changed; every other byte stays the original's.
  * `version`: the client whose setup.ini it is (clientVersion; 0.3.29K's has its own lines). */
 export function setupIniFor(repo, port, host = LOOPBACK, version = '0.0.28') {
@@ -212,21 +237,25 @@ export function setupIniFor(repo, port, host = LOOPBACK, version = '0.0.28') {
  * server's log lines, for log: steps. `web`: a static server to use (kept open) instead of a new one per session.
  * The game's packets each way are written to outDir/NAME-packets.json (lib/packets.mjs).
  * `query`: appended to the page's URL (e.g. "prefetch=0"). `throttle`: a THROTTLE profile name for the page's
- * network. `serviceWorkers`: 'allow' lets the page register its service worker; blocked by default, so a warm profile
- * never runs a kept copy of an older build. `webPort`: serve the page on this port (proved free by the caller).
+ * network, or the conditions themselves ({ latency, downloadThroughput, uploadThroughput }; -1: no limit).
+ * `serviceWorkers`: 'allow' lets the page register its service worker; blocked by default, so a warm profile never
+ * runs a kept copy of an older build. `webPort`: serve the page on this port (proved free by the caller).
  * `cpuThrottle`: Chrome's CPU throttling rate for the page's main thread (4 or 6: a slow phone), from the start.
  * `endsAtStart`: the game is expected to end before its first screen (a start-up error); the page's closed panel
  * then ends the start wait instead of failing it, and the steps run on the closed page.
  * `tls`: { key, cert } (PEM): the page is served over https with it, and the browser takes it (and any certificate,
  * the game server's wss:// listener's too). `hostMap`: a host name the browser resolves to 127.0.0.1 and the page is
- * opened by, as an operator's site has its own (no lookup leaves the machine).
- * Returns { errors, mainExit, packets, marks }.
+ * opened by, as an operator's site has its own (no lookup leaves the machine). `deviceScaleFactor`: the page's
+ * devicePixelRatio (a screen at 125% or 150%, or a browser zoom), 1 by default.
+ * Returns { errors, mainExit, packets, marks, consoleErrors } (consoleErrors: the page's console.error texts).
  */
 export async function runSession({ repo, root, outDir, name, steps, overrides = {}, waitMs = 15000,
   typing = TYPING.human, profileDir = null, serverLog = null, web: shared = null, log = console.log, query = '',
   throttle = null, serviceWorkers = 'block', webPort = 0, hooks = {}, cpuThrottle = 1,
-  viewport = { width: 800, height: 600 }, endsAtStart = false, tls = null, hostMap = null, answer = null }) {
+  viewport = { width: 800, height: 600 }, endsAtStart = false, tls = null, hostMap = null, answer = null,
+  deviceScaleFactor = 1 }) {
   const errors = [];
+  const consoleErrors = [];
   let mainExit = null;
   let web = shared;
   let browser = null;
@@ -262,15 +291,17 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
       context = await browserType().launchPersistentContext(profileDir, {
         ...launchOptions(args),
         viewport,
+        deviceScaleFactor,
         serviceWorkers,
         ignoreHTTPSErrors,
       });
       page = await context.newPage();
     } else {
       browser = await launchHeadless(args);
-      page = await browser.newPage({ viewport, serviceWorkers, ignoreHTTPSErrors });
+      page = await browser.newPage({ viewport, deviceScaleFactor, serviceWorkers, ignoreHTTPSErrors });
     }
-    log(`browser ${browserEngine()} ${context ? context.browser()?.version() ?? '' : browser.version()}`);
+    log(`browser ${browserEngine()} ${context ? context.browser()?.version() ?? '' : browser.version()}`
+      + (firefox && process.env.VERITY_FIREFOX_PREFS ? ` prefs ${process.env.VERITY_FIREFOX_PREFS}` : ''));
     // What the page downloads (encoded bytes: what crossed the network), and the throttle. Firefox has no DevTools
     // protocol: there each finished request counts its body and headers as Playwright reports them.
     let cdp = null;
@@ -301,9 +332,10 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
       });
     }
     if (throttle) {
-      if (!THROTTLE[throttle]) throw new Error(`unknown throttle ${throttle}`);
-      await cdp.send('Network.emulateNetworkConditions', { offline: false, ...THROTTLE[throttle] });
-      log(`throttle ${throttle}`);
+      const conditions = typeof throttle === 'string' ? THROTTLE[throttle] : throttle;
+      if (!conditions) throw new Error(`unknown throttle ${throttle}`);
+      await cdp.send('Network.emulateNetworkConditions', { offline: false, ...conditions });
+      log(`throttle ${JSON.stringify(throttle)}`);
     }
     if (cpuThrottle > 1) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle });
@@ -317,6 +349,7 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
     page.on('console', (message) => {
       const text = message.text();
       log(`[page] ${text}`);
+      if (message.type() === 'error') consoleErrors.push(text);
       const exit = /^verity: exit (-?\d+)/.exec(text);
       if (exit) mainExit = Number(exit[1]);
       // A box with more than one button (MessageDlg, Host::AskMessage) is the page's own dialog: `answer` presses the
@@ -672,5 +705,5 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
     if (context) await context.close();
     if (web && !shared) web.server.close();
   }
-  return { errors, mainExit, packets, marks };
+  return { errors, mainExit, packets, marks, consoleErrors };
 }

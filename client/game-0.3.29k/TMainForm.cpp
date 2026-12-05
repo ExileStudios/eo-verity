@@ -80,6 +80,7 @@
 #include "Ctrl_crafter.h"
 #include "Ctrl_visualdoc.h"
 #include "Ctrl_captcha.h"
+#include "WindowScale.h"
 
 #pragma package(smart_init)
 #pragma link "TDx_Draw"
@@ -160,7 +161,8 @@ void __fastcall TMainForm::VerityAfterCreate()
         InsertMenuA(auto_drop_menu, 14, MF_BYPOSITION, 194, String("Always ghost npc").c_str());
         HMENU system_menu = GetSystemMenu(Handle, 0);
         InsertMenuA(system_menu, 5, MF_BYPOSITION | MF_SEPARATOR, 0, 0);
-        InsertMenuA(system_menu, 6, MF_POPUP | MF_BYPOSITION, (unsigned int)scale_menu, String("Size").c_str());
+        if (VerityWindowScale(4) > 1) // verity: no Size in the browser, whose page sizes the frame (A041)
+            InsertMenuA(system_menu, 6, MF_POPUP | MF_BYPOSITION, (unsigned int)scale_menu, String("Size").c_str());
         InsertMenuA(system_menu, 6, MF_POPUP | MF_BYPOSITION, (unsigned int)status_widget_menu,
             String("Widget").c_str());
         InsertMenuA(system_menu, 6, MF_POPUP | MF_BYPOSITION, (unsigned int)minimap_menu, String("Minimap").c_str());

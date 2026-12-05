@@ -1,12 +1,12 @@
 # The server in an LXC container
 
-From 1.3.0 each release has an LXC container template: `eo-verity-VERSION-lxc-amd64.tar.xz`. It is a Debian 13
+From 1.3.0 each release has an LXC container template: `eo-verity-<version>-lxc-amd64.tar.xz`. It is a Debian 13
 root file system with systemd, the Linux server package's `verity-server`, `verity-dbtool` and `verity-worldtool`,
 and a systemd unit, `verity-server`, that starts the server. Like the Docker image ([DOCKER.md](DOCKER.md)) it holds
 no game data: you put your own 0.0.28 GameServer folder into the container.
 
 The same file is both a Proxmox VE (9 or newer) CT template and an Incus root file system. Incus also needs the
-image's metadata, the small `eo-verity-VERSION-lxc-incus-metadata.tar.xz` beside it. Both are listed in the
+image's metadata, the small `eo-verity-<version>-lxc-incus-metadata.tar.xz` beside it. Both are listed in the
 release's `SHA256SUMS`.
 
 ## What is in the container
@@ -42,12 +42,17 @@ Download the template into the node's template storage (`local` here), then make
 upload the file in local > CT Templates, then Create CT. Or on the node's shell:
 
 ```
+VERSION=$(curl -fsSL https://api.github.com/repos/ExileStudios/eo-verity/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
+# or pin a release: VERSION=1.3.1
 cd /var/lib/vz/template/cache
-wget https://github.com/ExileStudios/eo-verity/releases/download/vVERSION/eo-verity-VERSION-lxc-amd64.tar.xz
-pct create 120 local:vztmpl/eo-verity-VERSION-lxc-amd64.tar.xz --hostname eo --unprivileged 1 \
+wget https://github.com/ExileStudios/eo-verity/releases/download/v$VERSION/eo-verity-$VERSION-lxc-amd64.tar.xz
+pct create 120 local:vztmpl/eo-verity-$VERSION-lxc-amd64.tar.xz --hostname eo --unprivileged 1 \
     --features nesting=1 --memory 1024 --rootfs local-lvm:4 --net0 name=eth0,bridge=vmbr0,ip=dhcp
 pct start 120
 ```
+
+The first line looks up the newest release on GitHub; to install another, set `VERSION` to it instead, as the comment
+below it shows.
 
 Keep `nesting=1` on (the GUI's Create CT turns it on for an unprivileged container; `pct create` does not). Without
 it Debian 13's systemd cannot mount `/tmp`, `/run/lock` and the like in an unprivileged container, and those units
@@ -71,10 +76,14 @@ its full path (`pct exec 120 -- /usr/local/bin/verity-dbtool ...`): `pct exec` d
 
 ## Incus
 
-Import the two files as one image, then launch it:
+Download the two files, import them as one image, then launch it:
 
 ```
-incus image import eo-verity-VERSION-lxc-incus-metadata.tar.xz eo-verity-VERSION-lxc-amd64.tar.xz --alias eo-verity
+VERSION=$(curl -fsSL https://api.github.com/repos/ExileStudios/eo-verity/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
+# or pin a release: VERSION=1.3.1
+wget https://github.com/ExileStudios/eo-verity/releases/download/v$VERSION/eo-verity-$VERSION-lxc-amd64.tar.xz
+wget https://github.com/ExileStudios/eo-verity/releases/download/v$VERSION/eo-verity-$VERSION-lxc-incus-metadata.tar.xz
+incus image import eo-verity-$VERSION-lxc-incus-metadata.tar.xz eo-verity-$VERSION-lxc-amd64.tar.xz --alias eo-verity
 incus launch eo-verity eo -c security.nesting=true
 ```
 

@@ -1,0 +1,7 @@
+# 0.3.29K, a later visit (game-settings.mjs): on the main menu before any click, what the game read at its start,
+# whether its music has started (Module.verityMusic, test builds: never asked for, or silent) and the setup.ini read.
+wait:3000
+eval:Module.verityGameSettings
+eval:localStorage.getItem('verity-game-settings-v1')
+eval:Module.verityMusic || null
+eval:new TextDecoder('latin1').decode(Module.FS.readFile('/persist/config/setup.ini'))

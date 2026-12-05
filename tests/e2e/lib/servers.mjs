@@ -183,8 +183,9 @@ export async function startStaticServer(root, mounts = {}, overrides = {},
         response.writeHead(404, { 'Cache-Control': 'no-store' }).end();
         return;
       }
+      // Typed by its name as the files are (the folder's root is its index.html), else plain bytes.
       response.writeHead(200, {
-        'Content-Type': 'application/octet-stream',
+        'Content-Type': MIME[extname(relative || 'index.html')] ?? 'application/octet-stream',
         'Content-Length': body.length,
         'Cache-Control': 'no-store',
       });

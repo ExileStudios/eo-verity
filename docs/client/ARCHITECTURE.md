@@ -57,6 +57,12 @@ locks the page
 the phone keyboard following the game's text boxes (`client/web_hooks/EditFocus.cpp`), and `verity-controls.js` the
 original's keys as controls in a band beside or below the picture (ADAPTATIONS.md, browser page).
 
+An open page keeps the build it loaded. `verity-update.js` reads the site's build id when the page opens and again
+every 5 minutes and when the tab is shown again: the page's `verity-version.json` and the assets'
+`verity/manifest-id.json` (written by `verity-assets` with the manifest), one low-priority `no-store` request each,
+none while the tab is hidden, waiting longer after each failure. When the id has changed it shows a small note at the
+top of the page with a Reload button, and never reloads by itself (ADAPTATIONS.md, "A newer build of the site").
+
 ## Asset loading
 
 The original read its data from the disk when it needed it; a page has to download it first, and the data is
@@ -79,10 +85,12 @@ waited for the disk; no game code changed.
 - **Bitmap packs.** Opening a library downloads nothing. Each library has a pack (`assets/verity/egf/gfxNNN.pack`)
   holding every bitmap compressed on its own (raw deflate), located by `assets/verity/egf-index.json`; the first
   bitmap the game asks for is one HTTP Range request for its compressed slice, inflated in the page
-  (`DecompressionStream`). A whole pack is never downloaded (the author's decision: the page fetches only what the
-  current map needs, the maps it warps to and the start-up sets). Whole libraries up front cost 8.89 MB (brotli) before the menu; raw ranges of the original files were small in
-  count but large in bytes (the bitmaps are uncompressed); a pack's slices are the brotli-class ratio of the whole
-  file (128.05 MB of bitmaps in 11.72 MB of packs) and still addressable one by one.
+  (`DecompressionStream`). A map library's pack is never downloaded whole (the author's decision: the page fetches
+  only what the current map needs, the maps it warps to and the start-up sets); the libraries no map holds come whole
+  once the game runs (idle prefetch, below). Whole libraries up front cost 8.89 MB (brotli) before the menu; raw
+  ranges of the original files were small in count but large in bytes (the bitmaps are uncompressed); a pack's
+  slices are the brotli-class ratio of the whole file (128.05 MB of bitmaps in 11.72 MB of packs) and still
+  addressable one by one.
 - **Start-up packs.** The bitmaps and lazy files the original asks for before its menu, and from the menu into the
   game, were recorded once (from a measured session's `verityAskedLog`, kept in `client/tools/startup-assets.json`); the
   asset step writes each set as one file (`assets/verity/startup/menu.pack`, `game.pack`, the items' plain bytes, sent
@@ -121,10 +129,31 @@ waited for the disk; no game code changed.
 - **Compression.** The server sends the `.br` or `.gz` copy the asset step writes next to each file it shrinks by at
   least 10% (graphics libraries 16.6x with brotli, fonts 16.7x, MIDI 13.6x, WAV 1.2x). The packs are compressed
   already.
-- **Idle prefetch.** Once the game runs, the sounds and music (whole files the game would otherwise wait for while
-  it plays them) are fetched one at a time, at low priority, only after 1.5 s in which the game asked for nothing,
-  so they never compete with a first use, in the order a measured session first used them. No graphics: those come
-  with their map. `?prefetch=0` turns it off.
+- **Idle prefetch.** Once the game runs, the libraries no map holds come whole, each pack in one low-priority request
+  and kept in IndexedDB as one record and in memory: the bodies and paperdoll (gfx008-020), the items (gfx023), the
+  npcs (gfx021), the spell effects (gfx024), the shadows, map icons and visual docs (gfx022, 025, 026), the game's
+  interface (gfx002) and last the menu's (gfx001), in that order; for 0.3.29K about 8.5 MB once, much of it bytes a
+  player who meets enough people, npcs and items fetches slice by slice. The menu's comes for the next visit: the menu
+  draws a background and artwork picked at random each visit and changed while it shows, and the start-up set holds
+  only the ones of the session it was measured in, so the others were a round trip each before the game (968 ms
+  measured on a warm visit). The original builds a player's sprite sheets in one pass as the player
+  appears (about 14 bitmaps); one round trip each froze the game for about a second per player that warped in at
+  43 ms (`tests/e2e/stalls.mjs`). A bitmap of a held library is inflated from memory (well under a millisecond; the
+  `DecompressionStream` is fed by its writer, a Blob source cost up to 25 ms) and asks IndexedDB for nothing. Then
+  the one bitmap of a map library a window draws (gfx003 #100, the item slot of the shop, trade, chest and crafter
+  windows) and the sounds and music (whole files the game would otherwise wait for while it plays them), one at a
+  time, at low priority. Each step waits for 1.5 s in which the game asked for nothing, so it never competes with a
+  first use; the sounds go in the client's order (`soundsFirst`: for 0.0.28 as a measured session first used them;
+  for 0.3.29K, whose sounds are in folders, the menu's, the warp, the attacks, an npc's attacks, the steps that sound
+  and a death first), and each is held in memory once got (from IndexedDB on a later visit) while it fits under the
+  16 MB below, so the game's first play of it reads neither the network nor IndexedDB. The map libraries come with
+  their map. The page keeps the keys of its IndexedDB store in memory, so
+  a read of something never kept does not queue behind a pack being written (IndexedDB serves a read after the
+  writes before it: up to 860 ms measured). For the same reason the lazy files the game reads (a sound it plays
+  again, as the warp sound on every warp) are held in memory for the visit, up to 16 MB, and a bitmap of a start-up
+  set is kept rather than taken once, so the same map's prefetch on a refresh of the view, or the game's read of a
+  tile it freed, does not fetch it again. A visit that kept the libraries fetches nothing. `?prefetch=0` turns it
+  off.
 
 Measured before the map prefetch (A013) and while the page still downloaded whole packs in the background, with
 `tests/e2e/flows/loading.steps` (Release build, headless Chrome, a fresh profile unless warm; MB the

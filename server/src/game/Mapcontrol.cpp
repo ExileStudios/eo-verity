@@ -59,7 +59,7 @@ void MapContainer::AddArenaSpawn(int map_id, int from_x, int from_y, int to_x, i
         if ((int)maps.size() >= map_id)
         {
             maps[map_id - 1].arena_enabled = true; maps[map_id - 1].arena_block = 4;
-            maps[map_id - 1].arena_ticks = random(60);
+            maps[map_id - 1].arena_ticks = random(verity::arenas::RoundSeconds(map_id)); // A-ARENAS: 60 or the file's
             MapWarp value(from_x, from_y, map_id, 0, to_x, to_y);
             maps[map_id - 1].arena_spawn_list.insert(maps[map_id - 1].arena_spawn_list.end(), value);
         }
@@ -784,7 +784,7 @@ void MapContainer::ResetMap(int map_id)
     maps[map_id - 1].npc_list.clear();
     maps[map_id - 1].legacy_door_key_list.clear();
     maps[map_id - 1].boss_alive = false; maps[map_id - 1].width = 0; maps[map_id - 1].height = 0;
-    maps[map_id - 1].buf.Delete(0, maps[map_id].buf.Length());
+    maps[map_id - 1].buf.Delete(0, maps[map_id - 1].buf.Length()); // A-RELOADMAP: its own length, not the next map's
 }
 
 // The map's file, from memory when it was kept, else from maps/<id>.emf.
@@ -816,6 +816,7 @@ String MapContainer::ReadRawFile(int map_id)
             result = buf;
             result.SetLength(size);
             delete[] buf;
+            verity::port::MapFileRead(result);
         }
         catch (...)
         {
@@ -871,6 +872,7 @@ bool MapContainer::ParseMapFile(MapItem *map, int map_id)
         map_buf = buf;
         map_buf.SetLength(size);
         delete[] buf;
+        verity::port::MapFileRead(map_buf);
         if (map_buf[1] != 'E' || map_buf[2] != 'M' || map_buf[3] != 'F')
             return false;
         map->map_id = map_id;
@@ -1081,6 +1083,7 @@ bool MapContainer::LoadMap(int map_id)
         map_buf = buf;
         map_buf.SetLength(size);
         delete[] buf;
+        verity::port::MapFileRead(map_buf);
         if (map_buf[1] != 'E' || map_buf[2] != 'M' || map_buf[3] != 'F')
             return false;
         MapItem map(map_id, DecodeNumber(map_buf.SubString(38, 1)) + 1, DecodeNumber(map_buf.SubString(39, 1)) + 1);
@@ -1553,6 +1556,7 @@ void MapContainer::PurgeGroundItemsInRange(int map_id, int range_low, int range_
         {
             ItemObj *item = *cursor;
             cursor = maps[map_id - 1].ground_items.erase(cursor);
+            verity::viewedge::ItemPurged(map_id, item->index, item->x, item->y); // A-VIEWEDGE
             delete item;
         }
     }

@@ -488,7 +488,7 @@ TEST_F(ReoservTest, MapsNewsAndConfig)
     EXPECT_NE(std::find(toml.begin(), toml.end(), "combat.weapon_ranges"), toml.end());
     EXPECT_TRUE(
         std::none_of(toml.begin(), toml.end(), [](const std::string& key) { return key.starts_with("database."); }));
-    EXPECT_EQ(Issues(report, "arenas_not_carried").size(), 1u);
+    EXPECT_TRUE(Issues(report, "arenas_not_carried").empty()); // Arenas.ron is carried (world_program_arenas_test.cpp)
     EXPECT_EQ(Issues(report, "formulas_not_carried").size(), 1u);
     EXPECT_FALSE(Contains(verity::tools::WriteJson(run.report), "not-for-the-report"));
     EXPECT_TRUE(fs::is_regular_file(to / "quests-source" / "00003.eqf"));

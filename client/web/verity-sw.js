@@ -14,7 +14,8 @@ const SHELL_CACHE = 'verity-shell-v2';
 // verity-site.json is not kept: the site's settings are fetched fresh (verity-site.js), the shipped ones offline.
 // The icons and the web app manifest are kept, so an installed page shows its icon offline too.
 const SHELL = new RegExp('/(?:index\\.html|verity-loader\\.js|verity-present\\.js|verity-touch\\.js'
-  + '|verity-controls\\.js|verity-site\\.js|verity-settings\\.js|verity-build\\.js'
+  + '|verity-controls\\.js|verity-site\\.js|verity-settings\\.js|verity-game-settings\\.js|verity-update\\.js'
+  + '|verity-build\\.js'
   + '|verity_client(?:-0\\.3\\.29k)?\\.(?:js|wasm)|assets(?:-0\\.3\\.29k)?/verity/manifest\\.json'
   + '|verity\\.webmanifest|icons/[a-z0-9-]+\\.(?:png|svg))?$');
 

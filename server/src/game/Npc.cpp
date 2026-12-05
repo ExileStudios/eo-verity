@@ -47,6 +47,8 @@ Npc::Npc(int npc_index, short npc_id, short x, short y, short attack_dir, int sp
     this->aggressive = false;
     this->always_aggressive = false;
     this->chase_target_id = -1;
+    this->attack_pending = false; // A-UNINIT-6: the zeroed heap's values, until a step or a hit sets them
+    this->hp_percent = 0;
 }
 
 Npc::~Npc()

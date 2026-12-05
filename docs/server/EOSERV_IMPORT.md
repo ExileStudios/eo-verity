@@ -32,7 +32,8 @@ original server's data, what cannot be carried, and how the tools behave. The op
 | Quests? | Partly. EOSERV's `.eqf` language and the original's `quests/NNNNN.txt` share their grammar and about two thirds of their rule and action names. Straight-line quests translate. Quests that use branches (`if`), cross-quest actions, stat checks or random rolls cannot be expressed in the original's engine. They are reported and left out. Expect most real servers to need some quest work by hand. |
 | etheos against EOSERV? | Same tables, plus `password_version` (bcrypt) and SQL Server. Same INI world files, plus `speech.ini`. One importer handles both. |
 | REOSERV? | A different database: normalised tables, numeric ids, Argon2id hashes, UTF-8 text. World data is closer to the original: binary server pubs, `.eqf` quests, TOML and RON config. It has its own importer behind the same command. |
-| What is lost? | Things the original has no place for: fiancé, hidden and no-interact flags, quest variables, reports, auto-pickup lists, custom formulas, arenas.ini, race spawn points, expiring bans, and any text longer than the original's columns. Every loss is counted and named in the report. The import refuses to run with losses unless the operator passes `--accept-loss`. |
+| Arenas? | Carried since 1.3.1: arenas.ini and Arenas.ron become the server's arena file, `pub/dta001.eaf` (A-ARENAS), field for field. How the source times its rounds and lets players in is reported where it differs from the original ([5.1](#51-arenas)). |
+| What is lost? | Things the original has no place for: fiancé, hidden and no-interact flags, quest variables, reports, auto-pickup lists, custom formulas, race spawn points, expiring bans, and any text longer than the original's columns. Every loss is counted and named in the report. The import refuses to run with losses unless the operator passes `--accept-loss`. |
 
 ## Sources and evidence
 
@@ -392,7 +393,7 @@ The original reads a fixed set of files [code: Settings.cpp:211-252, the loaders
 | speech.ini (etheos: `frequency`, `chance`, `speech.N`) | `pub/ttd001.etf` [code: Npcvalues.cpp:156-200] | rate = chance; one record per NPC | `frequency`: the original's timing is fixed |
 | news.txt | `config/news.ini` | line for line [code: Newscontrol.cpp] | none [inferred] |
 | config: server name, port, players, connections, maps, quests, start and jail points | `config/server.ini` keys `servername`, `port`, `maxplayers`, `maxconnections`, `maxmaps`, `maxquests`, `startmap/x/y`, `jailmap/x/y` [code: Settings.cpp:213-232] | a proposed `server.ini` in the report; written only with `--write-config` | every other EOSERV key |
-| arenas.ini, REOSERV Arenas.ron | (none) | the original's arenas are built in [code: MainForm.cpp:93-116] | the whole file, unless it equals the built-in set |
+| arenas.ini, REOSERV Arenas.ron (or a Data Studio `serv_arenas.epf`) | `pub/dta001.eaf` (A-ARENAS) [code: src/arenas/ArenaFile.h] | one arena record each: map, active, spawn_time, min_players, spawns ([5.1](#51-arenas)); none when they are the built-in set [code: MainForm.cpp FormCreate] | the source's timing and entry rules where they differ; a spawn off its map |
 | formulas.ini, Formulas.ron | (none) | the original's formulas are fixed (Gamecontrol.cpp, Player.cpp:163-190) | the whole file |
 | admin.ini, GlobalDrops.ron, Commands.ron, rates, PK settings | (none) | | the whole file |
 | REOSERV `dtd001.edf`, `din001.eid`, `dsm001.emf`, `dts001.esf`, `ttd001.etf` | the same files | copied ([R] `src/utils/load_*_file.rs`) | none |
@@ -402,6 +403,80 @@ A file the original also needs but no source has (`pub/dbb001.ebf`, `config/seri
 `cache/`) comes from the operator's own 0.0.28 GameServer folder (`--base`). The world import never writes them.
 One exception, from the database import: `verity-dbtool import-eoserv --boards-to FILE` writes a REOSERV source's
 message boards as `pub/dbb001.ebf` (1.7, 8.2).
+
+### 5.1 Arenas
+
+The server reads its arenas from `pub/dta001.eaf` when the folder has one, and adds the original's five built-in
+arenas when it does not (ADAPTATIONS.md A-ARENAS). Each record holds the map, `active`, `spawn_time` (the time
+between rounds in the original server's seconds; 0 is the original's 60), `min_players` (the original's
+`arena_block`: a round is held while that many or more fighters are inside [code: Eventcontrol.cpp Tick]) and the
+spawns, each an origin tile (where a player waits) and a destination tile, one byte each. The import writes the file
+through the server's own writer (`server/src/arenas/ArenaFile.cpp` Encode), so the tag and the name come from one
+place.
+
+**`spawn_time` counts the original server's seconds, not real ones.** The original's arena countdown goes up once
+an `EventController::Tick`, which runs at every 100th firing of the game timer, and the timer fires once a
+`tick_ms` (`server/src/app/Timers.h` TickSchedule; 15.625 ms by default, the original host's 64 Hz, SEMANTICS.md
+S-TIMER). The timer's `tick_counter` goes back to 0 past 100000, on a firing of its own, so 1000 of those seconds
+take 100001 firings [code: MainForm.cpp TGUI::timerTimer: `tick_counter++`, `% 100` for `event_control->Tick()`,
+`if (tick_counter > 100000) ... tick_counter = 0`]. One second is therefore `tick_ms` x 100.001 ms on average:
+1.5625 real s at the default (1.5625156; one in every 1000 is 1.578125 s), and the original's 60 between rounds are
+roughly 94 real s (`src/arenas/ArenaFile.h` SecondMs). (`Game_Tick`'s own counter, which wraps at 201, runs the
+game's 100 ms jobs and plays no part in the arenas [code: Packets.cpp Game_Tick].) EOSERV's `time` and REOSERV's
+`rate` are real time, so the import converts them: `spawn_time` = the source's real seconds / the original's second,
+rounded to the nearest whole, at least 1 (0 would be 60), and at most 252 (`value_clamped` past it). An EOSERV
+`time` of 60 is 38, 59.38 real s; 94 is 60, the original's own. Each arena that is on names its conversion in its
+`arena_timing_changed` line (`the time between rounds, 60 s -> 59.38 s: spawn_time 38, ...`). The second is taken
+at the new world's `tick_ms`: the `[server] tick_ms` of `--base`'s `config/verity.ini` (the new folder is a copy of
+it), read as the server reads it; without one, 15.625. A value the server refuses is `defaulted` and the default is
+used. `VERITY_SERVER_TICK_MS` or `--config` given where the server runs are not seen; an operator who sets them
+re-runs the import with the same value in `--base`'s file. A Data Studio file is already in the original's seconds
+and is carried as it is.
+
+| source | map | active | spawn_time | min_players | spawns |
+|---|---|---|---|---|---|
+| EOSERV, etheos `arenas.ini` ([E] `data/arenas.ini`; read for each map 1 to `Maps` by `Map::LoadArena`, [E] `src/map.cpp:357-439`, [T] `src/map.cpp:372-454`) | the key's number, `<map>.` | `<map>.enabled` as EOSERV's flag: `yes`, `true`, `enabled`, or a number not 0 ([E] `src/util/variant.cpp:186-191`) | `<map>.time`, util::tdparse (`30s`, `1m`): the arena's timer fires every `time` real seconds of the host's clock, a round each ([E] `src/arena.cpp:34`, `src/timer.cpp:32-50, 88-93, 182-184`), converted to the original's seconds (above) | `<map>.block`: EOSERV holds a round while `occupants >= block` ([E] `src/arena.cpp:58`, [T] `src/arena.cpp:59`), the same number (the file's own comment says "more than"; the code holds at the block itself) | `<map>.spawns`, groups of four: source x, y, target x, y, each kept in an unsigned char, its low 8 bits ([E] `src/arena.hpp` Arena_Spawn, `src/map.cpp:391-413`) |
+| REOSERV `Arenas.ron` ([R] `src/arenas.rs`: `map`, `rate`, `block`, `spawns` of `from` and `to` `x`, `y`, each an i32) | `map` | always on (REOSERV has no flag) | `rate` x 8 ticks of `world.tick_rate` real ms (default 125, so `rate` real seconds): REOSERV ticks on a tokio interval of `tick_rate` ms ([R] `src/main.rs:202-210`), the map counts once a "second" of 8 ticks and holds a round at `rate` ([R] `src/world/world/tick.rs:5, 44-50`, `src/map/map/events/timed_arena.rs:21-24`); a rate of 1 or less is every second. Converted to the original's seconds (above): 90 is 58 | `block`: `arena_players.len() >= block` ([R] `timed_arena.rs:26`), the same number | `from`, `to` |
+| a Data Studio arena file (`data/pub/serv_arenas.epf`, or `data/pub/dta001.eaf`) in a REOSERV world with no `Arenas.ron` | the file's own records, already in the server's terms: read by the server's reader (ArenaFile.cpp Parse) and copied as it is; one the new world's maps cannot hold is carried record by record as below; one tagged `ADF` (Data Studio's first exports, `tests/fixtures/arenas/data_studio_adf.epf`) is written with the server's tag `EAF`, reported as `defaulted` | | | | |
+
+The [T] lines are etheos `cfdf2f8`'s (2025-02-21), whose arena code is EOSERV's line for line; the [R] lines are
+`f5c6b3b`'s.
+
+Who counts as inside is the same in all three: the players a round warped in, less those since warped, killed or
+logged out (EOSERV `occupants`, [E] `src/character.cpp:1281-1292, 2093-2096`; REOSERV `arena_players`, [R]
+`src/map/map/character/attack.rs:284-312`, `src/map/map/character/leave.rs:28-38`; the original's `in_arena`
+[code: Players.cpp CountArenaPlayers, Packets.cpp Attack_Execute]).
+
+- **The same arenas as the built-in set** (the same maps in the same order, each on, with the same block, spawns and
+  seconds between rounds once converted: an EOSERV `time` of 93 or 94 is the original's 60; `src/arenas/BuiltIn.h`
+  RunsAsBuiltIn): no file is written, `defaulted` (info) says so, and the server adds the same arenas without it.
+- **No arenas.** EOSERV with no arenas file warns and runs none ([E] `src/config.cpp:28-34`); an arenas.ini with
+  none (the shipped one is all comments) is the same. The new world gets a file of no arenas, so it has none either;
+  with no file at all, `defaulted` (info) says so. A REOSERV world with neither `Arenas.ron` nor a Data Studio file
+  cannot start ([R] `src/arenas.rs:30-37`): `source_missing`, and no file is written.
+- **The base's arena file** (`--base`) is its own world's: it is never kept. The source's arenas take its place.
+- **`Arenas.local.ron`** is read over `Arenas.ron` as config-rs merges them: a table key by key, a list whole
+  (config 0.15 `src/path/mod.rs` set). Its numbers are taken as REOSERV's i32 fields take them (config-rs into_int:
+  a float rounded, a text `"3"` parsed, a bool 0 or 1).
+- **Arenas.ron is read by a strict RON reader** (`server/src/tools/world/Ron.h`): structs, lists, decimal integers
+  and floats, strings, bools and comments. Anything else (tuples, maps, Option, chars, hexadecimal numbers, the
+  `#![enable]` extensions), a field given twice, text after the value, a missing field or a number that is not an
+  i32 is `source_unreadable` (the run stops, exit 1, as for an unreadable pub), naming the file, the line and the
+  column: never half read.
+- **Both an `Arenas.ron` and a Data Studio file:** REOSERV runs `Arenas.ron`, which is carried; each arena pub is
+  `arenas_not_carried`. Two Data Studio files and no `Arenas.ron`: `serv_arenas.epf` is carried (REOSERV's
+  `serv_*.epf` files come first) and `dta001.eaf` is `arenas_not_carried`.
+
+What cannot be carried:
+
+| what | code |
+|---|---|
+| EOSERV sends ARENA DROP at every round it holds while someone waits on a spawn tile, and holds its first round the full `time` after start ([E] `src/arena.cpp:38-68`); REOSERV sends it at every held round and holds its first after the full rate ([R] `timed_arena.rs:21-28`); the original sends it at every second held round, whoever waits, and draws its first round at random within the period [code: Eventcontrol.cpp Tick, Mapcontrol.cpp AddArenaSpawn]. With it, the time between rounds as converted: the source's real seconds, the original's seconds they round to and those in real seconds (`60 s -> 59.38 s: spawn_time 38`). One per arena that is on | `arena_timing_changed` |
+| who is let in: REOSERV warps every player on a spawn tile (to the first spawn from that tile) and starts an empty arena only with two or more waiting ([R] `timed_arena.rs:30-84`), the original one player a spawn, starting with one; when the others leave, REOSERV sends the last fighter out ([R] `src/map/map/character/leave.rs:28-38`, `src/map/map/events/abandon_arena.rs`), where the original keeps them inside [code: Packets.cpp the warp's accept]; and in the original a block-2 arena with one fighter inside takes one more player only [code: Eventcontrol.cpp Tick], where EOSERV takes the player at every spawn ([E] `src/arena.cpp:87-104`). One per arena that is on: every REOSERV arena, an EOSERV arena of block 2 | `arena_entry_changed` |
+| a spawn whose origin or destination is off its map (the server refuses one), or past the 252 spawns an arena of the file holds | `arena_spawn_not_carried` |
+| an arena whose map the new world does not load (no `maps/NNNNN.emf`, such as a map EOSERV's `Maps` counts but has no file for), a second arena on one map in a Data Studio file, or a Data Studio file REOSERV does not read | `arenas_not_carried` |
+| a `time`, `rate` or `block` that does not fit one byte (1 to 252 of the original's seconds, about 394 real s at the default `tick_ms`; 0 to 252 fighters): EOSERV's time of 0 or less fires every timer tick, and is 1 of the original's seconds here. A block below 0 holds every round, as 0 does, and is 0 with no issue | `value_clamped` |
+| what the source itself never runs: an EOSERV spawn list not in groups of four ("Invalid arena spawn data", [E] `src/map.cpp:380-384`), an arenas.ini key EOSERV does not read (anything but `<map>.enabled`, `.time`, `.block`, `.spawns` for maps 1 to `Maps`), a second REOSERV arena on one map (REOSERV uses the first, [R] `timed_arena.rs:16`), a REOSERV arena on a map it has not loaded, a RON field serde ignores | `field_dropped` |
 
 ## 6. Quests
 
@@ -484,7 +559,7 @@ One importer serves both: `--source eoserv` and `--source etheos` differ only in
 | pubs | single binary files; optional JSON pubs (`generate_pub`, [R] `config/Config.toml:50`) | re-split; with `generate_pub`, read from the JSON REOSERV builds them from. A JSON number beyond a double's range is refused, as REOSERV's reader (serde_json) refuses it: the file is reported unreadable |
 | server pubs | the original's own five files, or the older `serv_*.epf`; numbers in eolib's encoding (a 0 byte is a zero digit, like 254) | read as REOSERV reads them, written in the original's layout |
 | quests | `.eqf` through `eoplus` | the same translator as EOSERV |
-| config | `Config.toml` with `Config.local.toml` over it, `*.ron` | each value taken as REOSERV takes it (config-rs); the TOML keys map to server.ini where they exist; the RON files have no counterpart |
+| config | `Config.toml` with `Config.local.toml` over it, `*.ron` | each value taken as REOSERV takes it (config-rs); the TOML keys map to server.ini where they exist; `Arenas.ron` becomes `pub/dta001.eaf` (5.1); the other RON files have no counterpart |
 | clients | `max_version = "0.3.29"` ([R] `config/Config.toml:42`) | REOSERV servers may have 0.3 players: set `[game] clients` to match |
 
 The REOSERV notes point to Cirras/eo-quests, the official quests in EQF form ([R] `data/quests/README.md`). They are
@@ -506,7 +581,8 @@ indexes. Without `--world-map`, homes become 0 and all quest progress is dropped
 
 **Where the world tool lives.** `verity-worldtool` is a program (`server/src/tools/world/`), shipped in the
 tools package beside `verity-assets`. Its work is file parsing (INI, TOML, a small RON and EQF reader, binary pubs),
-which needs no server code: it shares only `tools/lib` (verity_toollib: the issue codes, the report, the acceptance
+which needs no server code but the arena file's format (`server/src/arenas/ArenaFile.cpp`, `BuiltIn.cpp`, plain
+C++ it builds in itself): it shares only `tools/lib` (verity_toollib: the issue codes, the report, the acceptance
 file, owner-only files) with `verity-dbtool`. The database import stays in `verity-dbtool`: it needs the `Db`
 backends, the MySQL dialect and the password code. (Decided, [section 12](#12-decisions).)
 
@@ -673,7 +749,7 @@ The server reads `endl_import_passwords` once, at start-up, and never reads `end
 | code | severity | |
 |---|---|---|
 | `schema_unknown`, `duplicate_name`, `source_unreadable` | error | stops the run (a `--merge` name clash with exit 4) |
-| `blob_overflow`, `text_truncated`, `text_unmappable`, `field_dropped`, `level_clamped`, `guild_missing`, `quest_progress_dropped`, `quest_counter_reset`, `drop_odds_changed`, `inn_index_conflict`, `value_clamped`, `character_orphaned`, `ban_hdid_not_carried`, `source_missing`, `source_empty`, `board_post_dropped`, and the `*_not_carried` codes of [section 13](#13-not-carried-over) | loss | needs `--accept-loss`, or an `--accept-loss-file` that lists it |
+| `blob_overflow`, `text_truncated`, `text_unmappable`, `field_dropped`, `level_clamped`, `guild_missing`, `quest_progress_dropped`, `quest_counter_reset`, `drop_odds_changed`, `inn_index_conflict`, `value_clamped`, `character_orphaned`, `arena_timing_changed`, `arena_entry_changed`, `arena_spawn_not_carried`, `ban_hdid_not_carried`, `source_missing`, `source_empty`, `board_post_dropped`, and the `*_not_carried` codes of [section 13](#13-not-carried-over) | loss | needs `--accept-loss`, or an `--accept-loss-file` that lists it |
 | `over_slot_limit`, `name_too_long_for_client`, `home_unknown`, `item_unknown`, `password_reset_required`, `part_too_large_to_send` | warning | |
 | `ban_expired_skipped`, `quest_approximate`, `defaulted`, `vendor_id_assigned`, `base_stats_estimated`, `drop_odds_kept` | info | |
 
@@ -886,7 +962,7 @@ No real player data and no licensed game data, ever.
 | the login | `tests/server/world/import_login_test.cpp` (the whole server in process) | an imported account logs in with its source password typed in mixed case; after that `password_hash` is set, the import row is gone, and the lower-case form logs in; a wrong password is refused at both steps. Fails without A-IMPORTPW |
 | setup | `tests/server/db/setup_test.cpp` (MariaDB half with `VERITY_TEST_MYSQL`) | the grants, idempotency, the MySQL 8 refusal through a fake connection |
 | CLI | `verity-flow dbtool` | every exit code in 8.6, `--check` and `--dry-run` write nothing (the target's bytes are unchanged), the backup exists before the first write, a second run is a no-op |
-| world tool | `tests/tools/cpp/` (GoogleTest, `worldtool_program_tests` on the built program) | re-split parts pass `Versions.cpp`'s check, every INI line form, every quest class, `verify` finds a changed byte |
+| world tool | `tests/tools/cpp/` (GoogleTest, `worldtool_program_tests` on the built program) | re-split parts pass `Versions.cpp`'s check, every INI line form, every quest class, `verify` finds a changed byte; the arenas read back by the server's own reader (`world_program_arenas_test.cpp`: each source, the built-in set, each loss code) and the RON reader's forms and refusals (`world_ron_test.cpp`) |
 
 ### 10.3 Round trip
 
@@ -963,7 +1039,7 @@ The author's decisions on the three open questions in this design's first draft:
 | question | decision | where it applies |
 |---|---|---|
 | passwords after the first login | **The original's rule:** case-insensitive, the characters `' % [ * ] ( , ) & { # } " : ; = / \` ignored, and the original's length. The source hash is checked once and then replaced (2.3) | A-IMPORTPW; MIGRATING_FROM_EOSERV.md says it plainly, with the notice below |
-| EOSERV-only features | **Stay faithful.** 1.3.0 builds no EQF engine, arenas, formulas, race spawns or timed bans. Each is a loss with its own issue code ([section 13](#13-not-carried-over)) | both tools' reports |
+| EOSERV-only features | **Stay faithful.** 1.3.0 builds no EQF engine, arenas, formulas, race spawns or timed bans. Each is a loss with its own issue code ([section 13](#13-not-carried-over)). Since 1.3.1 the arenas are carried into the server's arena file (A-ARENAS, [5.1](#51-arenas)) | both tools' reports |
 | the world tool's language | **C++, a program in the tools package** (`verity-worldtool`, `server/src/tools/world/`), beside `verity-assets`, as `verity-dbtool` is | 8.1, 8.3 |
 
 The notice the migration guide gives operators to pass on:
@@ -981,7 +1057,10 @@ Every row is a loss: the import names it in its report, and stops with exit 3 un
 | quests that do not translate: `if`/`elseif`/`else`, cross-quest actions, stat, class, race and spell rules, rolls, quest 0, a quest no quest NPC starts | all | `quest_not_carried` (the reason in `detail`) | the original's engine has a fixed set of words [code: Questengine.cpp:17-55] and one quest per quest NPC [code: Packets.cpp:5378-5410] |
 | players' progress in those quests | all | `quest_progress_dropped` | the quest is not there |
 | quest counters with no slot | all | `quest_counter_reset` | 5 counters a quest [code: Playerquest.h:15] |
-| arenas.ini, Arenas.ron | all | `arenas_not_carried` | the arenas are built in [code: MainForm.cpp:93-116] |
+| an arena's round timing: the source's "arena full" notice every held round, its first round after the full period ([5.1](#51-arenas)) | all | `arena_timing_changed` | the original sends the notice every second held round and draws the first round at random [code: Eventcontrol.cpp Tick, Mapcontrol.cpp AddArenaSpawn] |
+| who an arena lets in: REOSERV's rules, and the original's block-2 rule | all | `arena_entry_changed` | one player a spawn, and one more only into a block-2 arena with one fighter inside [code: Eventcontrol.cpp Tick] |
+| an arena spawn off its map, or past 252 | all | `arena_spawn_not_carried` | the server refuses a tile off its map; a spawn count is one byte (A-ARENAS) |
+| an arena on a map the new world does not load, or a Data Studio arena file the source does not run | all | `arenas_not_carried` | the server refuses an arena on a map it has not loaded (A-ARENAS) |
 | formulas.ini, Formulas.ron | all | `formulas_not_carried` | the formulas are fixed [code: Gamecontrol.cpp, Player.cpp:163-190] |
 | race spawn points (`home.ini` `race.N`) | etheos | `race_spawns_not_carried` | an inn has one spawn and one alternate by level [code: Innvalues.cpp:52-62] |
 | level tiers beyond the first (`home.ini` `level.N`) | EOSERV, etheos | `level_tiers_not_carried` | the same |
@@ -1015,9 +1094,9 @@ how many NPCs' chances summed over 100% and were scaled, or that none needed it.
 
 **Possible future opt-in features.** Nothing here is planned or promised. Should any of these be wanted later, each
 would be new EO Verity code outside the original-derived trees, off by default, with its own key in CONFIG.md and
-its own ADAPTATIONS.md row, like the `[v03]` switches: an EQF quest engine, arenas from a data file, race spawn
-points, timed bans. The issue codes above are stable, so a later version could take up exactly what an earlier
-report listed.
+its own ADAPTATIONS.md row, like the `[v03]` switches: an EQF quest engine, race spawn points, timed bans. (Arenas
+from a data file came in 1.3.1 as A-ARENAS, and the import carries them: 5.1.) The issue codes above are stable,
+so a later version could take up exactly what an earlier report listed.
 
 ## 14. Delivery steps
 

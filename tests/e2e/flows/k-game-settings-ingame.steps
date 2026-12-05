@@ -1,0 +1,10 @@
+# 0.3.29K, a later visit (game-settings.mjs), after k-enter-game.steps: the kept private messages off reached the
+# server at the welcome (Packetproces.cpp, as a setup.ini HearWhisper=off does), the game holds the kept settings,
+# and the music stays silent in game. Then storage is spoilt for the next visit, which must start from the defaults.
+packet:out OP_PCHAT AC_SET@10
+click:418,197
+wait:3000
+shot:kept-in-game
+eval:Module.verityGameSettings
+eval:Module.verityMusic || null
+eval:(localStorage.setItem('verity-game-settings-v1', '{"0.3.29k": {"Music": "0", '), 'spoilt')

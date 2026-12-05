@@ -33,10 +33,11 @@ void InnValues::LoadInns()
             char *file_buffer;
             file_handle = FileOpen(path.c_str(), fmOpenRead);
             size = FileSeek(file_handle, 0, 2);
+            if (size < 0) size = 0; // A-NUL: a missing file reads as an empty one
             FileSeek(file_handle, 0, 0);
             file_buffer = new char[size + 1];
             FileRead(file_handle, file_buffer, size);
-            if (size >= 0) file_buffer[size] = 0;
+            file_buffer[size] = 0;
             FileClose(file_handle);
             data = file_buffer;
             data.SetLength(size);
@@ -94,7 +95,7 @@ String InnValues::GetName(unsigned int index)
 
 int InnValues::GetSleepMap(unsigned int index)
 {
-    if (record_list.size() < index)
+    if (record_list.size() <= index) // A-INNSLEEP: the original's < let the index one past the inns through
         return -1;
     return record_list[index].sleep_map;
 }

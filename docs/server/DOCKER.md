@@ -143,11 +143,11 @@ VERITY_SERVER_DIR=/path/to/server docker compose up -d     # builds verity-serve
 
 ### From a release
 
-The release's `eo-verity-VERSION-server-linux-x64.tar.gz` holds the same `verity-server` and `verity-dbtool` a source
+The release's `eo-verity-<version>-server-linux-x64.tar.gz` holds the same `verity-server` and `verity-dbtool` a source
 build makes (verity-release builds them with `Dockerfile`'s stage `release-bin`), and the Compose files beside them:
 
 ```
-eo-verity-VERSION-server-linux-x64/
+eo-verity-<version>-server-linux-x64/
   verity-server, verity-dbtool, config/verity.example.ini, sql/
   .dockerignore                      only the programs, config/verity.example.ini and sql/ go to the image build
   docker/compose.yml, compose.release.yml, Dockerfile.release, Dockerfile.release.dockerignore
@@ -157,8 +157,9 @@ eo-verity-VERSION-server-linux-x64/
 takes seconds instead of a full build. `compose.release.yml` points the stack at it. From the unpacked folder:
 
 ```
-tar xzf eo-verity-VERSION-server-linux-x64.tar.gz
-cd eo-verity-VERSION-server-linux-x64/docker
+VERSION=1.3.1
+tar xzf eo-verity-$VERSION-server-linux-x64.tar.gz
+cd eo-verity-$VERSION-server-linux-x64/docker
 mkdir -m 700 secrets                                        # the two password files, as above
 openssl rand -hex 24 > secrets/db_root_password
 openssl rand -hex 24 > secrets/db_password

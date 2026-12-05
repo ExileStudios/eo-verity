@@ -27,6 +27,9 @@
         "properties": {
           "code": {
             "enum": [
+              "arena_entry_changed",
+              "arena_spawn_not_carried",
+              "arena_timing_changed",
               "arenas_not_carried",
               "ban_hdid_not_carried",
               "ban_timed_not_carried",

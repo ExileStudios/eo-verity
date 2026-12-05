@@ -1,5 +1,6 @@
 // A-ACTIVITY: [server] activity_log's lines, in the in-process world: each connection and session event prints one
-// line with the setting on, nothing prints with it off, a password never shows, and each connection's end is one line.
+// line with the setting on, nothing prints with it off, a password never shows, each connection's end is one line, and
+// a refused create and a dropped connection say why.
 #include "world/Flows.h"
 #include "world/Game.h"
 #include "world/Protocol.h"
@@ -116,6 +117,28 @@ TEST(WorldActivity, ARefusedLoginADeleteAndATcpConnection)
     EXPECT_EQ(Count(lines, "connect " + otherId + " tcp 10.9.8.5"), 1) << Joined(lines);
     EXPECT_EQ(Count(lines, "login refused " + otherId + " code=2 (wrong password)"), 1) << Joined(lines);
     EXPECT_EQ(Count(lines, "login refused " + otherId + " code=1 (no such account)"), 1) << Joined(lines);
+}
+
+// A refused create names its reason and the name asked for; a connection the server drops names the packet it was
+// dropped for (the live report of Dec 2 2026 had only "closed by the server").
+TEST(WorldActivity, ARefusedCreateAndADropNameTheirReasonAndPacket)
+{
+    World world(On());
+    NewPlayer(world, "owner", "takenname", "10.9.8.4");
+    Client& c = world.connect("10.9.8.3");
+    c.init();
+    ASSERT_EQ(CreateAccount(world, c, {"asker"}), AccountReply_Created);
+    ASSERT_EQ(Login(c, "asker", "secret1").code, LoginReply_Ok);
+    const std::string id = "#" + std::to_string(c.playerId);
+    EXPECT_EQ(CreateCharacter(world, c, {"TakenName"}).code, CharacterReply_Exists);
+    EXPECT_FALSE(CreateCharacter(world, c, {"freename", 1, 2, 1, 4}).reply.has_value()) << "skin 4: dropped";
+    world.tick(10);
+    EXPECT_TRUE(c.closed());
+    const auto lines = Activity(world);
+    EXPECT_EQ(Count(lines, "create refused " + id + " account=asker code=1 (exists) name=takenname"), 1)
+        << Joined(lines);
+    EXPECT_EQ(Count(lines, "disconnect " + id + " account=asker ws 10.9.8.3, closed by the server (CHARACTER NEW)"), 1)
+        << Joined(lines);
 }
 
 // The stamp is the time of day: the world's clock here, the host's local clock on a server.

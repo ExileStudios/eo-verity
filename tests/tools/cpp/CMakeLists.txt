@@ -27,6 +27,7 @@ add_executable(worldtool_tests
     world_import_test.cpp
     world_quests_test.cpp
     world_reoserv_test.cpp
+    world_ron_test.cpp
     world_cli_test.cpp)
 target_link_libraries(worldtool_tests PRIVATE verity_world GTest::gtest GTest::gtest_main)
 target_compile_definitions(worldtool_tests PRIVATE VERITY_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -43,8 +44,11 @@ add_executable(worldtool_program_tests
     world_program_servers_test.cpp
     world_program_quests_test.cpp
     world_program_mutation_test.cpp
+    world_program_arenas_test.cpp
+    "${PROJECT_SOURCE_DIR}/server/src/arenas/ArenaFile.cpp"
     "${PROJECT_SOURCE_DIR}/tools/flows/SeededRandom.cpp")
-target_include_directories(worldtool_program_tests PRIVATE "${PROJECT_SOURCE_DIR}/tools/flows")
+target_include_directories(worldtool_program_tests PRIVATE "${PROJECT_SOURCE_DIR}/tools/flows"
+    "${PROJECT_SOURCE_DIR}/server/src") # the server's arena file reader, which reads back the arenas the import writes
 target_link_libraries(worldtool_program_tests PRIVATE verity_world_fixture GTest::gtest GTest::gtest_main)
 target_compile_definitions(worldtool_program_tests PRIVATE VERITY_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
     VERITY_WORLDTOOL_PROGRAM="$<TARGET_FILE:verity-worldtool>")

@@ -171,6 +171,9 @@
         "properties": {
           "code": {
             "enum": [
+              "arena_entry_changed",
+              "arena_spawn_not_carried",
+              "arena_timing_changed",
               "arenas_not_carried",
               "ban_expired_skipped",
               "ban_hdid_not_carried",
@@ -350,6 +353,9 @@
     }
   },
   "x-severity": {
+    "arena_entry_changed": "loss",
+    "arena_spawn_not_carried": "loss",
+    "arena_timing_changed": "loss",
     "arenas_not_carried": "loss",
     "ban_expired_skipped": "info",
     "ban_hdid_not_carried": "loss",

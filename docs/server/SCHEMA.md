@@ -144,7 +144,8 @@ server folder's `logs/` changed in the last ten minutes. Stop the server first, 
     verity-dbtool init   data/endless_db.sqlite                 a new empty database (with password_hash)
     verity-dbtool import dump.sql data/endless_db.sqlite        rows from a mysqldump of endless_db (password_hash
                                                                when the dump has it)
-    verity-dbtool verify dump.sql data/endless_db.sqlite        row for row, every table
+    verity-dbtool verify dump.sql data/endless_db.sqlite        row for row, every table (rows matched by primary
+                                                               key, in any order)
     verity-dbtool export data/endless_db.sqlite out.sql         back to MySQL INSERT statements
     verity-dbtool upgrade-schema data/endless_db.sqlite         adds endl_accounts.password_hash
     verity-dbtool migrate-passwords data/endless_db.sqlite --backup accounts.sql

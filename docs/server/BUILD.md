@@ -138,6 +138,13 @@ More test runs, all optional:
     most packets end their connection, and each costs a new login.
     The longer run is the script without `--short`: every family and payload, with `--rounds`, `--seed` and
     `--families`, or fuzz.sh with the same options under ASan.
+- **Memcheck of the tests that read what no code set** (SEMANTICS.md S-UNINIT). In the deps image,
+  `server/docker/memcheck.sh TARGET TEST...` builds the `linux-clang` preset's TARGET (game_tests, world_tests)
+  and runs each gtest filter on its own under valgrind's memcheck, its report in the output folder. Valgrind's
+  `operator new` replaces the zeroed one, so a member no code sets reads as uninitialised and a zero-length block
+  has no byte to read: the tests of A-UNINIT-4 to A-UNINIT-7 and A-NUL's missing pub files fail under it before
+  their fixes and pass after, where their own runs pass either way. `REDZONE=128` finds a read well past a block
+  (A-RELOADMAP). The usage is at the top of the script.
 - **The lockstep replay of an oracle run.** Build a `*-clang-hooks` preset (`-DVERITY_TEST_HOOKS=ON`; never a
   server for players: it adds `test.*` console commands and the replay's seed, clock and id hooks), then run
   `verity-flow replay --exe <hooks verity-server> --dbtool <verity-dbtool> --root <server folder> --trace

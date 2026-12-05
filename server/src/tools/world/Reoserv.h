@@ -23,7 +23,9 @@
 //                               loads any data/quests/N.eqf whose name before the dot is a number.
 //   pubs                        the binary files, or with generate_pub the JSON REOSERV builds them from at start-up
 //                               (ReoservJson.h), every pub, client and server.
-// The RON files have no counterpart.
+//   arenas                      config/Arenas.ron (and Arenas.local.ron over it), read by a strict RON reader
+//                               (Ron.h), becomes pub/dta001.eaf (A-ARENAS; Arenas.cpp).
+// The other RON files have no counterpart.
 #pragma once
 
 #include "tools/world/Eoserv.h"
@@ -66,6 +68,7 @@ private:
     QuestFiles questFiles(const std::filesystem::path& folder) const override;
     void reportNotCarried() override;
     void proposeConfig() override;
+    void convertArenas() override;
 
     // UTF-8 text as the original's Windows-1252 bytes: a character it lacks (or a broken UTF-8 sequence) becomes '?',
     // reported as text_unmappable.

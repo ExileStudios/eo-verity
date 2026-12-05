@@ -5,11 +5,15 @@
 #include <string>
 #include <vector>
 
+#include "Doorcontrol.h"
 #include "MainForm.h"
 #include "Mysqlcontrols.h"
 #include "Mysqlthread.h"
+#include "Npc.h"
 #include "Player.h"
 #include "Players.h"
+#include "Quest.h"
+#include "Settings.h"
 #include "net/Connection.h"
 
 namespace {
@@ -99,6 +103,50 @@ TEST(DatabaseTryShutdown, ARunningThreadGivesFalse)
     EXPECT_FALSE(db->Database_TryShutdown()); // A-UNINIT-1: the path that fell off the end
     db->worker_thread->Suspended = true;
     EXPECT_TRUE(db->Database_TryShutdown());
+}
+
+// A-UNINIT-5, 6 and 7: members the original never set, so they read the zeroed heap's 0. The zeroed operator new
+// hides a missing set from these tests; valgrind, whose operator new replaces the zeroed one, shows the read before
+// the fix.
+TEST(UnsetMembers, ADoorControllerHasNoTickYet)
+{
+    auto doors = std::make_unique<DoorController>(nullptr);
+    EXPECT_EQ(doors->last_tick.Time, 0);
+    EXPECT_EQ(doors->last_tick.Date, 0);
+}
+
+TEST(UnsetMembers, ANewNpcHasNoAttackPendingAndNoHpPercent)
+{
+    auto npc = std::make_unique<Npc>(1, 1, 5, 5, 0, 0, 10);
+    EXPECT_FALSE(npc->attack_pending);
+    EXPECT_EQ(npc->hp_percent, 0);
+}
+
+// A-UNINIT-8: a connection still at the login stands on no tile; the step's check for a player on the tile it goes
+// to (IsPlayerAt) reads every connection's tile, and the action queue reads the flag before its first action.
+TEST_F(OnlinePlayers, AConnectionAtTheLoginStandsOnNoTileAndHasNoFastAction)
+{
+    Player* login = add(1, 0);
+    EXPECT_EQ(login->x, 0);
+    EXPECT_EQ(login->y, 0);
+    EXPECT_FALSE(login->fast_action);
+    EXPECT_FALSE(players_.IsPlayerAt(1, 0, 0)) << "map 0: on no map";
+}
+
+// A-UNINIT-9: a quest whose file has no version line (or no file) keeps the version it was made with.
+TEST(UnsetMembers, AQuestWithNoVersionLineHasVersionZero)
+{
+    auto quest = std::make_unique<Quest>(1);
+    EXPECT_EQ(quest->version, 0);
+}
+
+TEST(UnsetMembers, AServerIniWithoutTheirKeysGivesZero)
+{
+    auto settings = std::make_unique<Settings>(); // the tests run where there is no config/server.ini
+    EXPECT_EQ(settings->GetGroupMax(), 0);
+    EXPECT_EQ(settings->group_balance, 0);
+    EXPECT_EQ(settings->GetSqlSmart(), 0);
+    EXPECT_EQ(settings->db_shutdown, 0);
 }
 
 } // namespace

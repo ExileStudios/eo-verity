@@ -566,6 +566,8 @@ in plain words. The losses you are most likely to see:
 | `value_clamped` | a number larger than the original's field (a price, an amount); the entry gives both values | accept, or change the source and run again |
 | `field_dropped` | a source record or list the import leaves out, such as a drop, shop or learn list that is not whole (the source server skips it too), or a map past the original's map ids | fix the source and run again, or accept it |
 | `source_missing` | a file the source's own settings count but do not have, such as a map past the last one in its maps folder; that map is empty in the new world | add the file to the source and run again, or accept it |
+| `arena_timing_changed`, `arena_entry_changed` | an arena that is carried into `pub/dta001.eaf`, but whose rounds run as the original's do: the "arena full" notice every second round, the original's rules for who is let in, and the time between rounds counted in the original server's seconds (1.5625 real seconds each at the default `tick_ms`: a source's 60 seconds become 38 of them, 59.38 seconds; the line shows the rounding) | accept: the original's arena rules are fixed |
+| `arena_spawn_not_carried`, `arenas_not_carried` | an arena spawn tile off its map, or an arena on a map the new world does not have | fix the source's arenas and run again, or accept it |
 | `ban_timed_not_carried`, `ban_hdid_not_carried` | bans the original cannot hold | step 9 |
 | `character_orphaned` | a character whose account does not exist in the source | none: it has no account to log in to |
 | `duplicate_name` (an error) | with `--merge`: a name the target has already | rename it in one of them ([Adding a second server](#adding-a-second-server)) |

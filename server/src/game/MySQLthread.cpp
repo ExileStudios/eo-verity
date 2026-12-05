@@ -62,6 +62,7 @@ void __fastcall MySQLthread::Execute()
                 else
                 {
                     query->Active = true;
+                    verity::port::PreparePasswordWork(task->query_type, task->data, query); // A-PWTHREAD
                     Synchronize([this] { OnResult(); });
                 }
             }

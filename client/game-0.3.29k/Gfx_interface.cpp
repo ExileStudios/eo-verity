@@ -25,6 +25,7 @@
 #include "Gfx_mapitems.h"
 #include "Gfx_game.h"
 #include "Ctrl_bossbars.h"
+#include "DrawRate.h"
 
 #pragma package(smart_init)
 
@@ -2735,6 +2736,8 @@ void InterfaceGraphics::DrawMinimap()
     Player self = MainForm->players->GetPlayerById(MainForm->net_client->GetPlayerId());
     int first_x = self.x - radius;
     int first_y = self.y - radius;
+    int slide_x = VerityRadarSlide(self.x, self.y, 0);
+    int slide_y = VerityRadarSlide(self.x, self.y, 1);
     // The tiles within the radius around the player, half blended over the view.
     for (int row = 0; 2 * radius >= row; row++)
     {
@@ -2742,16 +2745,17 @@ void InterfaceGraphics::DrawMinimap()
         {
             int x = col + first_x;
             int y = row + first_y;
-            int screen_x = 4 * col - 4 * row + origin_x;
-            int screen_y = 2 * col + 2 * row + origin_y;
+            int screen_x = 4 * col - 4 * row + origin_x + slide_x;
+            int screen_y = 2 * col + 2 * row + origin_y + slide_y;
             int dot_x = screen_x + 1;
             int dot_y = screen_y + 1;
+            // verity: the frame's edges stay where the radar is while its contents slide (A014).
             if (2 * radius == row)
-                gfx->game->BlitClippedHalfBlend(screen_x, screen_y, gfx->interface_graphics->minimap_tiles,
-                    gfx->interface_graphics->GetStatusIconLowRect(1, 0));
+                gfx->game->BlitClippedHalfBlend(screen_x - slide_x, screen_y - slide_y,
+                    gfx->interface_graphics->minimap_tiles, gfx->interface_graphics->GetStatusIconLowRect(1, 0));
             if (2 * radius == col)
-                gfx->game->BlitClippedHalfBlend(screen_x, screen_y, gfx->interface_graphics->minimap_tiles,
-                    gfx->interface_graphics->GetStatusIconLowRect(1, 1));
+                gfx->game->BlitClippedHalfBlend(screen_x - slide_x, screen_y - slide_y,
+                    gfx->interface_graphics->minimap_tiles, gfx->interface_graphics->GetStatusIconLowRect(1, 1));
             char off_map = false;
             if (x < 0)
                 off_map = true;
@@ -2778,8 +2782,8 @@ void InterfaceGraphics::DrawMinimap()
                         if (x == player.x && player.y == y)
                         {
                             if (MainForm->net_client->GetPlayerId() != player.player_id && !player.hidden)
-                                gfx->game->BlitClippedHalfBlend(screen_x, screen_y,
-                                    gfx->interface_graphics->minimap_tiles,
+                                gfx->game->BlitClippedHalfBlend(screen_x + VerityRadarWalk(player, 0),
+                                    screen_y + VerityRadarWalk(player, 1), gfx->interface_graphics->minimap_tiles,
                                     gfx->interface_graphics->GetStatusIconLowRect(0, 5));
                             player_searching = true;
                             player_index++;
@@ -2836,43 +2840,46 @@ void InterfaceGraphics::DrawMinimap()
                         Npc npc = MainForm->npcs->GetNpc(npc_index);
                         if (x == npc.x && npc.y == y)
                         {
+                            // verity: a walker's mark glides with its walk in Modern (A014).
+                            int at_x = dot_x + VerityRadarWalk(npc, 0);
+                            int at_y = dot_y + VerityRadarWalk(npc, 1);
                             if (npc.graphic != NpcGraphic_Wraith)
                             {
                                 npc_value = MainForm->npc_values->GetNpc(npc.npc_id - 1);
                                 if (npc_value->npc_type > NpcType_Friendly && npc_value->npc_type < NpcType_Shop)
                                 {
                                     if (npc_value->child)
-                                        gfx->game->BlitClippedAlpha(dot_x, dot_y,
+                                        gfx->game->BlitClippedAlpha(at_x, at_y,
                                             gfx->interface_graphics->minimap_tiles,
                                             gfx->interface_graphics->GetStatusIconLowRect(0, 6), 160);
                                     else if (npc_value->boss >= 2)
-                                        gfx->game->BlitClippedAlpha(dot_x, dot_y,
+                                        gfx->game->BlitClippedAlpha(at_x, at_y,
                                             gfx->interface_graphics->minimap_tiles,
                                             gfx->interface_graphics->GetStatusIconLowRect(0, 10), 160);
                                     else if (npc_value->boss == 1)
-                                        gfx->game->BlitClippedAlpha(dot_x, dot_y,
+                                        gfx->game->BlitClippedAlpha(at_x, at_y,
                                             gfx->interface_graphics->minimap_tiles,
                                             gfx->interface_graphics->GetStatusIconLowRect(0, 6), 160);
                                     else if (npc_value->npc_type == NpcType_Untargetable)
-                                        gfx->game->BlitClippedAlpha(dot_x, dot_y,
+                                        gfx->game->BlitClippedAlpha(at_x, at_y,
                                             gfx->interface_graphics->minimap_tiles,
                                             gfx->interface_graphics->GetStatusIconLowRect(0, 8), 160);
                                     else
-                                        gfx->game->BlitClippedAlpha(dot_x, dot_y,
+                                        gfx->game->BlitClippedAlpha(at_x, at_y,
                                             gfx->interface_graphics->minimap_tiles,
                                             gfx->interface_graphics->GetStatusIconLowRect(0, 6), 160);
                                 }
                                 else if (npc_value->npc_type == NpcType_Shop)
-                                    gfx->game->BlitClippedAlpha(dot_x, dot_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetStatusIconLowRect(0, 9), 160);
                                 else if (npc_value->npc_type == NpcType_Bank)
-                                    gfx->game->BlitClippedAlpha(dot_x, dot_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetStatusIconLowRect(0, 5), 160);
                                 else if (npc_value->npc_type == NpcType_Quest)
-                                    gfx->game->BlitClippedAlpha(dot_x, dot_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetStatusIconLowRect(0, 4), 160);
                                 else
-                                    gfx->game->BlitClippedAlpha(dot_x, dot_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetStatusIconLowRect(0, 7), 160);
                             }
                             npc_searching = true;
@@ -2896,8 +2903,8 @@ void InterfaceGraphics::DrawMinimap()
         {
             int mark_tile_x = mark_col + first_x;
             int mark_tile_y = mark_row + first_y;
-            int x = 4 * mark_col - 4 * mark_row + origin_x;
-            int mark_y = 2 * mark_col + 2 * mark_row + origin_y - 2;
+            int x = 4 * mark_col - 4 * mark_row + origin_x + slide_x;
+            int mark_y = 2 * mark_col + 2 * mark_row + origin_y - 2 + slide_y;
             if (mark_tile_x >= 0 && mark_tile_y >= 0 && map->GetWidth() >= mark_tile_x &&
                 map->GetHeight() >= mark_tile_y)
             {
@@ -2910,13 +2917,16 @@ void InterfaceGraphics::DrawMinimap()
                         Player mark_player = MainForm->players->GetPlayer(player_index);
                         if (mark_player.x == mark_tile_x && mark_player.y == mark_tile_y)
                         {
+                            // verity: a walker's mark glides with its walk in Modern (A014).
+                            int at_x = x + VerityRadarWalk(mark_player, 0);
+                            int at_y = mark_y + VerityRadarWalk(mark_player, 1);
                             if (MainForm->net_client->GetPlayerId() != mark_player.player_id && !mark_player.hidden)
                             {
                                 if (mark_player.badge_level > 0)
-                                    gfx->game->BlitClippedAlpha(x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetMinimapMarkRect(2, 10), 150);
                                 else
-                                    gfx->game->BlitClippedAlpha(x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetMinimapMarkRect(2, 4), 150);
                             }
                             mark_player_searching = true;
@@ -2970,6 +2980,9 @@ void InterfaceGraphics::DrawMinimap()
                         Npc mark_npc = MainForm->npcs->GetNpc(npc_index);
                         if (mark_npc.x == mark_tile_x && mark_npc.y == mark_tile_y)
                         {
+                            // verity: a walker's mark glides with its walk in Modern (A014).
+                            int at_x = x + VerityRadarWalk(mark_npc, 0);
+                            int at_y = mark_y + VerityRadarWalk(mark_npc, 1);
                             if (mark_npc.graphic != NpcGraphic_Wraith)
                             {
                                 mark_npc_value = MainForm->npc_values->GetNpc(mark_npc.npc_id - 1);
@@ -2977,23 +2990,23 @@ void InterfaceGraphics::DrawMinimap()
                                     mark_npc_value->npc_type < NpcType_Shop)
                                 {
                                     if (mark_npc_value->child)
-                                        gfx->game->BlitClippedAlpha(x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                        gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                             gfx->interface_graphics->GetMinimapMarkRect(2, 7), 150);
                                     else if (mark_npc_value->boss >= 2)
-                                        gfx->game->BlitClippedAlpha(x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                        gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                             gfx->interface_graphics->GetMinimapMarkRect(2, 9), 150);
                                     else if (mark_npc_value->boss == 1)
-                                        gfx->game->BlitClippedAlpha(x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                        gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                             gfx->interface_graphics->GetMinimapMarkRect(2, 8), 150);
                                     else if (mark_npc_value->npc_type == NpcType_Untargetable)
-                                        gfx->game->BlitClippedAlpha(x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                        gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                             gfx->interface_graphics->GetMinimapMarkRect(3, 8), 150);
                                     else
-                                        gfx->game->BlitClippedAlpha(x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                        gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                             gfx->interface_graphics->GetMinimapMarkRect(2, 5), 150);
                                 }
                                 else
-                                    gfx->game->BlitClippedAlpha(x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetMinimapMarkRect(2, 6), 150);
                             }
                             mark_npc_searching = true;
@@ -3002,7 +3015,7 @@ void InterfaceGraphics::DrawMinimap()
                     } while ((int)MainForm->npcs->GetCount() > npc_index && mark_npc_searching);
                 }
                 if (radius == mark_col && radius == mark_row)
-                    gfx->game->BlitClippedAlpha(x, mark_y, gfx->interface_graphics->minimap_tiles,
+                    gfx->game->BlitClippedAlpha(x - slide_x, mark_y - slide_y, gfx->interface_graphics->minimap_tiles,
                         gfx->interface_graphics->GetMinimapMarkRect(3, 1), 210);
             }
         }
@@ -3067,8 +3080,8 @@ void InterfaceGraphics::DrawFullMinimap()
         {
             int screen_x = 14 * col - 14 * row + origin_x + 320;
             int screen_y = 7 * col + 7 * row + origin_y + 148;
-            screen_x = screen_x + 2 * map->GetScrollShiftX();
-            screen_y += 2 * map->GetScrollShiftY();
+            screen_x = screen_x + VerityDrawnOverlay(2 * map->GetScrollShiftX(), 0);
+            screen_y += VerityDrawnOverlay(2 * map->GetScrollShiftY(), 1);
             int dot_x = screen_x + 1;
             int dot_y = screen_y + 1;
             if ((int)MainForm->players->GetCount() > player_index)
@@ -3080,19 +3093,22 @@ void InterfaceGraphics::DrawFullMinimap()
                     Player player = MainForm->players->GetPlayer(player_index);
                     if (player.x == col && player.y == row)
                     {
+                        // verity: a walker's mark glides with its walk in Modern (A014).
+                        int at_x = screen_x + VerityOverlayWalk(player, 0);
+                        int at_y = screen_y + VerityOverlayWalk(player, 1);
                         if (MainForm->net_client->GetPlayerId() != player.player_id)
                         {
                             if (!player.hidden)
-                                gfx->game->BlitClippedHalfBlend(screen_x, screen_y,
+                                gfx->game->BlitClippedHalfBlend(at_x, at_y,
                                     gfx->interface_graphics->minimap_tiles,
                                     gfx->interface_graphics->GetListIconInnerRect(3, player.direction + 4));
                         }
                         else if (MainForm->config->GetMinimapGrid())
-                            gfx->game->BlitClippedHalfBlend(screen_x + 2, screen_y + 1,
+                            gfx->game->BlitClippedHalfBlend(at_x + 2, at_y + 1,
                                 gfx->interface_graphics->minimap_tiles,
                                 gfx->interface_graphics->GetListIconInnerRect(3, player.direction));
                         else
-                            gfx->game->BlitClippedHalfBlend(screen_x, screen_y, gfx->interface_graphics->minimap_tiles,
+                            gfx->game->BlitClippedHalfBlend(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                 gfx->interface_graphics->GetListIconInnerRect(3, player.direction));
                         player_searching = true;
                         player_index++;
@@ -3167,6 +3183,9 @@ void InterfaceGraphics::DrawFullMinimap()
                     Npc npc = MainForm->npcs->GetNpc(npc_index);
                     if (npc.x == col && npc.y == row)
                     {
+                        // verity: a walker's mark glides with its walk in Modern (A014).
+                        int at_x = dot_x + VerityOverlayWalk(npc, 0);
+                        int at_y = dot_y + VerityOverlayWalk(npc, 1);
                         if (npc.graphic != NpcGraphic_Wraith)
                         {
                             npc_value = MainForm->npc_values->GetNpc(npc.npc_id - 1);
@@ -3174,37 +3193,37 @@ void InterfaceGraphics::DrawFullMinimap()
                             if (npc_type > NpcType_Friendly && npc_type < NpcType_Shop)
                             {
                                 if (npc_value->child)
-                                    gfx->game->BlitClippedHalfBlend(dot_x, dot_y,
+                                    gfx->game->BlitClippedHalfBlend(at_x, at_y,
                                         gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetListIconInnerRect(4, npc.direction));
                                 else if (npc_value->boss >= 2)
-                                    gfx->game->BlitClippedHalfBlend(dot_x, dot_y,
+                                    gfx->game->BlitClippedHalfBlend(at_x, at_y,
                                         gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetListIconInnerRect(4, npc.direction + 4));
                                 else if (npc_value->boss == 1)
-                                    gfx->game->BlitClippedHalfBlend(dot_x, dot_y,
+                                    gfx->game->BlitClippedHalfBlend(at_x, at_y,
                                         gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetListIconInnerRect(4, npc.direction));
                                 else if (npc_value->npc_type == NpcType_Untargetable)
-                                    gfx->game->BlitClippedHalfBlend(dot_x, dot_y,
+                                    gfx->game->BlitClippedHalfBlend(at_x, at_y,
                                         gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetListIconInnerRect(0, 8));
                                 else
-                                    gfx->game->BlitClippedHalfBlend(dot_x, dot_y,
+                                    gfx->game->BlitClippedHalfBlend(at_x, at_y,
                                         gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetListIconInnerRect(4, npc.direction));
                             }
                             else if (npc_value->npc_type == NpcType_Shop)
-                                gfx->game->BlitClippedHalfBlend(dot_x, dot_y, gfx->interface_graphics->minimap_tiles,
+                                gfx->game->BlitClippedHalfBlend(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                     gfx->interface_graphics->GetListIconInnerRect(0, 9));
                             else if (npc_value->npc_type == NpcType_Bank)
-                                gfx->game->BlitClippedHalfBlend(dot_x, dot_y, gfx->interface_graphics->minimap_tiles,
+                                gfx->game->BlitClippedHalfBlend(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                     gfx->interface_graphics->GetListIconInnerRect(0, 5));
                             else if (npc_value->npc_type == NpcType_Quest)
-                                gfx->game->BlitClippedHalfBlend(dot_x, dot_y, gfx->interface_graphics->minimap_tiles,
+                                gfx->game->BlitClippedHalfBlend(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                     gfx->interface_graphics->GetListIconInnerRect(0, 4));
                             else
-                                gfx->game->BlitClippedHalfBlend(dot_x, dot_y, gfx->interface_graphics->minimap_tiles,
+                                gfx->game->BlitClippedHalfBlend(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                     gfx->interface_graphics->GetListIconInnerRect(0, 7));
                         }
                         npc_searching = true;
@@ -3227,8 +3246,8 @@ void InterfaceGraphics::DrawFullMinimap()
         {
             mark_x = 14 * mark_col - 14 * mark_row + origin_x + 328;
             mark_y = 7 * mark_col + 7 * mark_row + origin_y + 142;
-            mark_x = mark_x + 2 * map->GetScrollShiftX();
-            mark_y = mark_y + 2 * map->GetScrollShiftY();
+            mark_x = mark_x + VerityDrawnOverlay(2 * map->GetScrollShiftX(), 0);
+            mark_y = mark_y + VerityDrawnOverlay(2 * map->GetScrollShiftY(), 1);
             if ((int)MainForm->players->GetCount() > player_index)
             {
                 char mark_player_searching;
@@ -3238,13 +3257,16 @@ void InterfaceGraphics::DrawFullMinimap()
                     Player mark_player = MainForm->players->GetPlayer(player_index);
                     if (mark_player.x == mark_col && mark_player.y == mark_row)
                     {
+                        // verity: a walker's mark glides with its walk in Modern (A014).
+                        int at_x = mark_x + VerityOverlayWalk(mark_player, 0);
+                        int at_y = mark_y + VerityOverlayWalk(mark_player, 1);
                         if (MainForm->net_client->GetPlayerId() != mark_player.player_id && !mark_player.hidden)
                         {
                             if (mark_player.badge_level > 0)
-                                gfx->game->BlitClippedAlpha(mark_x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                     gfx->interface_graphics->GetListIconMarkRect(2, 10), 150);
                             else
-                                gfx->game->BlitClippedAlpha(mark_x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                     gfx->interface_graphics->GetListIconMarkRect(2, 4), 150);
                         }
                         mark_player_searching = true;
@@ -3298,29 +3320,32 @@ void InterfaceGraphics::DrawFullMinimap()
                     Npc mark_npc = MainForm->npcs->GetNpc(npc_index);
                     if (mark_npc.x == mark_col && mark_npc.y == mark_row)
                     {
+                        // verity: a walker's mark glides with its walk in Modern (A014).
+                        int at_x = mark_x + VerityOverlayWalk(mark_npc, 0);
+                        int at_y = mark_y + VerityOverlayWalk(mark_npc, 1);
                         if (mark_npc.graphic != NpcGraphic_Wraith)
                         {
                             mark_npc_value = MainForm->npc_values->GetNpc(mark_npc.npc_id - 1);
                             if (mark_npc_value->npc_type > NpcType_Friendly && mark_npc_value->npc_type < NpcType_Shop)
                             {
                                 if (mark_npc_value->child)
-                                    gfx->game->BlitClippedAlpha(mark_x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetListIconMarkRect(2, 7), 150);
                                 else if (mark_npc_value->boss >= 2)
-                                    gfx->game->BlitClippedAlpha(mark_x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetListIconMarkRect(2, 9), 150);
                                 else if (mark_npc_value->boss == 1)
-                                    gfx->game->BlitClippedAlpha(mark_x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetListIconMarkRect(2, 8), 150);
                                 else if (mark_npc_value->npc_type == NpcType_Untargetable)
-                                    gfx->game->BlitClippedAlpha(mark_x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetListIconMarkRect(3, 8), 150);
                                 else
-                                    gfx->game->BlitClippedAlpha(mark_x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                    gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                         gfx->interface_graphics->GetListIconMarkRect(2, 5), 150);
                             }
                             else
-                                gfx->game->BlitClippedAlpha(mark_x, mark_y, gfx->interface_graphics->minimap_tiles,
+                                gfx->game->BlitClippedAlpha(at_x, at_y, gfx->interface_graphics->minimap_tiles,
                                     gfx->interface_graphics->GetListIconMarkRect(2, 6), 150);
                         }
                         mark_npc_searching = true;

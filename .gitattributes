@@ -7,4 +7,6 @@
 *.enf binary
 *.esf binary
 *.ecf binary
+*.eaf binary
+*.epf binary
 *.png binary

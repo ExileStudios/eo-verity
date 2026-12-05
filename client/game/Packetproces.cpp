@@ -28,6 +28,7 @@
 #include "Ctrl_playerlist.h"
 #include "Ctrl_status.h"
 #include "MapPrefetch.h"
+#include "QuestWarp.h"
 #pragma package(smart_init)
 
 #define ENTRY_ID_LENGTH 2
@@ -4387,6 +4388,7 @@ void PacketProcessor::DispatchPacket(int action, int family, String packet)
             MainForm->gfx->blends->ReopenLibrary();
             MainForm->gfx->items->ReopenLibrary();
             MainForm->map->LoadMap(MainForm->map->GetMapId());
+            VerityPrefetchMapGraphics(); // verity: the changed map's graphics, now it is loaded (MapPrefetch.cpp)
             MainForm->animation->game->CenterViewOnPlayer(MainForm->net_client->GetPlayerId());
         }
         if (action == AC_SET)
@@ -4395,6 +4397,7 @@ void PacketProcessor::DispatchPacket(int action, int family, String packet)
             MainForm->map->SaveMapFile(MainForm->map->map_id);
             String map_ack = MainForm->net_client->EncodeNumber(MainForm->map->map_id, 2);
             map_ack = map_ack + MainForm->net_client->EncodeNumber(MainForm->map->warp_session_id, 2);
+            VerityWarpAccepted(); // A043: a quest dialog open now dies with the accept
             MainForm->net_client->SendPacket(AC_CONFIRM, OP_MAP, map_ack);
             MainForm->edits->caret_enabled = true;
             MainForm->map->loading_map = false;

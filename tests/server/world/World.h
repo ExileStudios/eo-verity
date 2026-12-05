@@ -72,6 +72,11 @@ public:
     // hello and the accept; fails the test when the init was refused.
     std::string init(int major = 0, int minor = 0, int patch = 28, const std::string& hdid = "1234567890");
     void send(int family, int action, const std::string& data);
+    // send without waiting for the database thread first: a request that comes while it works, as a real client's
+    // does (also from a call World::post queued).
+    void sendAtOnce(int family, int action, const std::string& data);
+    // The next raw (unencoded) packet, running the world until one comes or `ticks` game ticks passed.
+    std::optional<std::string> nextRaw(int ticks = 300);
     // The next packet, running the world (ticks and the database) until one comes or `ticks` game ticks passed.
     std::optional<Packet> next(int ticks = 300);
     // The next packet of this family and action (others are kept in skipped); fails the test if none comes.
@@ -100,16 +105,24 @@ private:
 class World {
 public:
     struct Options {
-        versions::ClientSet clients;    // the default: 0.0.28 alone, as 1.0.0
-        versions::V03Settings v03;      // [v03], defaults
-        bool refusedStepRefresh = true; // [server] refused_step_refresh
-        bool activityLog = false;       // [server] activity_log: its lines go to log() as "activity: HH:MM:SS ...", the
-                                        // time of day of the world's clock
-        WorldData data;                 // the pub records (one class by default)
+        versions::ClientSet clients;     // the default: 0.0.28 alone, as 1.0.0
+        versions::V03Settings v03;       // [v03], defaults
+        bool refusedStepRefresh = true;  // [server] refused_step_refresh
+        bool viewEdgeUpdates = false;    // [server] view_edge_updates
+        bool ignoreWarpLevels = false;   // [game] ignore_warp_levels
+        bool countLevelUpKills = false;  // [game] count_levelup_kills
+        bool restoreHpOnRespawn = false; // [game] restore_hp_on_respawn
+        bool slnEnabled = false;         // [sln] enabled (A-SLN)
+        std::string slnBotAccounts;      // [sln] bot_accounts
+        bool activityLog = false; // [server] activity_log: its lines go to log() as "activity: HH:MM:SS ...", the
+                                  // time of day of the world's clock
+        WorldData data;           // the pub records (one class by default)
         // Runs on the new database before the server opens it (a schema change, a trigger, rows).
         std::function<void(const std::filesystem::path& sqlite)> prepareDatabase;
         // Writes files into the server folder before start-up (config/server.ini ...), from text the test owns.
         std::function<void(const std::filesystem::path& root)> prepareFolder;
+        // A test of a start-up the server refuses (an arena file, A-ARENAS): a terminated start-up is not a failure.
+        bool startupMayStop = false;
     };
 
     World();
@@ -133,6 +146,11 @@ public:
     const std::filesystem::path& database() const { return database_; }
     // Runs one call on the loop and waits (the database thread's Synchronize).
     void runPending();
+    // Queues `call` on the loop from any thread, as a connection's read is queued: runPending runs it, in turn with
+    // the database thread's results.
+    void post(std::function<void()> call);
+    // The longest one database result's callback held the loop since the last call, in ms; starts again from 0.
+    double takeLongestCallbackMs();
 
 private:
     struct Loop;

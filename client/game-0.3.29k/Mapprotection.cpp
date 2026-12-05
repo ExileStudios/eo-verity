@@ -5,6 +5,7 @@
 #include "Tmainform.h"
 #include "Pathfinder.h"
 #include "DrawRate.h"
+#include "QuestWarp.h"
 #include "Gfx_mapwalls.h"
 
 #pragma package(smart_init)
@@ -1239,6 +1240,7 @@ void MapController::AcceptPendingWarp()
             FreezePlayer();
             String accept_data = MainForm->net_client->EncodeNumber(warp_map_id, 2);
             accept_data = accept_data + MainForm->net_client->EncodeNumber(session_id, 2);
+            VerityWarpAccepted(); // A043: a quest dialog open now dies with the accept
             if (warp_map_id > 0)
                 MainForm->net_client->SendPacket(AC_CONFIRM, OP_MAP, accept_data);
         }
@@ -1262,6 +1264,7 @@ void MapController::AcceptPendingWarp()
                 FreezePlayer();
                 String map_accept_data = MainForm->net_client->EncodeNumber(new_map_id, 2);
                 map_accept_data = map_accept_data + MainForm->net_client->EncodeNumber(new_session_id, 2);
+                VerityWarpAccepted(); // A043
                 if (new_map_id > 0)
                     MainForm->net_client->SendPacket(AC_CONFIRM, OP_MAP, map_accept_data);
             }

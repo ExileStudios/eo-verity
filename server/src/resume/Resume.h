@@ -77,6 +77,20 @@ public:
 
 struct Message;
 
+// A token held for its window, for the activity log's end of it (main.cpp): its hash (for stillHeld) and how many
+// seconds of its window are left.
+struct Held {
+    std::string hash;
+    std::int64_t seconds = 0;
+};
+
+// A token the last process left held (a drop, a planned restart or a crash), as start() found it, and whose it is.
+struct HeldAtStart {
+    Held held;
+    std::string account;
+    std::string character;
+};
+
 class Service {
 public:
     using Key = const void*;                     // one connection
@@ -98,9 +112,12 @@ public:
     bool takeGrant(Key connection, int accountIdent);
     // The connection entered the game (WELCOME MSG answered): the token frame to send, when it asked for one.
     std::optional<std::string> enteredGame(Key connection, int accountIdent, int characterId);
-    // The connection ended, for any reason: its live token gets its window; its grant ends. The token's hash when
-    // one is held for the window (a drop, not a logout), for stillHeld.
-    std::optional<std::string> ended(Key connection);
+    // The connection ended, for any reason: its live token gets its window; its grant ends. The token held for the
+    // window, when there is one: a drop in game (not a logout), or a resume that was accepted and ended before its
+    // connection entered the game (the token keeps the window it had, and another resume may still use it).
+    std::optional<Held> ended(Key connection);
+    // The tokens held when start() ran, which the last process left for the window. Throws db::Error.
+    std::vector<HeldAtStart> heldAtStart();
     // The token ended() held was never resumed: it is still stored and no connection has claimed it. Throws
     // db::Error.
     bool stillHeld(const std::string& tokenHash);

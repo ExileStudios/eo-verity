@@ -362,25 +362,68 @@ std::optional<std::string> Service::enteredGame(Key connection, int accountIdent
     }
 }
 
-std::optional<std::string> Service::ended(Key connection)
+std::optional<Held> Service::ended(Key connection)
 {
     const auto it = sessions_.find(connection);
     if (it == sessions_.end()) {
         return std::nullopt;
     }
-    std::string live = it->second.live;
+    const std::string live = it->second.live;
+    const std::string claimed = it->second.claimed;
     sessions_.erase(it);
-    if (live.empty()) {
-        return std::nullopt;
-    }
     try {
-        db_->exec("UPDATE endl_resume_tokens SET expires = " + std::to_string(now_() + settings_.windowSeconds) +
-                  " WHERE token_hash = " + quoted(live));
-        return live;
+        if (!live.empty()) {
+            db_->exec("UPDATE endl_resume_tokens SET expires = " + std::to_string(now_() + settings_.windowSeconds) +
+                      " WHERE token_hash = " + quoted(live));
+            return Held{live, settings_.windowSeconds};
+        }
+        if (claimed.empty()) {
+            return std::nullopt;
+        }
+        // Accepted, but the connection ended before it entered the game: the token is not replaced (PROTOCOL-EXT.md,
+        // "It is replaced on every resume"), so it stays held, with the window it had, for another resume.
+        const auto rows = db_->query("SELECT expires FROM endl_resume_tokens WHERE token_hash = " + quoted(claimed));
+        if (rows->rows.empty() || !rows->rows[0][0]) {
+            return std::nullopt; // gone, or live on a connection still in the game: that one's end holds it
+        }
+        std::int64_t until = 0;
+        const std::string& text = *rows->rows[0][0];
+        const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), until);
+        static_cast<void>(ptr);
+        if (ec != std::errc() || until < now_()) {
+            return std::nullopt;
+        }
+        return Held{claimed, until - now_()};
     } catch (const std::exception& e) {
         log_(std::string("resume: ") + e.what());
         return std::nullopt;
     }
+}
+
+std::vector<HeldAtStart> Service::heldAtStart()
+{
+    std::vector<HeldAtStart> held;
+    if (!settings_.enabled) {
+        return held;
+    }
+    const std::int64_t now = now_();
+    const auto rows =
+        db_->query("SELECT t.token_hash, t.expires, a.account, c.name FROM endl_resume_tokens t "
+                   "LEFT JOIN endl_accounts a ON a.ident = t.ident_account LEFT JOIN endl_characters c ON c.ident = "
+                   "t.ident_character WHERE t.expires IS NOT NULL");
+    for (const auto& row : rows->rows) {
+        if (!row[0] || !row[1]) {
+            continue;
+        }
+        std::int64_t until = 0;
+        const auto [ptr, ec] = std::from_chars(row[1]->data(), row[1]->data() + row[1]->size(), until);
+        static_cast<void>(ptr);
+        if (ec != std::errc() || until < now) {
+            continue;
+        }
+        held.push_back({Held{*row[0], until - now}, row[2].value_or(""), row[3].value_or("")});
+    }
+    return held;
 }
 
 bool Service::stillHeld(const std::string& tokenHash)

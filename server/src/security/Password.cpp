@@ -22,6 +22,9 @@ PasswordPolicy& current()
     return policy;
 }
 
+// The Argon2id runs this thread has made (Argon2idRunsOnThisThread).
+thread_local std::uint64_t argon2idRuns = 0;
+
 void initSodium()
 {
     static std::once_flag once;
@@ -63,6 +66,7 @@ void ValidatePolicy(const PasswordPolicy& p)
 std::string Hash(const std::string& password, const PasswordPolicy& policy)
 {
     initSodium();
+    ++argon2idRuns;
     std::array<char, crypto_pwhash_STRBYTES> out{};
     if (crypto_pwhash_str_alg(out.data(), password.data(), password.size(), policy.iterations,
                               static_cast<std::size_t>(policy.memoryKib * 1024U), crypto_pwhash_ALG_ARGON2ID13) != 0) {
@@ -71,12 +75,18 @@ std::string Hash(const std::string& password, const PasswordPolicy& policy)
     return std::string(out.data());
 }
 
+std::uint64_t Argon2idRunsOnThisThread()
+{
+    return argon2idRuns;
+}
+
 bool Verify(const std::string& stored, const std::string& password)
 {
     initSodium();
     if (stored.empty() || stored.size() >= crypto_pwhash_STRBYTES) {
         return false;
     }
+    ++argon2idRuns;
     return crypto_pwhash_str_verify(stored.c_str(), password.data(), password.size()) == 0;
 }
 

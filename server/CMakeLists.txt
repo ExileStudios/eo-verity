@@ -19,6 +19,10 @@ file(GLOB VERITY_GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src
 add_library(verity_game OBJECT ${VERITY_GAME_SOURCES}
     # New code that calls the units, so it is built as they are (ADAPTATIONS.md A-V03-PAIRS)
     src/activity/Activity.cpp
+    src/arenas/Arenas.cpp
+    src/onechar/OneCharacter.cpp
+    src/sln/SlnList.cpp
+    src/viewedge/ViewEdge.cpp
     src/v03/V03Packets.cpp)
 target_include_directories(verity_game PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/vcl"
@@ -42,6 +46,7 @@ add_library(verity_vcl STATIC
     vcl/PortActivity.cpp
     vcl/PortDbError.cpp
     vcl/PortLogText.cpp
+    vcl/PortMaps.cpp
     vcl/PortPassword.cpp
     vcl/PortSql.cpp
     vcl/PortResume.cpp
@@ -52,17 +57,21 @@ add_library(verity_vcl STATIC
     src/app/Seh.cpp
     src/app/Settings.cpp
     src/app/Timers.cpp
+    src/arenas/ArenaFile.cpp
+    src/arenas/BuiltIn.cpp
     src/db/Database.cpp
     src/db/ImportTables.cpp
     src/db/MysqlCrypt.cpp
     src/db/MysqlDialect.cpp
     src/db/PasswordStore.cpp
     src/db/Sqlite.cpp
+    src/maps/WarpLevels.cpp
     src/net/ClientAddress.cpp
     src/net/Endpoint.cpp
     src/resume/Resume.cpp
     src/security/ImportedPassword.cpp
     src/security/Password.cpp
+    src/sln/Sln.cpp
     src/versions/Versions.cpp)
 target_include_directories(verity_vcl PUBLIC ${VERITY_VCL_INCLUDES} "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_definitions(verity_vcl PUBLIC VERITY_NO_WINAPI_GLOBALS)
@@ -86,6 +95,10 @@ if(VERITY_WITH_MYSQL)
 endif()
 if(VERITY_WITH_TLS)
     target_compile_definitions(verity_vcl PUBLIC VERITY_WITH_TLS)
+    if(WIN32)
+        # A-SLN: the check-in trusts the roots of Windows' certificate store (src/sln/Sln.cpp)
+        target_link_libraries(verity_vcl PUBLIC crypt32)
+    endif()
 endif()
 verity_strict_warnings(verity_vcl)
 verity_semantics(verity_vcl)

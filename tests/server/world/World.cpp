@@ -18,6 +18,7 @@
 #include <ExtCtrls.hpp>
 #include <ScktComp.hpp>
 
+#include <boost/asio/executor_work_guard.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/post.hpp>
 
@@ -69,6 +70,7 @@ long long WorldClockMs()
 struct World::Loop {
     asio::io_context io;
     std::atomic<bool> stopping{false};
+    std::atomic<long long> longestCallbackMicros{0}; // the longest one database result's callback held the loop
     std::vector<std::string> log;
     void add(const std::string& line)
     {
@@ -158,6 +160,11 @@ void Client::send(int family, int action, const std::string& data)
     // comes in that time is dropped (S-DBDEDUPE). A reply reaches the test before that sleep ends, so a request sent at
     // once (a second login) was dropped or not by the host's timing; each request waits for the thread to be idle.
     world_.settle();
+    sendAtOnce(family, action, data);
+}
+
+void Client::sendAtOnce(int family, int action, const std::string& data)
+{
     count_ = (count_ + 1) % 10;
     std::string plain;
     plain += static_cast<char>(action);
@@ -186,6 +193,20 @@ std::optional<Packet> Client::decoded()
         send(OP_SECURITY, AC_SYN1, "k");
     }
     return p;
+}
+
+std::optional<std::string> Client::nextRaw(int ticks)
+{
+    for (int i = 0;; ++i) {
+        world_.runPending();
+        if (auto raw = rawPacket()) {
+            return raw;
+        }
+        if (i >= ticks) {
+            return std::nullopt;
+        }
+        world_.tick();
+    }
 }
 
 std::optional<Packet> Client::next(int ticks)
@@ -273,6 +294,11 @@ World::World(const Options& options) : loop_(std::make_unique<Loop>())
 
     port::SetLicenceRequired(false);
     port::SetRefusedStepRefresh(options.refusedStepRefresh);
+    port::SetViewEdgeUpdates(options.viewEdgeUpdates);
+    sln::Configure(options.slnEnabled, options.slnBotAccounts);
+    port::SetIgnoreWarpLevels(options.ignoreWarpLevels);
+    port::SetCountLevelUpKills(options.countLevelUpKills);
+    port::SetRestoreHpOnRespawn(options.restoreHpOnRespawn);
     port::SetServedClients(options.clients);
     port::SetV03Settings(options.v03);
     port::SetResumeService(nullptr);
@@ -310,9 +336,16 @@ World::World(const Options& options) : loop_(std::make_unique<Loop>())
     Classes::TThread::SetSynchronizeHandler([loop](const Classes::TThread::Call& call) {
         auto done = std::make_shared<std::promise<void>>();
         auto future = done->get_future();
-        asio::post(loop->io, [call, done] {
+        asio::post(loop->io, [call, done, loop] {
             try {
+                const auto start = std::chrono::steady_clock::now();
                 call();
+                const long long micros =
+                    std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start)
+                        .count();
+                if (micros > loop->longestCallbackMicros.load()) {
+                    loop->longestCallbackMicros = micros;
+                }
                 done->set_value();
             } catch (...) {
                 done->set_exception(std::current_exception());
@@ -336,7 +369,7 @@ World::World(const Options& options) : loop_(std::make_unique<Loop>())
         Application->HandleException(GUI);
     }
     runPending();
-    if (Application->Terminated) {
+    if (Application->Terminated && !options.startupMayStop) {
         ADD_FAILURE() << "the server stopped during start-up";
     }
 }
@@ -369,6 +402,8 @@ World::~World() // NOLINT(bugprone-exception-escape): see above
     Sysutils::SetLocalClock(nullptr);
     port::SetDatabaseErrorLog({});
     port::SetActivityLog({});
+    port::SetViewEdgeUpdates(false);
+    sln::Configure(false, "");
     GUI = nullptr; // the original server frees no controller; the next World makes its own
     std::error_code ignored;
     fs::current_path(previousCwd_, ignored);
@@ -382,6 +417,16 @@ Client& World::connect(const std::string& address, bool websocket)
     clients_.push_back(std::make_unique<Client>(*this, connection));
     runPending();
     return *clients_.back();
+}
+
+void World::post(std::function<void()> call)
+{
+    asio::post(loop_->io, std::move(call));
+}
+
+double World::takeLongestCallbackMs()
+{
+    return static_cast<double>(loop_->longestCallbackMicros.exchange(0)) / 1000.0;
 }
 
 void World::runPending()
@@ -413,7 +458,11 @@ void World::settle()
         if (idle) {
             return;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        // Wait up to 1 ms for the next posted call and run it as it comes, as the server's loop does: a sleep would
+        // hold a posted call for the host's timer granularity (15.6 ms on Windows).
+        const auto guard = asio::make_work_guard(loop_->io);
+        loop_->io.restart();
+        loop_->io.run_for(std::chrono::milliseconds(1));
     }
     ADD_FAILURE() << "the database thread did not finish within 30 s";
 }

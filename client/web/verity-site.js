@@ -45,9 +45,10 @@
       playerChoice: { ...oneOf(true, false), shipped: true },
     },
     fixes: {
-      // The 0.3.29K client's opt-in fixes (client/adapt/Fixes.h; docs/client/ADAPTATIONS.md, A030-A034), each off as
-      // shipped: off plays as the original did, its faults included. The 0.0.28 client has none of these and ignores
-      // them. npcBalloonQueue: an npc speaking while its balloon shows no longer ends in a fault (our 0.3.29L).
+      // The clients' opt-in fixes (client/adapt/Fixes.h; docs/client/ADAPTATIONS.md, A030-A034, A042 and A043), each off
+      // as shipped: off plays as the original did, its faults included. All but systemTabWrap and
+      // warpClosesQuestDialog are 0.3.29K's: the 0.0.28 client ignores them. npcBalloonQueue: an npc speaking while its balloon shows no longer ends in a fault (our
+      // 0.3.29L).
       npcBalloonQueue: { ...oneOf(true, false), shipped: false },
       // spellPopupGuard: a discover spell at an npc missing from the npc file shows no popup instead of a fault
       // (0.3.29L).
@@ -60,6 +61,12 @@
       // spellIconUntilCast: the armed-spell icon on the map stays until the spell is cast or dropped (a player's
       // suggestion).
       spellIconUntilCast: { ...oneOf(true, false), shipped: false },
+      // systemTabWrap: the chat's system tab wraps a line too long for the panel, as the other tabs do, instead of
+      // running it under the scrollbar (a player's report; both clients).
+      systemTabWrap: { ...oneOf(true, false), shipped: false },
+      // warpClosesQuestDialog: a quest dialog open when a warp is accepted closes, as the shop and bank do, so a
+      // later click on its link can no longer drop the connection (the idle warp beside a quest npc; both clients).
+      warpClosesQuestDialog: { ...oneOf(true, false), shipped: false },
     },
     server: {
       // The path of the game server's WebSocket, after setup.ini's Host= and Port=: "/" for a server reached

@@ -8,8 +8,9 @@
 //                        [--seed FILE] [--query Q] [--throttle slow3g|fast3g|dsl|home] [--profile DIR]
 //                        [--service-workers] [--web-port N] [--viewport WxH] [--soak MINUTES] [--soak-assert]
 //                        [--perf-seconds S] [--perf-rates 1,4,6] [--cpu-seconds S] [--cpu-walk]
-//                        [--cpu-throttle N] [--typing NAME] [--setup Key=value]...
+//                        [--cpu-throttle N] [--typing NAME] [--setup Key=value]... [--jitter-assert]
 //                        [--site FILE|missing] [--tls DIR] [--host-map NAME] [--server-wss] [--ws-proxy PATH]
+//                        [--swap-site DIR] [--device-scale-factor R]
 //
 // --server  starts the repository's verity-server (lib/gameserver.mjs) and serves a setup.ini whose Host=/Port=
 //           point at its WebSocket listener; the run stops that PID, and only that PID, at the end.
@@ -37,7 +38,8 @@
 //           worker (blocked otherwise). --web-port N: serve the page on port N (one netstat shows free), so a
 //           --profile's second visit has the same origin, and its caches; the browser may then keep what it is sent.
 // --out     the folder for screenshots, logs and the server folder (default out/e2e), so two runs can go at once.
-// --viewport WxH  the browser window (default 800x600).
+// --viewport WxH  the browser window (default 800x600). --device-scale-factor R: its devicePixelRatio (default 1;
+//           1.25 or 1.5: a screen at 125% or 150%; a browser zoom multiplies it: 1.375 is 110% on a screen at 125%).
 // --cpu-throttle N  Chrome's CPU throttling (4, 6: a slow phone) for the whole session. --typing NAME: how type: steps
 //           press keys, one of lib/session.mjs TYPING (default human; fast = pressed and released within one frame,
 //           late and lag500 = the keys reach the page late, in bursts).
@@ -47,9 +49,14 @@
 //           (default 1,4,6) and writes the frame pacing and costs to NAME-perf.json (lib/perf.mjs).
 // --cpu-seconds S, --cpu-walk  the step call:cpu profiles the main thread for S seconds (default 15), standing still
 //           or walking, and writes the functions by self time to NAME-cpu.json (lib/profile.mjs).
+// --jitter-assert  the step call:jitter (a 0.3.29K test build in game; lib/jitter.mjs) walks in Modern, idle and under
+//           load, with and without key repeat, writes NAME-jitter.json, and fails the run on any frame that stalls,
+//           steps back or unevenly, moves the own player, or puts the radar or overlay off their share of the view.
 // --setup Key=value  sets that line of the served setup.ini (Music=on: the shipped file has the music off).
 //           --setup-spelled: its Host= and Port= lines written " host = H" and "port =  P" (the original reads them
 //           the same).
+// --swap-site DIR  the page is served from a copy of the build's page files (OUT/site); the step call:site-swap puts
+//           the page files of DIR (another build) in their place mid-session, as a deploy under an open page does.
 // --ws-port N  instead of --server: a game server already running on 127.0.0.1:N that this session started.
 //           --ws-host H: on that private LAN address of this machine instead (needs a --play-lan build).
 // Steps:    see lib/session.mjs. A steps file has one step per line ('#' starts a comment); several --steps-file
@@ -68,7 +75,8 @@ import { perf } from './lib/perf.mjs';
 import { mapDrawHooks } from './lib/mapdraw.mjs';
 import { musicHooks } from './lib/music.mjs';
 import { drawRateHooks } from './lib/drawrate.mjs';
-import { consoleHooks, reconnectHooks } from './lib/reconnect.mjs';
+import { jitterHooks } from './lib/jitter.mjs';
+import { consoleHooks, copySite, reconnectHooks, siteBuild } from './lib/reconnect.mjs';
 import { profile } from './lib/profile.mjs';
 import { assertSteady, soak } from './lib/soak.mjs';
 
@@ -89,14 +97,22 @@ function options(name) {
 }
 
 async function main() {
-  const root = process.argv[2];
-  if (!root || root.startsWith('--')) throw new Error('usage: node client.mjs <build dir> [options]');
+  const build = process.argv[2];
+  if (!build || build.startsWith('--')) throw new Error('usage: node client.mjs <build dir> [options]');
   const name = option('--name', 'client');
   const typing = TYPING[option('--typing', 'human')];
   if (!typing) throw new Error(`--typing is one of ${Object.keys(TYPING).join(', ')}`);
   const steps = readSteps(options('--steps-file'), option('--steps', ''));
   const outDir = resolve(option('--out', join(REPO, 'out', 'e2e')));
   mkdirSync(outDir, { recursive: true });
+  // --swap-site DIR: the page is served from a copy of the build's page (OUT/site), which call:site-swap replaces
+  // with DIR's (lib/reconnect.mjs).
+  const swapTo = option('--swap-site', '');
+  const root = swapTo ? join(outDir, 'site') : build;
+  if (swapTo) {
+    copySite(build, root);
+    console.log(`page served from ${root} (build ${siteBuild(root)}); call:site-swap brings ${siteBuild(swapTo)}`);
+  }
 
   let game = null;
   let proxy = null;
@@ -190,7 +206,9 @@ async function main() {
   const holder = { game, cleanup: [] };
   const serverLogs = [];
   const consoleFile = option('--console-file', '');
-  const reconnect = game ? reconnectHooks(holder, outDir, serverLogs) : consoleFile ? consoleHooks(consoleFile) : {};
+  const swap = swapTo ? { served: root, next: swapTo } : null;
+  const reconnect = game ? reconnectHooks(holder, outDir, serverLogs, { site: swap })
+    : consoleFile ? consoleHooks(consoleFile) : {};
   let result;
   try {
     result = await runSession({ repo: REPO, root, outDir, name, steps, overrides, typing,
@@ -202,10 +220,12 @@ async function main() {
       webPort: Number(option('--web-port', '0')), cpuThrottle: Number(option('--cpu-throttle', '1')),
       // call:server-stop: the game server goes away mid-session (the client must show the original's message).
       viewport: { width: viewWidth, height: viewHeight },
+      deviceScaleFactor: Number(option('--device-scale-factor', '1')),
       tls: certificate && { key: certificate.key, cert: certificate.cert }, hostMap: hostMap || null,
       hooks: { 'server-stop': async () => holder.game && holder.game.stop(), soak: soakHook, perf: perfHook,
         cpu: cpuHook, ...reconnect, ...mapDrawHooks(outDir, name), ...musicHooks(outDir, name),
-        ...drawRateHooks(outDir, name) } });
+        ...drawRateHooks(outDir, name),
+        ...jitterHooks(outDir, name, { assert: process.argv.includes('--jitter-assert') }) } });
   } finally {
     if (proxy) await new Promise((done) => proxy.server.close(done));
     if (holder.game) {
@@ -216,7 +236,10 @@ async function main() {
       for (const undo of holder.cleanup) undo();
     }
   }
-  const { errors, mainExit } = result;
+  const { errors, mainExit, consoleErrors } = result;
+  // Counted, not failed on: a test that needs a quiet console reads these lines (game-settings.mjs).
+  console.log(`console errors: ${consoleErrors.length}`);
+  for (const text of consoleErrors) console.log(`[console error] ${text}`);
   if (soakFailures.length) console.log(`SOAK FAIL: ${soakFailures.join('; ')}`);
   const ok = errors.length === 0 && mainExit === null && soakFailures.length === 0;
   console.log(ok ? 'CLIENT RESULT ok'

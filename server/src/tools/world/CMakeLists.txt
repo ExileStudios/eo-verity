@@ -11,8 +11,14 @@ add_library(verity_world STATIC
     Quests.cpp
     ReoservJson.cpp
     Reoserv.cpp
+    Ron.cpp
+    Arenas.cpp
     ImportRun.cpp
-    Cli.cpp)
+    Cli.cpp
+    # The server's arena file (A-ARENAS), which the import writes: its format and the built-in set, built in here
+    # too, since the tools build without the server.
+    "${PROJECT_SOURCE_DIR}/server/src/arenas/ArenaFile.cpp"
+    "${PROJECT_SOURCE_DIR}/server/src/arenas/BuiltIn.cpp")
 target_include_directories(verity_world PUBLIC "${PROJECT_SOURCE_DIR}/server/src")
 target_link_libraries(verity_world PUBLIC verity_toollib)
 verity_strict_warnings(verity_world)

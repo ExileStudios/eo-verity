@@ -5,6 +5,7 @@
 #include "Tmainform.h"
 #include "Ctrl_game.h"
 #include "Packetoperations.h"
+#include "ChatWrap.h"
 #pragma package(smart_init)
 
 #define MAX_CHAT_LINES 300
@@ -306,6 +307,8 @@ void ChatController::DragScrollbar(int mouse_y)
 // Adds a line to the system tab (the last 100 are kept) and writes it to the chat log.
 void ChatController::AddSystemMessage(int icon, int color, String text, bool silent)
 {
+    if (VerityAddWrappedSystemMessage(*this, icon, color, text, silent, MAX_SYSTEM_LINES)) // verity: A042, ChatWrap.cpp
+        return;
     if (system_lines->Count > MAX_SYSTEM_LINES)
     {
         do

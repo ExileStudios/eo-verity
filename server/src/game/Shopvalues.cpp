@@ -35,10 +35,11 @@ void ShopValues::LoadShops()
             char *file_buffer;
             file_handle = FileOpen(path.c_str(), fmOpenRead);
             size = FileSeek(file_handle, 0, 2);
+            if (size < 0) size = 0; // A-NUL: a missing file reads as an empty one
             FileSeek(file_handle, 0, 0);
             file_buffer = new char[size + 1];
             FileRead(file_handle, file_buffer, size);
-            if (size >= 0) file_buffer[size] = 0;
+            file_buffer[size] = 0;
             FileClose(file_handle);
             data = file_buffer;
             data.SetLength(size);

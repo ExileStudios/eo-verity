@@ -193,6 +193,33 @@ void MakeBase(const std::filesystem::path& folder);
 // (EOSERV_IMPORT.md 14.3, W3 and D3).
 std::filesystem::path QuestFixtures();
 
+// The worlds' arenas. EOSERV's arenas.ini, as EOSERV's LoadArena reads it for maps 1 to Maps (3): map 2 on, a round
+// every 30 seconds, block 2, two spawns; map 1 off, with a time past one byte; map 3, whose map file the world lacks;
+// and a key EOSERV never reads.
+inline constexpr std::string_view kEoservArenas = "# arenas\n"
+                                                  "2.enabled = yes\n2.time = 30s\n2.block = 2\n"
+                                                  "2.spawns = 1,1, 3,3, 2,1, 4,4\n"
+                                                  "1.enabled = no\n1.time = 5m\n1.block = 3\n1.spawns = 1,2, 6,6\n"
+                                                  "3.enabled = yes\n3.time = 60\n3.block = 4\n3.spawns = 1,1, 2,2\n"
+                                                  "arena1.map = 2\n";
+// REOSERV's Arenas.ron, in its own file's form (REOSERV's config/Arenas.ron): map 2, a round every 90 seconds, block 4,
+// a second spawn whose destination is off the 8 x 8 map; map 5, every 30 seconds, block 2.
+inline constexpr std::string_view kReoservArenas =
+    "(\n"
+    "  arenas: [\n"
+    "    (\n"
+    "      map: 2,\n"
+    "      rate: 90,\n"
+    "      block: 4,\n"
+    "      spawns: [\n"
+    "        ( from: ( x: 1, y: 1 ), to: ( x: 3, y: 3 ) ), \n"
+    "        ( from: ( x: 2, y: 1 ), to: ( x: 9, y: 4 ) ), // off the map\n"
+    "      ]\n"
+    "    ),\n"
+    "    /* a room */ ( map: 5, rate: 30, block: 2, spawns: [ ( from: ( x: 1, y: 2 ), to: ( x: 4, y: 4 ) ) ] )\n"
+    "  ]\n"
+    ")\n";
+
 // An EOSERV (`kind` "eoserv") or etheos ("etheos") server folder with the EOSERV world; its quests are `quests`'s
 // source/.
 void MakeEoserv(const std::filesystem::path& folder, std::string_view kind = "eoserv",

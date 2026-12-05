@@ -5,6 +5,258 @@ EO Verity's version is the `VERSION` file at the top of the repository. The serv
 packages carry it in their names. Versions follow [Semantic Versioning](https://semver.org/): a new major version
 when an operator has to change something to upgrade (a configuration key, the database, the site's files).
 
+## 1.3.1
+
+Smoother and steadier play in the browser on phones and PCs, fixes for server crashes found by auditing every place
+a client can name a map, and opt-in fixes for some of the original's quirks. Upgrading from 1.3.0 needs no changes
+to your files.
+
+### Client
+
+- Fixed (web): on a phone, the user name and password could not be typed in after a lost connection. A tap on the
+  Password box opens the phone's keyboard, and the page lifts the game above it; the tap's click went to the game a
+  moment later at the finger's old place on the screen, which by then was below the form, so Password never took
+  the typing and the password went into the account name. A touch's clicks now land on the game spot the finger was
+  on, wherever the game has moved. Also: turning the phone with the keyboard up no longer puts the keyboard away,
+  and a form that shows takes the keyboard afresh and empty. Both clients.
+- Fixed (0.3.29K, web): on a phone on its side with the browser's address bar shown (about 280 CSS px tall), the
+  touch controls' whole right side was missing (Attack, Sit, Chat, Hotkeys, Emote, Refresh, More): its four rows of
+  buttons did not fit beside the corner bar, and all of them were left out. The corner bar now moves to the top left
+  there, above the pad, when that gives the buttons room, and the pad and the buttons may use the whole height of
+  their side. A page of buttons that still does not fit is shown in parts with a Next button, Attack, Sit and Chat
+  in the first and Back in each: 0.3.29K's More page on such a short screen. Before, opening it there or at 800 x
+  330, or the Emote page on a 280 px screen in either client, left no buttons at all, not even Back. A narrow upright
+  phone (360 px wide), which had no controls at all, now gets the pad and two columns of buttons. Both clients.
+- Fixed (web): the game no longer freezes for a moment when something new comes into view: a player who warps in
+  or walks up with gear not seen before (about a second each at a 43 ms round trip), an npc of a new kind, a spell's
+  effect, or a bank locker, shop, chest or trade window full of unseen items. Each of their pictures was downloaded
+  the first time it was drawn, one round trip at a time, while the game waited. Once the game runs, the page now
+  fetches the graphics libraries no map holds whole, in the background at low priority (characters first, then
+  items, npcs, effects and the in-game windows; about 6.2 MB for 0.3.29K, once, before the sounds), keeps them for
+  later visits, and draws from memory. Maps still come with the map. Both clients.
+- Fixed (0.3.29K, web): after a warp to another map, the new map's ground, walls and objects came one picture at a
+  time while walking, each a round trip the game waited on. The page now gets them before the map is shown, as the
+  0.0.28 client does.
+- Fixed (web): smaller hitches while playing: the item slot of the shop, trade, chest and locker windows came over
+  the network the first time one opened; a refresh of what is in view fetched the first map's tiles again (about
+  half a second); and the warp sound, read again on every warp, waited behind the page's own storage writes (up to
+  a third of a second). Both clients.
+- Fixed (web): when the server changes the map a player is on (an admin's `$r map`), its new ground, walls and
+  objects came one picture at a time while the player walked on, each a round trip (seconds in all at a 43 ms round
+  trip). The page now gets them before the changed map is drawn, as after a warp. Both clients.
+- Fixed (web): a sound's first play in a visit no longer waits for the page's storage: the sounds fetched in the
+  background are kept in memory once got (from storage on a later visit), up to 16 MB. 0.3.29K's sounds now come in
+  its own order (the menu's, the warp, the attacks, the steps first; before, its folders were taken alphabetically).
+  Both clients.
+- Fixed (web): a later visit fetched menu pictures again before the game started (one waited about a second): the
+  menu picks its background and artwork at random each visit. The menu's pictures (about 2.3 MB for 0.3.29K) are now
+  fetched once in the background after the game starts and kept, so a later visit's start downloads nothing.
+  Both clients.
+- Fixed (0.3.29K, Modern drawing): the full-map overlay (Tab) moved in steps while walking, as the view glided
+  under it; it now glides with the view. Classic draws it exactly as before.
+- Changed (0.3.29K, Modern drawing): the corner radar's contents slide with the walk instead of jumping a tile at
+  each step; the radar's place, the own player's marks and the coordinates stay put. Classic draws it exactly as
+  before.
+- Fixed (web, Modern drawing): walking still jittered now and then: the view, the radar and the overlay stood still
+  for a frame and then jumped, most often while a key was held (its repeats wake the page mid-frame). Each frame is
+  now drawn for the time of the display refresh it follows, however late in that refresh the game draws it, so
+  every frame moves the walk on by the time between refreshes, also on a busy PC; a frame drawn so late that the
+  game has already made its next step is drawn on the way to that step, not at it. The full-map overlay now keeps
+  its share of the view's movement on every frame (it moved at half speed for the first 120 ms of each step), and
+  the radar and the overlay keep to the step's slant instead of wobbling a pixel off it. Both clients' Modern;
+  Classic is unchanged.
+- Fixed (0.3.29K, Modern drawing): the minimaps still shook while walking. On the full-map overlay (Tab) your own
+  mark jumped a tile ahead at the start of every step and slid back, four times a second; it now stays in the
+  middle, and other players' and npcs' marks glide from tile to tile on both minimaps instead of jumping ahead of
+  the map. The corner radar's frame no longer jumps and slides back with its contents at each step. Classic draws
+  both exactly as before.
+- Fixed (web, Modern drawing, Firefox): now and then the walk stood still for a frame and then moved twice as far.
+  Firefox reads its clock to the millisecond, which put up to 2 ms of noise on each frame's time; the frames now
+  keep to the display's own steady refresh times. Both clients.
+- Fixed (web, Modern drawing, Firefox with resistFingerprinting): walking jittered all the time, the view, the
+  walkers and both minimaps: the walk stood still for a frame and then moved twice as far, several times a second.
+  That privacy setting rounds the page's clock to 16.67 ms, so many refreshes seemed to come at once and then none;
+  the game now times its frames by the display's even cadence, which it measures, when the clock is that coarse.
+  Both clients; Classic is unchanged.
+- Fixed (web, Modern drawing): walking in a straight line, the map still shook a little from side to side. Each
+  frame placed the map across and down each rounded on its own, so across ran a pixel ahead of or behind twice down
+  in about half the frames (two screen pixels at twice the size), and the walk zig-zagged around its line. The
+  map, every walker and both minimaps now move together in the step's smallest straight move on whole pixels, 2
+  across and 1 down, so they keep exactly to the walk's line on every frame. Every browser and screen scale; both
+  clients' Modern; Classic is unchanged.
+- Fixed (0.3.29K, browser): the window menu offered Size (Scale 1x-4x), which drew a larger game form under the
+  page's own fitting and zoom. The browser keeps the scale at 1, also for a settings file that saved another, and
+  its window menu has Widget, Minimap and Game only. The desktop clients keep Size.
+- Added (web): an open page notices when the site has been deployed again and shows a small note at the top, "A new
+  version of EO Verity is available. Reload when you're ready.", with a Reload button. It never reloads by itself,
+  and once dismissed it stays away until the next deploy. The page checks every 5 minutes and when its tab is shown
+  again, with two small requests per check (none while the tab is hidden). Both clients; the desktop clients are
+  unchanged. Serve `verity-version.json` and `assets/verity/manifest-id.json` without caching (docs/OPERATING.md).
+- Fixed (web): after a server restart, a page open from before a site deploy left the game. Its resume was
+  accepted, then the page saw the site's new build id and closed the connection, and the player had to log in
+  again. A page now resumes whatever build the site serves; it keeps running the build it loaded until the player
+  reloads. Pages opened before this release still do the old check: restart the server before switching the
+  site's files to the new release, not after.
+- Added: a site option, `fixes.systemTabWrap`, that wraps a long line in the chat's system tab as the other tabs
+  do. The original client draws a system line on one line whatever its length, so a long one (the server stats an
+  admin asks for, among others) ran under the scrollbar and off the panel. With the option on it is split over up to
+  six lines, the later ones without the icon, as the local and global tabs split theirs; the chat log still gets it
+  whole. Off as shipped (the original's behaviour) and on in the extended preset (`presets/0.3.29k-extended`):
+  to have it, add `"systemTabWrap": true` to the `fixes` section of your site's `verity-site.json`
+  (docs/OPERATING.md, "Site configuration"). Both clients.
+- Fixed: a site option, `fixes.warpClosesQuestDialog`, closes a quest dialog when a warp is accepted. A player
+  who read a dialog beside a warp for 12 seconds was moved by the server's idle warp, and the next click on a
+  link dropped the connection. Off as shipped, on in the extended preset. Both clients.
+- Fixed (0.3.29K): a chat message long enough to wrap to six lines (a long server announcement, for one) wrote past
+  the end of the client's line buffer, which could crash the page or show the wrong text. All six lines now show, as
+  in the 0.0.28 client. The news panel and the help window had the same fault with texts of eleven lines or more,
+  and now show up to thirteen.
+- Fixed (web): the settings a player changes in game were lost at the next page load: music turned off came back on.
+  The browser now keeps them, in the place of the downloadable client's own `setup.ini`: the settings panel's sound,
+  music, keyboard, language, private messages, balloons, shadows, word filter, chat log and requests, and in
+  0.3.29K the window menu's Widget, Minimap and Game items. The game starts with them, so music the player turned off
+  never starts. A setting the player has not changed follows the site's `setup.ini` as before; nothing else is kept
+  (no account name or password). Both clients.
+
+### Server
+
+- Added: the server can list itself on the Server Link Network (https://apollo-games.com/SLN/sln.php/), the
+  community list of Endless Online servers, as EOSERV and REOSERV do. With `[sln] enabled = on` it checks in at
+  start-up and every 10 minutes (over https, on a thread of its own: a slow SLN never holds the game) as EO Verity
+  with its version, name, host, site, client link and zone, logs each reply, and answers the online list the SLN reads
+  from the game port before any login. `[sln] bot_accounts` marks accounts played by programs (a pattern such as
+  `vb[0-9]+`): the SLN sees their characters with its bot marker and leaves them out of its count, and the Watchdog's
+  counts leave them out too; players in the game still see them. Off by default: a server without `[sln]` sends
+  nothing and answers as before (docs/server/CONFIG.md, `[sln]`; docs/OPERATING.md, "List the server on the SLN").
+- Added: `[game] count_levelup_kills = on` counts the kill that levels a player up toward a quest's kill step. The
+  original server never counted that one kill (it stopped after the level-up message, before the quests), so a
+  player one kill from both a level and a quest step needed one kill more. With the switch on it counts as every
+  other kill does, for a swing and a spell; nothing else a client receives changes. Off by default, as the
+  original; on in `presets/0.3.29k-extended` (docs/server/CONFIG.md, `[game]`).
+- Added: `[game] restore_hp_on_respawn = on` gives a player who dies full hp when they respawn. The original
+  respawns them with 0 hp, which is saved as 0 and lasts until the minute's recovery. Off by default and in every
+  preset (docs/server/CONFIG.md, `[game]`).
+- Added: `[game] ignore_warp_levels = on` lets players of any level through every warp on every map, without editing
+  a map. The server clears the warp levels as it loads the maps (the files in `maps/` are not changed) and serves the
+  changed maps under a new id, so every client, the stock 0.0.28 and 0.3.29K clients and the web page alike,
+  downloads each changed map once and lets the player through too. No site rebuild is needed. Off by default: each
+  warp keeps its level, as the original (docs/server/CONFIG.md, `[game]`).
+- Added: arenas from a pub file. A server folder with `pub/dta001.eaf`, the arena file (EAF) that Apollo's Data
+  Studio writes, gets that file's arenas in place of the five built in: each arena's map, its spawn tiles (where a
+  player waits, where they land), whether it is on, the time between rounds (the original's are 60; 0 also means
+  60) and the number of fighters still inside that holds the next round (the original's 4, or 2 for its rooms).
+  spawn_time counts the original server's seconds, which are 1.5625 real seconds each at the default speed
+  (`tick_ms` 15.625): 60 is the original's roughly 94 real seconds between rounds.
+  Without the file nothing changes, and a file of the original's own five arenas behaves exactly as no file. A file
+  the server cannot use (a bad header, cut short, a map it does not have, a tile outside its map) stops the start-up
+  with the file and the arena named (docs/server/ADAPTATIONS.md A-ARENAS).
+- Fixed: the server could crash when a player read a Scroll of Recall (a scroll with no map of its own, which takes
+  its reader home to its inn) while their home was not one of the server's inns, as with characters imported with a
+  home the world's `pub/din001.eid` does not have. The original read the map of an inn that is not there. Such a
+  reader now goes to the rescue spot (server.ini's `RescueMap`, `RescueX`, `RescueY`), where the original sends a
+  player whose home has no inn when they die or log in somewhere impossible. A home among the inns is taken to its
+  inn's spawn as before. Also fixed, from the same audit: a warp to a map the server does not have (map 0, or past
+  `MaxMaps`, such as a warp tile, an inn or a quest naming one) could crash the server; it is now ignored, as a warp
+  to a map that is not loaded already was. An innkeeper whose inn is one past the inn file read past it; its night
+  is now refused (docs/server/ADAPTATIONS.md A-SCROLLHOME, A-WARPGUARD, A-INNSLEEP).
+- Fixed: any connection could crash the server with a map it named, as the original read that map with no check.
+  The welcome's map file request for a map the server does not have (map 0, or past `MaxMaps`) now gets no file, as
+  a pub file request for an entry that is not there gets none, and before a login it drops the connection, as the
+  welcome's other requests do. A Warp Accept or Warp Take with no warp sent, or a Take of a warp already accepted,
+  is now ignored; a new player's warp started out as whatever memory held. Between a warp's Take and its Accept a
+  player has no map: an item dropped then is refused, and a light guide's `$w` to them too, and an arena fighter
+  who leaves then no longer reads a map. Also fixed, from the same audit: an admin command naming a player (`$w`,
+  `$j` and the rest) could find a connection still at the login by an empty name, and `$r map` on the last map read
+  past the map list (docs/server/ADAPTATIONS.md A-WELCOMEMAP, A-WARPACCEPT, A-NOMAP, A-ADMINTARGET, A-RELOADMAP).
+- Fixed: a server folder without the npc drops, npc talk, inns, skill masters or shops pub file read a byte past
+  a buffer at start-up. The file still reads as empty, as before. Values the original never set (the last pings,
+  the doors' clock, an npc's attack and HP percent, a connection's tile before it logs in, a quest's version
+  when its file has no version line, and `GroupMax`, `GroupBalance`, `SqlSmart` and `DbShutdown` when server.ini
+  has none) are now set to the 0 they always had. The quest counts' read of the cache folder, at start-up and
+  each night with maxkills on, now closes the folder: each read kept a file descriptor and 32 KB. Nothing a
+  player sees changes (docs/server/ADAPTATIONS.md A-NUL, A-UNINIT-4 to A-UNINIT-9, A-DIRCLOSE).
+- Fixed (`activity_log`): a resume that was accepted and whose connection ended before it entered the game printed
+  only its `disconnect` line. It now ends `held for resume`, as the token stays good for another resume while its
+  window lasts, and the window's end prints the logout. After a restart the new process also prints the window's
+  end (`logout account=... character=..., resume window expired`) of each player the last one left held who did
+  not come back.
+- Fixed (`password_hash = argon2id`): each login stalled the game for every player while its password was checked.
+  An Argon2id check takes about 20 ms of CPU (the default 19 MiB, 2 passes), and it ran on the game thread, so on a
+  busy server with logins all the time other players' replies came 50-200 ms late. The check, the hash of a new
+  account or a new password, and the rehash of `upgrade_on_login` now run on the database thread, before the
+  result reaches the game. Replies and their order are unchanged, and so is the login queue: while more than 20
+  queries wait, logins are answered Busy, as before. `password_hash = legacy` is unchanged.
+- New `[server] view_edge_updates` (off by default; on in `presets/0.3.29k-extended`): fixes players and npcs left
+  standing at the edge of the view until F12. The original never sends the step that takes a player or an npc out
+  of a player's view, so the 0.3.29K client, whose view reaches as far as the server sends, kept drawing it on its
+  last tile; an npc killed by someone out of view stayed up the same way. Both clients also kept one where it was
+  when you stepped away and straight back while it moved, warped or logged out, or when it moved while your own step
+  was on its way to the server. With `on` the server keeps track of what each client is drawing and puts right
+  anything in view that is not where the server has it, after each of your steps and as others move. It also stops a
+  player 15 steps to your lower right being asked for again at each step, and removes items you can see
+  that someone picked up from their far side, or that the server cleared to reuse their number (which also
+  hid the new item with that number). A 0.0.28 player standing still gets the same steps as before, except
+  one that ends 15 steps to its lower right. To use it on a server set up from the extended preset before 1.3.1,
+  add `view_edge_updates = on` to the `[server]` section of `config/verity.ini`.
+- Fixed: a player whose new character's name was refused ("already exists", or "not approved" by the word filter)
+  was disconnected on the next try in the same character window, whatever name or looks it had. The server held the
+  name a create asked for and let it go only once a character was made, so the next create was dropped, and both
+  clients offer that next try. A refused name is now let go, and the player can try another. Both clients.
+- Added (`activity_log`): a refused character create prints `create refused` with its reason (`exists`, `full`
+  or `not approved`) and the name asked for, and a connection the server drops names the packet it was handling,
+  `closed by the server (CHARACTER NEW)`. Before, a player dropped at the character screen left only `closed by
+  the server`.
+
+### Migration (world tool)
+
+- Added: `verity-worldtool import` now carries the source's arenas, instead of dropping them as `arenas_not_carried`.
+  EOSERV's and etheos's `arenas.ini` and REOSERV's `Arenas.ron` (with `Arenas.local.ron` over it) become the new
+  world's `pub/dta001.eaf`: each arena's map, on or off, the time between rounds, its block and its spawn tiles.
+  EOSERV's `time` and REOSERV's `rate` are real seconds, and spawn_time counts the original server's seconds (1.5625
+  real seconds each at the default `tick_ms`), so the import converts them to the nearest whole one: an EOSERV
+  `time` of 60 becomes 38 (59.38 real seconds), and 94 becomes 60, the original's own. It uses the `tick_ms` in
+  `--base`'s `config/verity.ini`, and the report shows each rounding. A REOSERV world with no `Arenas.ron` but a
+  Data Studio arena file (`data/pub/serv_arenas.epf` or `dta001.eaf`) has that file carried as it is. When the
+  arenas are the original's five built-in ones, no file is written; an EOSERV world with no arenas gets an empty
+  file, so the new world has none either. What cannot be carried is a loss to accept: `arena_timing_changed` (the
+  source sends its "arena full" notice every round, and starts its first round later; and the converted time),
+  `arena_entry_changed` (REOSERV's rules for who is let in, and the original's rule for a block-2 arena with one
+  fighter inside), `arena_spawn_not_carried` (a spawn tile off its map, or past 252 spawns), `arenas_not_carried`
+  (now only an arena whose map the new world lacks), and `value_clamped` (a time past 252 of the original's
+  seconds, about 394 real seconds, or a block past 252). If your accept-loss file listed `arenas_not_carried` for
+  these files, list the new codes instead (docs/server/EOSERV_IMPORT.md, sections 5 and 13).
+
+### verity-dbtool
+
+- Fixed: `verify` reported rows as different when the dump did not list a table's rows in primary-key order (an
+  operator's mysqldump showed 65518 rows that "differ" and had none). Rows are now matched by primary key, and a
+  difference names the row by its key (`endl_accounts row ident 7 differs`); a table without a primary key
+  (`endl_server`) is compared as a set of rows, in any order.
+
+### Asset tools
+
+- Fixed: `verity-assets` copied the client folder's dotfiles (its `.gitkeep` placeholders) and listed them in the
+  manifest, so a web server that refuses dotfiles stopped the page at "Loading game data: 4%" (`config/.gitkeep:
+  HTTP 403`). Files and folders whose names start with a dot are now skipped, and never listed even when an older
+  run left them in the assets folder: run `verity-assets` again to rewrite a site's manifest. docs/OPERATING.md
+  now says the web server must serve every file the manifest lists.
+- Added: `verity-assets` writes `verity/manifest-id.json` beside the manifest (its digest), which an open page reads
+  to learn that the site's data changed. Run `verity-assets` again (`--manifest-only` will do) to add it to a site.
+
+### Developer tools
+
+- Fixed: `verity-test --only client -- --web` stopped in CMake ("Files to be generated by multiple different
+  commands: .../verity-build.js"). A web build of both clients now puts 0.3.29K's page in its own `0.3.29k` folder.
+
+### Docs
+
+- Fixed: the download and unpack commands in docs/server/LXC.md, docs/server/DOCKER.md and the macOS client's
+  QUICKSTART.md said `VERSION` in place of the version, so they could not be pasted as they were. They now name
+  their files with `$VERSION`. The LXC download blocks (Proxmox VE and Incus) look up the newest release on GitHub
+  in their first line, with a comment that shows how to pin one, and the Incus steps also download the two files; a
+  block that only unpacks a package you have starts with the pinned version. The release files keep their versioned
+  names.
+
 ## 1.3.0
 
 Move a server from EOSERV, etheos or REOSERV to EO Verity with its players and their passwords, play on a desktop

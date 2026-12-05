@@ -79,7 +79,53 @@ std::string cause(const Scktcomp::TCustomWinSocket& socket)
     if (activity.socketError != 0) {
         return "connection lost (socket error " + std::to_string(activity.socketError) + ")";
     }
+    if (!activity.droppedFor.empty()) {
+        return "closed by the server (" + activity.droppedFor + ")";
+    }
     return "closed by the server";
+}
+
+// A family's and an action's name, as the protocol's documents write them (OP_CHARACTER is CHARACTER, AC_NEW is NEW);
+// a number for one the units do not name.
+std::string familyName(int family)
+{
+    static const std::array<const char*, 53> names = {
+        nullptr,       "SECURITY", "ACCOUNT", "CHARACTER", "LOGIN",   "PLAY",   "MOVE",    "DIR",      "SIT",
+        "EMOTE",       nullptr,    "ATTACK",  "MAGIC",     "SHOP",    "ITEM",   nullptr,   "SKILL",    "PCHAT",
+        "CHAT",        "MAP",      nullptr,   "MUSIC",     "PLAYERS", "PLAYER", "GROUP",   "REFRESH",  "NPC",
+        "PLAYERRANGE", "NPCRANGE", "RANGE",   "PAPERDOLL", "EFFECT",  "TRADE",  "CHEST",   "DOOR",     "SYSTEM",
+        "BANK",        "LOCKER",   "BARBER",  "GUILD",     "SOUND",   "REST",   "GAMEBAR", "MSGBOARD", "M_NPC",
+        "ARENA",       "PRIEST",   "LAW",     "ADMIN",     "INN",     "QUEST",  "BOOK",    "BOSS"};
+    if (family >= 0 && family < static_cast<int>(names.size()) && names[static_cast<std::size_t>(family)] != nullptr) {
+        return names[static_cast<std::size_t>(family)];
+    }
+    return family == 249 ? "CAPTCHA" : "family " + std::to_string(family);
+}
+
+std::string actionName(int action)
+{
+    static const std::array<const char*, 36> names = {
+        nullptr,  "REQUEST", "CONFIRM", "RESULT", "DELETE", "UPDATE", "NEW",   "ADD",  "SET",
+        "GET",    "DO",      "BUY",     "SELL",   "OPEN",   "CLOSE",  "PLAY",  "HIT",  "CAST",
+        "LIST",   nullptr,   "PRIVATE", "PUBLIC", "GLOBAL", "SYSTEM", "DROP",  "JUNK", "GIVE",
+        "PICKUP", "REMOVE",  "RANK",    "SELF",   "TARGET", nullptr,  "GROUP", "TALK", "SWAP"};
+    if (action >= 0 && action < static_cast<int>(names.size()) && names[static_cast<std::size_t>(action)] != nullptr) {
+        return names[static_cast<std::size_t>(action)];
+    }
+    switch (action) {
+    case 220:
+        return "CONFIG";
+    case 240:
+        return "SYN1";
+    case 241:
+        return "SYN2";
+    case 242:
+        return "SYN3";
+    case 250:
+        return "ERROR";
+    default:
+        return "action " + std::to_string(action);
+    }
 }
 
 // The value of `key=` in a resume reply, up to the next space.
@@ -154,6 +200,28 @@ void ActivityEnded(Scktcomp::TCustomWinSocket* socket)
     }
     emit("disconnect " + ActivityWho(*socket) + " " + where(*socket) + ", " + cause(*socket) +
          (activity.heldForResume ? ", held for resume" : ""));
+}
+
+void ActivityPacketStarted(Scktcomp::TCustomWinSocket* socket)
+{
+    if (live(socket)) {
+        socket->activity().packet.clear();
+    }
+}
+
+void ActivityPacketRead(Scktcomp::TCustomWinSocket* socket, int family, int action)
+{
+    if (live(socket)) {
+        socket->activity().packet = familyName(family) + " " + actionName(action);
+    }
+}
+
+void ActivityPacketDropped(Scktcomp::TCustomWinSocket* socket)
+{
+    if (live(socket)) {
+        auto& activity = socket->activity();
+        activity.droppedFor = activity.packet.empty() ? "a packet too short to read" : activity.packet;
+    }
 }
 
 void ActivityResumeReply(Scktcomp::TCustomWinSocket* socket, const std::string& frame)

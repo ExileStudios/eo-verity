@@ -183,7 +183,7 @@ void HelpController::AddText(String text, String link_target, char line_flag, ch
         int piece_count = 0;
         int next_start = 1;
         int continuation_indent = 0;
-        String wrapped_pieces[10];
+        String wrapped_pieces[13];
         if (MainForm->fonts->BeginOffscreenIf(200))
         {
             try

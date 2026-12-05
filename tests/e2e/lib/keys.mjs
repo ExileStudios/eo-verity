@@ -174,6 +174,7 @@ function playInPage(events) {
           code: item.code,
           shiftKey: Boolean(item.shift),
           altKey: Boolean(item.alt),
+          repeat: Boolean(item.repeat),
           ctrlKey: Boolean(item.ctrl),
           bubbles: true,
           cancelable: true,

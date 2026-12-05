@@ -1,5 +1,5 @@
-// Port settings the adapted units read (ADAPTATIONS.md A-IMPORTPW, A-LICENCE, A-PWHASH, A-RESUME, A-STEPSYNC,
-// A-VERSIONS). Set once by the application from config/verity.ini.
+// Port settings the adapted units read (ADAPTATIONS.md A-ARENAS, A-IMPORTPW, A-LICENCE, A-PWHASH, A-RESUME,
+// A-STEPSYNC, A-VERSIONS, A-WARPLEVELS). Set once by the application from config/verity.ini.
 #pragma once
 
 #include <cstddef>
@@ -32,6 +32,33 @@ void SetLicenceRequired(bool required);
 // is put back where the server has it. Off: the original's silence, exactly.
 bool RefusedStepRefresh();
 void SetRefusedStepRefresh(bool refresh);
+
+// A-VIEWEDGE: [server] view_edge_updates. Off (the default): the original's recipients, byte for byte. On: a step out
+// of a client's view, and the kill of an npc that client shows, also reach it (verity::viewedge, below).
+bool ViewEdgeUpdates();
+void SetViewEdgeUpdates(bool on);
+
+// A-LEVELUPKILL: [game] count_levelup_kills. Off (the default): the kill of an npc that levels its killer up returns
+// after the level-up reply (NPC CONFIRM, MAGIC's for a spell) without firing the KilledNpcs quest triggers, as in the
+// original, so that kill never counts toward a quest. On: the triggers fire after that reply, as after any other kill.
+bool CountLevelUpKills();
+void SetCountLevelUpKills(bool on);
+
+// A-RESPAWNHP: [game] restore_hp_on_respawn. Off (the default): a player who dies respawns with 0 hp, which is saved
+// and read back at the next login as it is, as in the original, until the minute's recovery. On: the respawn sets hp
+// to the player's max hp, as an inn's sleep does, and sends the minute recovery's own hp and tp packet (GAMEBAR SET).
+bool RestoreHpOnRespawn();
+void SetRestoreHpOnRespawn(bool on);
+
+// A-WARPLEVELS: [game] ignore_warp_levels. Off (the default): a map file's bytes stay as the file has them, so every
+// warp keeps the level it asks for, as in the original. On: MapFileRead clears the level of every warp in the bytes
+// and gives the file a changed id (src/maps/WarpLevels.h), so the server's checks pass and every client downloads the
+// changed map through the original's own map download and passes its own check too.
+bool IgnoreWarpLevels();
+void SetIgnoreWarpLevels(bool ignore);
+// Called by MapContainer with each map file's bytes as it reads them from maps/<id>.emf (LoadMap, ParseMapFile,
+// ReadRawFile): with ignore_warp_levels on, the bytes as above; off, nothing.
+void MapFileRead(AnsiString& bytes);
 
 // --- A-VERSIONS: [game] clients. With the default, 0.0.28 alone, a 0.0 client goes through the original's version
 // check exactly as before. ---
@@ -106,6 +133,17 @@ std::size_t ImportedPasswordCount();
 // Under legacy, and for every other account, it does nothing.
 void CheckImportedPassword(Dbtables::TQuery* query, const AnsiString& packet, const AnsiString& sanitized);
 
+// --- A-PWTHREAD: the Argon2id work of a callback, done on the database thread. ---
+
+// The database thread, with a SELECT's result in `query`, before it hands the result to the game thread: for a
+// login, an account create or a password change (`queryType`, the task's `packet`) it does the Argon2id work that
+// callback will ask for (the verify, the carried password's check, the hash to write) and keeps the results.
+// PasswordMatches, CheckImportedPassword, PasswordHashValue and PasswordHashAssignment then take a kept result whose
+// inputs are theirs, and do the work themselves only when none is. Every decision stays in the callback, so the
+// replies and their order are unchanged; only the game thread no longer waits for the work. Under legacy it does
+// nothing.
+void PreparePasswordWork(int queryType, const AnsiString& packet, Dbtables::TQuery* query);
+
 // --- A-RESUME: seamless reconnect for WebSocket clients (docs/server/PROTOCOL-EXT.md). With [network] resume = off,
 // or for a client that never sent `hello` (every TCP client), each is a no-op and ResumeGranted is false. ---
 
@@ -154,6 +192,13 @@ std::string ActivityWho(const Scktcomp::TCustomWinSocket& socket);
 void ActivityConnected(Scktcomp::TCustomWinSocket* socket);
 void ActivitySocketError(Scktcomp::TCustomWinSocket* socket, int code);
 void ActivityEnded(Scktcomp::TCustomWinSocket* socket);
+// The packet a server-closed connection was dropped for (Packets.cpp `Server_ClientRead`, `Player_HandlePacket`): a
+// packet's handling starts (nothing named yet), its family and action are read, and the handler drops the connection.
+// The disconnect line then ends "closed by the server (CHARACTER NEW)", or "(a packet too short to read)" for one
+// dropped before its family and action were read.
+void ActivityPacketStarted(Scktcomp::TCustomWinSocket* socket);
+void ActivityPacketRead(Scktcomp::TCustomWinSocket* socket, int family, int action);
+void ActivityPacketDropped(Scktcomp::TCustomWinSocket* socket);
 // A reply of the resume service (main.cpp): "resume ok" or "resume refused reason=...", never the token. A resumed
 // connection's login and entry into the game are the resume's own steps: they print no line of their own.
 void ActivityResumeReply(Scktcomp::TCustomWinSocket* socket, const std::string& frame);
@@ -268,3 +313,113 @@ namespace verity::activity {
 void Sent(Packets* packets, Player* player, unsigned char action, unsigned char family, const System::AnsiString& data);
 
 } // namespace verity::activity
+
+// A-VIEWEDGE: [server] view_edge_updates (src/viewedge/ViewEdge.cpp). The original sends a step, a removal and an
+// npc's kill to the players in view of where it happens; a client keeps a player or an npc it was never told left at
+// the last tile it was told of, and drops it only when that tile has been out of its own view for a few cleanup
+// passes [code: K Sys_players.cpp RemoveExpiredPlayers, Sys_npcs.cpp RemoveExpiredNpcs; 0.0.28 Sys_players.cpp,
+// Sys_npcs.cpp]. With the setting on the server keeps what each client holds, by the client's own rules, and puts
+// right what it would draw wrong; with it off each returns at once, keeps nothing and sends nothing.
+namespace verity::viewedge {
+
+// Packets::Client_SendEncoded, for every packet: what `player`'s client holds, kept by that packet as the client
+// takes it (the welcome, a refresh and a warp's map update replace it; a range reply, an arrival and an npc's
+// appearance add; a step and an npc's move move; a removal and a kill drop).
+void Sent(Packets* packets, Player* player, unsigned char action, unsigned char family, const System::AnsiString& data);
+
+// Packets::Walk_Execute, after the step's broadcast: the step (`walk`, the MOVE SET the original broadcast) to each
+// other player on the map whose client holds the walker on a tile in its view and whom the original's broadcast
+// missed; then, for the walker's own client, each player or npc it holds on a tile now in its view that is not there
+// on the server is put right (a step, a removal and the range reply that adds it where it is, an npc's move, a kill).
+void StepLeftView(Packets* packets, Player* walker, int direction, const System::AnsiString& walk);
+
+// NpcController::Tick, for an npc whose move the original does not send to `viewer`: true when `viewer`'s client
+// holds the npc on another tile, in its view.
+bool NpcLeftView(const Player* viewer, const Npc* npc);
+
+// After the original's broadcast of an npc's kill (the swing's ATTACK, near the attacker; the spell's, near the npc's
+// tile): the same packet to each other player on the map whose client holds the npc in its view and whom that
+// broadcast missed.
+// `spell` picks the original's reach: Server_BroadcastNearTile for a spell, Server_BroadcastNearby for a swing.
+void KillSeen(Packets* packets, Player* attacker, const Npc* npc, bool spell, unsigned char action,
+              unsigned char family, const System::AnsiString& data);
+
+// Packets::Walk_Execute, in place of the step's broadcast (Server_BroadcastNearby): false with the setting off, and
+// the original's broadcast follows. On, the step (`walk`) goes to the other players in the game on the map within
+// the original's reach of the walker but 14, not 15, toward the walker's lower right, where both clients drop a
+// player: one there that the client does not hold is never sent a step that makes K ask for it again (PLAYERRANGE).
+bool BroadcastStep(Packets* packets, Player* walker, const System::AnsiString& walk);
+
+// ITEM GET, after the original's broadcast of the item's removal (`data`, near the picker): the same packet to each
+// other player on the map within a client's item view (12) of the item's tile (x, y) that the broadcast missed.
+void ItemGone(Packets* packets, Player* picker, int x, int y, const System::AnsiString& data);
+
+// MapContainer::PurgeGroundItemsInRange, for each item it clears (a new quarter of the ground items' indexes, from
+// AddGroundItem): its removal (ITEM DELETE) to each player in the game on the map within a client's item view (12)
+// of its tile, before the new item that takes the index is shown.
+void ItemPurged(int map_id, int index, int x, int y);
+
+} // namespace verity::viewedge
+
+struct MapContainer;
+
+// A-ARENAS (src/arenas): the arenas of pub/dta001.eaf (src/arenas/ArenaFile.h: its layout and fields) in place of
+// the original's built-in ones. Without the file every function gives the original's: no change at all.
+namespace verity::arenas {
+
+// FormCreate, where the original adds its arenas: 0 when the server folder has no pub/dta001.eaf, and the original's
+// built-in arenas follow as before; 1 when the file's arenas were added (each active arena's spawns through
+// AddArenaSpawn, in the file's order, then SetArenaBlock with its min_players), in place of the built-in ones; -1 when
+// the file is refused (its format, a map the server has not loaded, a tile outside its map, a map twice): Refusal()
+// names the file and the record, the application is terminated, and the start-up ends.
+int AddFileArenas(MapContainer* map_control);
+// The seconds between the rounds of the map's arena: the original's 60, or the file's spawn_time (Eventcontrol.cpp
+// Tick, and the first countdown in AddArenaSpawn).
+int RoundSeconds(int map_id);
+// The last AddFileArenas's refusal, "" when none; and where the arenas came from, for the start-up log.
+std::string Refusal();
+std::string Describe();
+
+} // namespace verity::arenas
+
+struct Players;
+
+// A-ONECHAR (src/onechar/OneCharacter.cpp): one character, once in the game. The original's WELCOME MSG enters any
+// character of the connection's own list, read at its login [code: Packets.cpp OP_PLAY AC_PLAY]; a row moved to
+// another account while a connection of its old account holds it in that list is in two lists at once.
+namespace verity::onechar {
+
+// Packets::Player_HandlePacket, WELCOME MSG: true when a player is in the game as this character. The enter is then
+// refused as the original refuses one with a wrong session (WelcomeCode_ServerBusy).
+bool InTheGame(Players* players, int characterId);
+
+} // namespace verity::onechar
+
+// A-SLN (src/sln/SlnList.cpp; the check-in itself is src/sln/Sln.h): [sln] enabled and bot_accounts. The SLN, the
+// community server list, connects to the game port and reads the online list before any login, as EOSERV answers it
+// with SLN on [code: EOSERV src/handlers/Players.cpp Players_List, registered for any state]; a character it is
+// shown with icon 20 (EOSERV's ICON_SLN_BOT) is a bot and is left out of its count (the SLN's info page: "player bots
+// that are counted on your online list ... must have a player admin rank of 20 to be removed from the SLN player
+// count"). With [sln] off every function gives the original's answer: nothing changes.
+namespace verity::sln {
+
+// Set once at start-up (and by the tests): [sln] enabled, and the bot_accounts expression ("" marks no account).
+void Configure(bool enabled, const std::string& botAccounts);
+// [sln] enabled: PLAYERS REQUEST and PLAYERS LIST are answered before the login, as EOSERV answers them.
+bool OnlineListBeforeLogin();
+// The character is in the game from an account [sln] bot_accounts marks (always false with [sln] off).
+bool IsBot(const Player* player);
+// PLAYERS REQUEST before the login: Server_BuildOnlineList's list, built fresh, with a bot's icon 20.
+System::AnsiString OnlineList(Packets* packets);
+// PLAYERS LIST before the login: Server_BuildOnlineNames's names, built fresh, without the bots (a names list has no
+// icon to mark one with).
+System::AnsiString OnlineNames(Packets* packets);
+// The Watchdog's LIST (Message_BuildPlayerList): the admin level shown, 20 for a bot.
+int ListedAdminLevel(const Player* player);
+// The Watchdog's REQUEST "S": the online and peak counts, without the bots.
+int ListedOnline(Players* players);
+int ListedPeak(Players* players);
+// Players::UpdatePeakOnline, after the original's count: keeps the peak without the bots.
+void PeakCounted(Players* players);
+
+} // namespace verity::sln

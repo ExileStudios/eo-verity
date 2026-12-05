@@ -53,11 +53,12 @@ The value in brackets is the default.
 
 | key | default | meaning |
 |---|---|---|
-| `activity_log` | `off` | `on` prints a console line for each connection and session event, `[verity-server] HH:MM:SS <event> #<id> ...` (the host's local time, 24-hour; only these lines carry it): connect and disconnect (tcp or ws, the address, and `closed by the client`, `closed by the client (connection reset)`, `connection lost (socket error N)` or `closed by the server`), login ok and refused (with the reply code), account created, character created (its name as stored) and deleted, enter game, logout, resume ok and refused. A drop whose resume token is held ends `held for resume` and is no logout: the resume brings the player back (one `resume ok` line; its login and entry print none), or the window's end is the logout (`, resume window expired`). Each line names the connection (`#12`) and, once the session has them, the account and the character. Never a password, a hash, a token, chat or a packet's contents (ADAPTATIONS.md A-ACTIVITY). `off`, the default, prints none of them. |
+| `activity_log` | `off` | `on` prints a console line for each connection and session event, `[verity-server] HH:MM:SS <event> #<id> ...` (the host's local time, 24-hour; only these lines carry it): connect and disconnect (tcp or ws, the address, and `closed by the client`, `closed by the client (connection reset)`, `connection lost (socket error N)` or `closed by the server`, which names the packet the server dropped the connection for: `closed by the server (CHARACTER NEW)`), login ok and refused (with the reply code), account created, character created (its name as stored), create refused (`code=1 (exists)`, `code=2 (full)`, `code=3 (full)` or `code=4 (not approved)`, and the name asked for) and deleted, enter game, logout, resume ok and refused. A drop whose resume token is held ends `held for resume` and is no logout: the resume brings the player back (one `resume ok` line; its login and entry print none), or the window's end is the logout (`, resume window expired`). So does an accepted resume whose connection ends before it enters the game (the token keeps its window), and after a restart the new process prints the window's end of each token the last one left held (`logout account=... character=..., resume window expired`). Each line names the connection (`#12`) and, once the session has them, the account and the character. Never a password, a hash, a token, chat or a packet's contents (ADAPTATIONS.md A-ACTIVITY). `off`, the default, prints none of them. |
 | `licence` | `off` | `on` turns on the original licence check: the listener opens only with a valid serial for the machine (SEMANTICS.md S-LICENCE). |
 | `log_level` | `info` | `debug` also logs, for each connection through a trusted proxy, the client address it was given. |
 | `refused_step_refresh` | `on` | A step the server refuses because an npc stands on the tile gets a refresh (`OP_REFRESH AC_RESULT`, the reply F12 gets), so the client is put back where the server has the player. The client walks onto tiles it saw free, and an npc that moved there first is the usual way a client ends up a tile off; the original refused such a step without a word, and the player stayed off until F12 or until more than 3 tiles apart. `off` keeps the original's silence, byte for byte (ADAPTATIONS.md A-STEPSYNC). |
-| `tick_ms` | `15.625` | The game timer's period, from 1 to 1000 ms; fractions are allowed. `15.625` (64 Hz) is the speed the original actually ran at: its 10 ms timer ticked every 15.625 ms on a standard Windows host. `10` is the rate the code requests, about 1.56x faster than the original ran: NPCs, regeneration, the login guard and every other timer. The value gives the same speed on Windows, Linux and Docker (SEMANTICS.md S-TIMER). Now() reads the clock in whole steps of the same period, as GetLocalTime did on the host the original ran on (SEMANTICS.md S-NOW). |
+| `tick_ms` | `15.625` | The game timer's period, from 1 to 1000 ms; fractions are allowed. `15.625` (64 Hz) is the speed the original actually ran at: its 10 ms timer ticked every 15.625 ms on a standard Windows host. `10` is the rate the code requests, about 1.56x faster than the original ran: NPCs, regeneration, the login guard and every other timer. The original's "seconds" are 100 periods each (1.5625 real s at `15.625`), so the arenas' `spawn_time` (`pub/dta001.eaf`, ADAPTATIONS.md A-ARENAS) counts those: the original's 60 between rounds are roughly 94 real s; `verity-worldtool import` converts an EOSERV or REOSERV arena's real seconds at the base folder's `tick_ms`. The value gives the same speed on Windows, Linux and Docker (SEMANTICS.md S-TIMER). Now() reads the clock in whole steps of the same period, as GetLocalTime did on the host the original ran on (SEMANTICS.md S-NOW). |
+| `view_edge_updates` | `off` | Ghosts at the edge of the view. The original sends a step only to the players in view of the tile it ends on, a warp or a logout only to those in view of the tile left, and an npc's kill only to those in view of the attacker (a swing) or, for a spell, to those within 12 steps of the npc measured from its tile. A client keeps a player or an npc it is not told about on the last tile it was told of, and drops it only once that tile has been out of its own view for a short grace (a few of its cleanup passes); one back in view before then stays where it was. So one is left drawn, standing, until F12: when it steps out of the 0.3.29K client's view (which is the server's own, 12 steps, and toward the lower right 15 for an npc, 14 for a player); for both clients, when their player steps away and back within the grace while it moves, warps or logs out, or when their player's step is still on its way to the server; and when a kill is not sent (the 0.0.28 client: only a spell's kill of an npc 13 or 14 steps to its lower right). `on` keeps, for each player, what its client holds, by the client's own rules, from the packets it is sent: a step, an npc's move or a kill also goes to each player whose client holds that one in its view, and after each of a player's own steps whatever its client holds in its view that is not there on the server is put right (a step, a removal and an add where it is, an npc's move, a kill). A step goes to the players within both clients' player view of the walker (14 steps toward their lower right, where the original's 15 made the client ask for the walker again at each step), and an item's removal to each player within 12 steps of it: a pickup's, and the removal of the old items a new quarter of ground-item indexes clears, before the new item that takes the index, which the original never sent. Clients are sent only what they hold, or the truth. `off` sends the original's packets to the original's recipients, byte for byte; with `on` a 0.0.28 client still gets the original's steps, byte for byte, while the walker is within 14 steps toward its lower right and 12 any other way. On in `presets/0.3.29k-extended` (ADAPTATIONS.md A-VIEWEDGE). |
 
 ### [network]
 
@@ -311,7 +312,10 @@ from.
 **Use argon2id on a public server.** The original stores `ENCODE(password, 'eoeokeyendl')`. ENCODE is reversible
 obfuscation, not hashing: anyone who gets a copy of the database, or a backup of it, reads every password. With
 argon2id the server keeps only a salted Argon2id hash and checks it in constant time. The defaults are OWASP's
-minimum (19 MiB, 2 passes, 1 lane).
+minimum (19 MiB, 2 passes, 1 lane). Each check or hash takes about 20 ms of CPU at the defaults; it runs on the
+database thread, beside the game (ADAPTATIONS.md A-PWTHREAD), so a login never holds up the other players, but larger
+`memory_kib` or `iterations` slow every login and every query queued behind it, and more than 20 queued queries
+answer each login Busy.
 
 **What hashing does not change: the wire.** The 0.0.28 protocol sends the password to the server as the original
 did, inside the EO packet encoding, which is not encryption. Hashing protects the database, not the connection. On a
@@ -353,6 +357,9 @@ Passwords and hashes are never logged; the start-up log names the scheme and its
 | key | default | meaning |
 |---|---|---|
 | `clients` | `0.0.28` | The clients this server serves: `0.0.28`, `0.3.29` (the 0.3.29K client), or both, `0.0.28, 0.3.29`. Each connection's version is read from its init packet, and a 0.3 connection gets the 0.3 behaviour, so a mixed server serves both clients at once. A 0.3 client on a server without `0.3.29` among them gets the 0.3 client's "Incompatible server protocol" (raw init reply 20); one older than 0.3.29 on a server with it is told to get 0.3.29 (the client's own wrong-version message). Every other client on a server that serves 0.0.28 goes through the original's version check exactly as in 1.0.0. On a 0.3-only server a 0.0 client is told to get 0.3.29, and any other client gets reply 20. The default is 1.0.0's behaviour except for the 0.3 client's refusal: a 1.0.0 server let a 0.3.29 client in and spoke 0.0.28 to it. A mixed server checks its pub files at start-up, since one world folder serves both clients (ADAPTATIONS.md A-VERSIONS). The `presets/` folder's `verity.ini.fragment` files set this key for each client. |
+| `ignore_warp_levels` | `off` | `on` lifts the level requirement of every warp on every map, without editing a map: a player of any level walks through a warp the map gives a level, on both clients. The server clears the level byte of each warp as it reads each map file, so its own checks pass (Walk_Execute, Player_CheckIdleWarp), and gives a map whose warps changed a changed id (the checksum in its header; the size stays). The id is what the server sends at login and with each warp to another map, so every client, the stock 0.0.28 and 0.3.29K clients and the web page alike, finds its copy of the map out of date, downloads the changed one through the original's own map download, once, and its own level check ("You are not ready", from the map file) passes too. No packet is new and the files in `maps/` are never written. A map with no levelled warp is served byte for byte. A change takes effect at the next start; setting it back to `off` gives the original ids again, so clients download the original maps once more. Admin and quest warps never checked a level and are unchanged. `off`, the default, keeps each warp's level, as the original (ADAPTATIONS.md A-WARPLEVELS). The start-up log says `warp levels: ignored` when it is on. |
+| `count_levelup_kills` | `off` | `on` counts the kill that levels a player up toward a quest's kill step (`KilledNpcs`), as every other kill counts, for a swing and a spell alike. The original sends that kill's level-up reply (NPC CONFIRM) and stops there, before the quest's triggers, so the kill that levels a player up never counts: a player one kill from both a level and a quest step needs one kill more. With `on` the triggers run right after that reply, as after any other kill's; the packets and their order are otherwise the same. `off`, the default, keeps the original's (ADAPTATIONS.md A-LEVELUPKILL). On in `presets/0.3.29k-extended`. The start-up log says `level-up kills: counted` when it is on. |
+| `restore_hp_on_respawn` | `off` | `on` gives a player who dies their max hp at the respawn, as an inn's sleep does, and tells their client at once with the minute recovery's own hp and tp packet (GAMEBAR SET; and the party's hp bar). The original respawns them with 0 hp: that 0 is saved, read back at the next login as it is, and lasts until the minute's recovery adds a tenth of the max hp. Max hp is the value chosen because the inn's sleep, the original's one restore of hp, gives max hp; nothing else changes (tp stays). `off`, the default, keeps the original's (ADAPTATIONS.md A-RESPAWNHP). Off in every preset. The start-up log says `respawn hp: restored` when it is on. |
 
 ### [v03]
 
@@ -373,6 +380,47 @@ These keys apply to 0.3.29K connections only (ADAPTATIONS.md A-V03-PAIRS); a 0.0
 | `show_others_tp` | `off` | Other players' TP drain and TP recovery. `on` sends OTHERS TP (docs/server/PROTOCOL-EXT.md, "The others' TP (0.3.29K, family 200)") to the 0.3.29K players wherever the original tells others of the same player's HP: a TP-drain map's drain, to the players on the map, and a heal item's TP, to the players in view. An EO Verity client draws it as the other player's TP number and mana bar; the stock K ignores it. `off`, the default, sends the original's packets, byte for byte. A 0.0.28 connection is never sent it. ADAPTATIONS.md A-V03-TPOTHERS lists what is not shown because HP isn't (regeneration, an inn, a spell's cost). |
 
 A 0.0.28 connection keeps the original's create limits, barber and experience whatever these say.
+
+### [sln]
+
+The Server Link Network (SLN) is the community list of Endless Online servers, at
+https://apollo-games.com/SLN/sln.php/. With `enabled = on` the server checks in there as EOSERV, etheos and REOSERV
+do, and answers what the SLN reads from the game port (ADAPTATIONS.md A-SLN). Everything here is off by default: a
+server with no `[sln]` section sends nothing and answers exactly as before. Read the SLN's rules first
+(https://apollo-games.com/SLN/sln.php/info): the name is the server's name only, the site is a web site (not a client
+download), and bots must be marked. [OPERATING.md](../OPERATING.md), "List the server on the SLN", has the steps.
+
+| key | default | meaning |
+|---|---|---|
+| `enabled` | `off` | `on` checks in with the SLN: once at start-up, then every `period`. Each check-in is an https GET on a thread of its own, so a slow or dead SLN never holds the game; each reply line is logged (`sln: ...`). It also turns on the answers the SLN reads: the online list before any login, with bots marked (below). Needs `[network] tcp_enabled = on` (the SLN connects over TCP) and a TLS build. |
+| `url` | `https://apollo-games.com/SLN/sln.php/` | The SLN's address; the check-in goes to `<url>check?...`. It must be https: the SLN requires https of software outside the EOSERV brand. |
+| `host` | empty | The host name that resolves to this server (`game.example.org`). The SLN's rules recommend one: it keeps the listing when the address changes. Empty: the SLN lists the address the check-in came from. |
+| `port` | `tcp_port` | The game port the SLN connects to and lists; `tcp_port` (or empty) means the TCP listener's. Set it when a proxy or a forwarded port gives players another port. |
+| `name` | `Untitled Server` | The server's name on the list: the name only, no version, event or advertising (the SLN's rules). |
+| `site` | empty | The server's web site (the check-in's `url`). Not a client download: use `clienturl` for that. |
+| `clienturl` | empty | Where to get or play the client: the page that plays in the browser, or a download. |
+| `zone` | empty | `Test` for a server that is public but mostly for testing; empty is `Public`. The SLN treats any other unapproved zone as Public. |
+| `period` | `600` | Seconds between check-ins, 45 to 900 (EOSERV's limits). The SLN may change it: a reply 104 sets the next wait, and a 300 `retry` sets the period itself until the next start. A failed check-in is tried again after 45 seconds. |
+| `uptime` | `on` | Sends `uptime`: the seconds since the server started, for the SLN's uptime column. |
+| `discord`, `facebook`, `twitter`, `youtube` | empty | The SLN's media links, each sent when set (a full URL). |
+| `bot_accounts` | empty | Marks bots: a regular expression (ECMAScript, case-insensitive) that the whole account name must match, such as `vb[0-9]+` for `vb1`, `vb2`... The characters of those accounts are shown to the SLN with icon 20 in the online list, which the SLN's rules require of bots it should not count, and are left out of the Watchdog's counts (below). Players in the game still see them as players. Empty marks no one. Read only with `enabled = on`. |
+| `ca_file` | empty | A PEM file of certificates to trust for the SLN's https, in place of the system's (Windows' certificate store, or OpenSSL's default paths elsewhere). Only for a private copy of the SLN or a test. |
+
+What the SLN reads. The check-in names the server (`software=EO Verity`, `v` the VERSION file, the settings above,
+and `clientmajorversion`/`clientminorversion` as REOSERV sends them: `0` and `3` when `[game] clients` serves 0.3.29,
+`0` and `0` for 0.0.28 alone). It carries no player count. The SLN connects to the game port itself and reads the
+online list before logging in, as EOSERV answers it with SLN on. The original answers the online list only to a player
+in the game, so with `enabled = on`:
+
+- PLAYERS REQUEST before the login gets the online list (raw reply 9, as the original's), built fresh, with a marked
+  account's characters at icon 20, which the SLN leaves out of its count; PLAYERS LIST (the names alone, reply 11)
+  leaves them out, having no icon to mark them with;
+- the Watchdog's packets, which the original already answers before the login, mark them the same way, for when the
+  SLN reads those: LIST shows a marked character with admin level 20, and REQUEST "S" counts neither them nor their
+  peak in its online and peak numbers. The connections number is unchanged.
+
+A player in the game who asks for the online list gets the original's list, bots and all, and the console's `status`
+line, the window caption and the admin stats keep the original's counts.
 
 ## Environment overrides
 
@@ -399,7 +447,7 @@ The server refuses to start, and says why, when:
 | message (abridged) | cause |
 |---|---|
 | `<file>:<line>: unknown key 'x' in [network]` | a misspelt key; the message names the file and line |
-| `<file>:<line>: unknown section [x]` | a section other than server, network, database, security, game or v03 |
+| `<file>:<line>: unknown section [x]` | a section other than server, network, database, security, game, v03 or sln |
 | `<file>:<line>: not a port number (0-65535)` | a bad port |
 | `<file>:<line>: expected on or off` | a bad switch value |
 | `<file>:<line>: not an IP address` | a host name was given where an IP address is needed |
@@ -417,11 +465,13 @@ The server refuses to start, and says why, when:
 | `clients must be 0.0.28, 0.3.29 or both` | a bad [game] value |
 | `account_reply_timeout_s must be from 10 to 600 (the 0.3.29K client's range), got 'x'`, `skins must be from 1 to 12 ...`, `hair_styles must be from 1 to 252 ...`, `name_max_length must be from 12 to 14 ...`, `barber_price_per_level must be from 0 to 64008 ...`, `captcha_kills ...`, `captcha_reward_exp ...` | a bad [v03] value |
 | `[game] clients serves 0.0.28 and 0.3.29, and the 0.0.28 client cannot read pub/<file>: N records, ...` | a mixed server with pub files the 0.0.28 client would misread: every part but the last must hold 900 records (250 for classes), as the 0.0.28 Pub Studio saves them; the 0.3 Pub Studio writes parts of any size |
+| `pub/dta001.eaf: arena N ...` (or `: the file ...`) | the arena file (A-ARENAS) cannot be used: a bad tag, cut short, a count that does not match its arenas, a map not loaded from `maps/` (or past `maxmaps`), a tile outside its map, a map named twice. Fix the file in Data Studio, or remove it for the built-in arenas |
+| `[sln] url must be https://...`, `[sln] period must be from 45 to 900`, `[sln] bot_accounts is not a regular expression`, `[sln] name must not be empty`, `[sln] enabled = on needs [network] tcp_enabled = on`, `[sln] enabled = on, but this build has no TLS`, `[sln] ca_file '...' does not exist` | an [sln] setting that cannot work |
 | `cannot listen: tcp 0.0.0.0:8078: ...` | the port is taken or not allowed; the original also stopped then (FormCreate calls Terminate) |
 
 The exit codes are:
 
-- 2: the settings are wrong;
+- 2: the settings are wrong, or the arena file is refused;
 - 3: a listener could not open;
 - 1: the original code stopped during start-up.
 
@@ -431,11 +481,12 @@ The exit codes are:
 
 ## At run time
 
-The start-up log names the database, the clients served and the listeners in use:
+The start-up log names the database, the clients served, the arenas and the listeners in use:
 
 ```
 [verity-server] database: sqlite ./data/endless_db.sqlite
 [verity-server] clients: 0.0.28
+[verity-server] arenas: built in (no pub/dta001.eaf)
 [verity-server] listening: tcp 0.0.0.0:8078, ws 0.0.0.0:8079/
 ```
 

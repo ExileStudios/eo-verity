@@ -660,7 +660,7 @@ void MakeEoserv(const fs::path& folder, std::string_view kind, const fs::path& q
     WriteBytes(data / "home.ini",
                std::string(kHomes) + (kind == "etheos" ? "race.0 = aeven\naeven.sleep = 2,7,7\n" : ""));
     WriteBytes(data / "news.txt", kNews);
-    WriteBytes(data / "arenas.ini", "# arenas\nenabled = yes\narena1.map = 2\n");
+    WriteBytes(data / "arenas.ini", kEoservArenas);
     WriteBytes(data / "formulas.ini", "# formulas\n");
     CopyQuests(quests, data / "quests");
     if (kind == "etheos") {
@@ -676,7 +676,8 @@ void MakeReoserv(const fs::path& folder, bool jsonPubs, const fs::path& quests)
         toml.replace(toml.find(off), off.size(), "generate_pub = true");
     }
     WriteBytes(folder / "config" / "Config.toml", toml);
-    for (const std::string_view name : {"Arenas.ron", "Formulas.ron", "GlobalDrops.ron", "Commands.ron"}) {
+    WriteBytes(folder / "config" / "Arenas.ron", kReoservArenas);
+    for (const std::string_view name : {"Formulas.ron", "GlobalDrops.ron", "Commands.ron"}) {
         WriteBytes(folder / "config" / name, "(\n)\n");
     }
     WriteBytes(folder / "config" / "lang" / "en.ron", "(\n)\n");

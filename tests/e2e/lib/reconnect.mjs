@@ -16,9 +16,13 @@
 //   call:resume-tokens-0  waits up to 5 s until the server's database holds no resume token, and fails if one is
 //                         left: after a logout (the player left the game) the server deleted it, holding nothing
 //   call:resume-tokens-1  the same until it holds exactly one (in game, or held for a resume after a drop)
+//   call:resume-live      the same until it holds exactly one and that one is live (no expiry: a connection in the
+//                         game holds it), and fails otherwise: the resume completed, and the client is back in game
+//   call:site-swap        with client.mjs --swap-site DIR: DIR's page files take the place of the served page's, as
+//                         a deploy that switches the site's folder (a `current` link) under an open page does
 // While the old server is gone, each hook saves the game's frame to OUT/reconnecting-HOOK.png: the game's own box
 // (the lost-connection box's title, the reconnecting text, no button) over the game.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { startGameServer } from './gameserver.mjs';
@@ -96,6 +100,52 @@ async function expectTokens(root, wanted) {
   if (seen !== wanted) throw new Error(`the server holds ${seen} resume token(s), not ${wanted}`);
 }
 
+/** How many resume tokens are live (expires unset: held by a connection in the game). */
+function liveTokens(root) {
+  const db = new DatabaseSync(join(root, 'data', 'endless_db.sqlite'), { readOnly: true });
+  try {
+    return db.prepare('SELECT COUNT(*) AS n FROM endl_resume_tokens WHERE expires IS NULL').get().n;
+  } finally {
+    db.close();
+  }
+}
+
+/** Waits up to 5 s for exactly one token, a live one; throws with what it saw last. */
+async function expectLiveToken(root) {
+  const until = Date.now() + 5000;
+  let seen = [resumeTokens(root), liveTokens(root)];
+  while ((seen[0] !== 1 || seen[1] !== 1) && Date.now() < until) {
+    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+    seen = [resumeTokens(root), liveTokens(root)];
+  }
+  console.log(`resume tokens in the server's database: ${seen[0]}, live: ${seen[1]}`);
+  if (seen[0] !== 1 || seen[1] !== 1) {
+    throw new Error(`the server holds ${seen[0]} resume token(s), ${seen[1]} live, not one live: no resumed player`);
+  }
+}
+
+// A build folder's page: index.html, the verity scripts, the program and its data files, the web manifest and the
+// icons; not the build's own files (CMake's, the tests').
+const PAGE_FILE = /^(index\.html|verity[-_.][\w.-]+)$/;
+
+/** Puts the page of the build folder `from` in `to`, in place of the page there (as a deploy switches a site). */
+export function copySite(from, to) {
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(to, { withFileTypes: true })) {
+    if (entry.isFile() && PAGE_FILE.test(entry.name)) rmSync(join(to, entry.name), { force: true });
+  }
+  rmSync(join(to, 'icons'), { recursive: true, force: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    if (entry.isFile() && PAGE_FILE.test(entry.name)) copyFileSync(join(from, entry.name), join(to, entry.name));
+  }
+  cpSync(join(from, 'icons'), join(to, 'icons'), { recursive: true });
+}
+
+/** The build id a page folder's verity-version.json names. */
+export function siteBuild(dir) {
+  return JSON.parse(readFileSync(join(dir, 'verity-version.json'), 'utf8')).build;
+}
+
 /** Changes the item file's id bytes (its rid, which the welcome reply and the resume compare). */
 export function changeItemFile(root) {
   const path = join(root, 'pub', 'dat001.eif');
@@ -109,7 +159,7 @@ export function changeItemFile(root) {
  * folder's parent; `logs` collects every process's log. What a hook changes in the kept server folder (a ban, the item
  * file) is undone by `holder.cleanup`, run after the last server has stopped, so later runs reuse it unchanged.
  */
-export function reconnectHooks(holder, outDir, logs, { account = 'tester' } = {}) {
+export function reconnectHooks(holder, outDir, logs, { account = 'tester', site = null } = {}) {
   const again = async (before) => {
     const old = holder.game;
     logs.push(...old.log, `--- server pid ${old.pid} ended`);
@@ -175,6 +225,14 @@ export function reconnectHooks(holder, outDir, logs, { account = 'tester' } = {}
     },
     'resume-tokens-0': () => expectTokens(holder.game.root, 0),
     'resume-tokens-1': () => expectTokens(holder.game.root, 1),
+    'resume-live': () => expectLiveToken(holder.game.root),
+    // `site`: { served, next } (client.mjs --swap-site): the served folder and the build that replaces its page.
+    'site-swap': () => {
+      if (!site) throw new Error('call:site-swap needs client.mjs --swap-site DIR');
+      const before = siteBuild(site.served);
+      copySite(site.next, site.served);
+      console.log(`site swapped under the open page: build ${before} -> ${siteBuild(site.served)}`);
+    },
     'reconnect-wait': async (page) => {
       await waitForReconnect(page);
       if (!holder.listeningAt) return;

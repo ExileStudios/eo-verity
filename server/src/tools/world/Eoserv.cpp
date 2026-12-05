@@ -3,6 +3,8 @@
 #include "tools/world/Files.h"
 #include "tools/world/Quests.h"
 
+#include "arenas/ArenaFile.h"
+
 #include "verity/tools/Config.h"
 #include "verity/tools/Fingerprint.h"
 #include "verity/tools/OwnerOnlyFile.h"
@@ -377,6 +379,7 @@ void EoservImport::Convert()
     convertNews();
     convertSpeech();
     convertQuests();
+    convertArenas();
     reportNotCarried();
     proposeConfig();
     finish();
@@ -1416,23 +1419,20 @@ void EoservImport::convertQuests()
 
 void EoservImport::reportNotCarried()
 {
-    for (const auto& [key, code, what] : {std::tuple{"ArenasFile", "arenas_not_carried", "arenas"},
-                                          std::tuple{"FormulasFile", "formulas_not_carried", "formulas"}}) {
-        const std::optional<EoservSettings> config = ini(key);
-        if (config && !config->Keys().empty()) {
-            std::vector<std::string> lost;
-            for (const std::string& name : config->Keys()) {
-                lost.push_back(name);
-            }
-            std::sort(lost.begin(), lost.end());
-            for (std::string& name : lost) {
-                name = ShownText(name);
-            }
-            report_.Add(code,
-                        number(static_cast<std::int64_t>(lost.size())) + " " + what + " setting(s): the original's " +
-                            what + " are built in",
-                        {{"file", config->Files()[0]}, {"lost", TextList(lost)}});
+    // (arenas.ini is carried: convertArenas)
+    if (const std::optional<EoservSettings> config = ini("FormulasFile"); config && !config->Keys().empty()) {
+        std::vector<std::string> lost;
+        for (const std::string& name : config->Keys()) {
+            lost.push_back(name);
         }
+        std::sort(lost.begin(), lost.end());
+        for (std::string& name : lost) {
+            name = ShownText(name);
+        }
+        report_.Add("formulas_not_carried",
+                    number(static_cast<std::int64_t>(lost.size())) +
+                        " formulas setting(s): the original's formulas are built in",
+                    {{"file", config->Files()[0]}, {"lost", TextList(lost)}});
     }
     std::vector<std::string> lost;
     for (const std::string& key : sourceConfig().Keys()) {
@@ -1533,6 +1533,13 @@ void EoservImport::Write(const fs::path& to)
         }
     };
     removeNamed(to / "maps", ".emf");
+    // The base's arena file is its own world's (its maps); the source's arenas take its place, as a file or, when
+    // they are the built-in set, as none.
+    for (const std::string& name : NamesIn(pubFolder)) {
+        if (Lower(name) == verity::arenas::kFileName && !isFolder(pubFolder / PathFromUtf8(name))) {
+            fs::remove(pubFolder / PathFromUtf8(name));
+        }
+    }
     files_.emplace(std::string("pub/") + kTalkFile, WriteTalk({}));
     if (options_.quests == "translate") {
         // The base's quests are its own world's (its NPCs' behaviour ids); the source's take their place.

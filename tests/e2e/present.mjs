@@ -13,13 +13,16 @@
 // keyboard's top, that closing it puts the game back, that turning the phone rescales, and that taps land exactly
 // throughout. Records what drawing costs, and screenshots.
 //
-// Usage: node present.mjs <build dir> [--out DIR] [--quick]
+// Usage: node present.mjs <build dir> [--out DIR] [--quick] [--assets DIR] [--page DIR]
 // --quick (the gate's present stage): the desktop sizes cut to 1920 x 1080 and 800 x 600, the phones in full.
+// --assets: the 0.0.28 assets (default: the checkout's assets/); --page: a client/web folder whose controls and
+// presentation are served over the build's (lib/session.mjs pageOverrides).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { BROWSER_ARGS, findBrowser } from './lib/browser.mjs';
 import { startStaticServer } from './lib/servers.mjs';
+import { pageOverrides } from './lib/session.mjs';
 
 const REPO = resolve(import.meta.dirname, '..', '..');
 const START_TIMEOUT_MS = 120_000;
@@ -35,8 +38,10 @@ const PHONES = [
       + 'Version/18.0 Mobile/15E148 Safari/604.1' },
 ];
 // Other landscape phone sizes, checked for where the controls sit.
-const MORE_LANDSCAPES = [[932, 430], [740, 360]];
+// 740 x 280 and 770 x 277: a phone on its side with the browser's address bar shown.
+const MORE_LANDSCAPES = [[932, 430], [740, 360], [740, 280], [770, 277]];
 const CENTRE_PX = 2; // beside the picture the pad and the buttons centre on its middle within this
+const MARGIN_PX = 6; // the controls' margin inside their band (verity-controls.js)
 const KEYBOARD_PX = 260; // how much of the screen an on-screen keyboard takes in landscape
 
 function option(name, fallback) {
@@ -117,7 +122,9 @@ async function main() {
   const outDir = resolve(option('--out', join(REPO, 'out', 'e2e-present')));
   mkdirSync(outDir, { recursive: true });
   const quick = process.argv.includes('--quick');
-  const web = await startStaticServer(build, { 'assets/': join(REPO, 'assets') });
+  const pageDir = option('--page', '');
+  const web = await startStaticServer(build, { 'assets/': resolve(option('--assets', join(REPO, 'assets'))) },
+    pageOverrides(build, pageDir ? resolve(pageDir) : ''));
   const browser = await chromium.launch({ executablePath: findBrowser(), headless: true, args: BROWSER_ARGS });
   const results = [];
   const failures = [];
@@ -204,8 +211,11 @@ async function main() {
             visible: [visible.offsetLeft, visible.offsetTop, visible.offsetLeft + visible.width,
               visible.offsetTop + visible.height], focused: document.activeElement?.tagName,
             controls: regions?.controls && {
-              bands: Object.fromEntries(['left', 'right'].map((side) => [side, [regions.controls[side].left,
-                regions.controls[side].top, regions.controls[side].right, regions.controls[side].bottom]])),
+              // Each part's band: the whole band (room) it may take when the cut band is too short for it.
+              bands: Object.fromEntries(['left', 'right'].map((side) => {
+                const band = regions.controls.room?.[side] ?? regions.controls[side];
+                return [side, [band.left, band.top, band.right, band.bottom]];
+              })),
               parts: [['pad', '#controls .pad', 'left'], ['buttons', '#controls .actions', 'right']]
                 .map(([name, selector, band]) => ({ name, band, element: document.querySelector(selector) }))
                 .filter((part) => part.element && part.element.offsetParent !== null)
@@ -222,6 +232,10 @@ async function main() {
         // The touch controls: each shown part inside its band, clear of the game and the corner bar, on screen.
         const apart = (a, z) => a[2] <= z[0] + 0.5 || a[0] >= z[2] - 0.5 || a[3] <= z[1] + 0.5 || a[1] >= z[3] - 0.5;
         if (!state.controls) fail(label, 'no control bands published');
+        // With the keyboard down the pad and the buttons (Attack) are always shown.
+        for (const name of keyboard ? [] : ['pad', 'buttons']) {
+          if (!state.controls?.parts.some((part) => part.name === name)) fail(label, `the ${name} are not shown`);
+        }
         for (const part of state.controls?.parts ?? []) {
           const band = state.controls.bands[part.band];
           const inBand = part.box[0] >= band[0] - 0.5 && part.box[1] >= band[1] - 0.5 && part.box[2] <= band[2] + 0.5
@@ -230,12 +244,16 @@ async function main() {
           if (!apart(part.box, state.rect)) fail(label, `the ${part.name} covers the game`);
           if (!apart(part.box, bar)) fail(label, `the ${part.name} covers the corner bar`);
         }
-        // Beside the picture (landscape, keyboard down) the pad and the buttons both centre on its middle.
+        // Beside the picture (landscape, keyboard down) the pad and the buttons both centre on its middle, or as near
+        // it as their band lets them (against its top or bottom margin).
         if (!keyboard && state.rect[2] - state.rect[0] < vr - vl - 1) {
           const middle = (state.rect[1] + state.rect[3]) / 2;
           for (const part of state.controls?.parts ?? []) {
             const centre = (part.box[1] + part.box[3]) / 2;
-            if (Math.abs(centre - middle) > CENTRE_PX) {
+            const band = state.controls.bands[part.band];
+            const against = Math.abs(part.box[1] - band[1] - MARGIN_PX) <= 1
+              || Math.abs(band[3] - part.box[3] - MARGIN_PX) <= 1;
+            if (Math.abs(centre - middle) > CENTRE_PX && !against) {
               fail(label, `the ${part.name} centres at ${centre.toFixed(1)}, the picture at ${middle.toFixed(1)}`);
             }
           }

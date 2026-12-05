@@ -12,8 +12,8 @@
 // Range request on the pack, inflated here, until the whole pack is here. What the original reads before its menu,
 // and from the menu into the game, was measured once (client/tools/startup-assets.json): each of those two sets is
 // one file (assets/verity/startup/), fetched in one request, the first with the start-up files and the second as soon
-// as the game runs, so the game does not wait one round trip per read. Once the game runs, the packs and the other
-// lazy files are fetched one at a time while the page is idle, a library the game uses first.
+// as the game runs, so the game does not wait one round trip per read. Once the game runs, the libraries no map holds
+// come whole (their packs), then the sounds and music, one at a time while the page is idle (prefetch).
 //
 // The downloads start when the page opens, and the game starts as soon as they are in.
 //
@@ -30,10 +30,21 @@
   // assets folder, its IndexedDB cache and its persistent folder's mount point (its IndexedDB database: mountPersist).
   // 0.0.28's names are 1.0.0's, so a 1.0.0 site and its visitors' caches and settings stay as they were; a missing or
   // unknown version is 0.0.28.
+  // soundsFirst: the order of the idle prefetch's sounds and music, by path prefix (the rest after, by path): the
+  // sounds a player hits first. 0.0.28: as a measured session first used them. 0.3.29K keeps its sounds in folders
+  // (its Fileprotection.cpp: client/ for the game's, ctrl/ for attacks in four variants, effect/ for spells and
+  // warps): the menu's click, select and notice (a measured session's first three), the warp (efx002), the attacks
+  // (ctrl sfx001 bare hands, sfx002 a weapon), an npc's attacks (client sfx010, sfx011), the steps that sound (water
+  // sfx033, ghost sfx030, a jump sfx032), a death (sfx062).
   const CLIENTS = {
-    '0.0.28': { script: 'verity_client.js', assets: 'assets/', cache: 'verity-assets', persist: '/persist' },
+    '0.0.28': { script: 'verity_client.js', assets: 'assets/', cache: 'verity-assets', persist: '/persist',
+      soundsFirst: ['sfx/sfx002.', 'sfx/sfx004.', 'sfx/sfx005.', 'sfx/', 'mfx/', 'jbox/'] },
     '0.3.29k': { script: 'verity_client-0.3.29k.js', assets: 'assets-0.3.29k/', cache: 'verity-assets-0.3.29k',
-      persist: '/persist-0.3.29k' },
+      persist: '/persist-0.3.29k',
+      soundsFirst: ['sfx/client/sfx002.', 'sfx/client/sfx004.', 'sfx/client/sfx005.', 'sfx/effect/efx002.',
+        'sfx/ctrl/sfx001-', 'sfx/ctrl/sfx002-', 'sfx/client/sfx010.', 'sfx/client/sfx011.', 'sfx/client/sfx033.',
+        'sfx/client/sfx030.', 'sfx/client/sfx032.', 'sfx/client/sfx062.', 'sfx/client/', 'sfx/ctrl/', 'sfx/effect/',
+        'sfx/', 'mfx/', 'jbox/'] },
   };
   const DEFAULT_CLIENT = CLIENTS['0.0.28'];
   // The site's client's; set before anything is downloaded (chosen, at the end).
@@ -42,6 +53,8 @@
   const PERSIST = '/persist';
   const SYNC_INTERVAL_MS = 2000;
   let CACHE_DB = DEFAULT_CLIENT.cache;
+  let SOUNDS_FIRST = DEFAULT_CLIENT.soundsFirst;
+  let CLIENT_VERSION = '0.0.28'; // CLIENTS' key: the player's kept settings are per version (verity-game-settings.js)
   const OLD_CACHE_DB = 'eoweb-assets'; // its name before the EO Verity rename: moved into CACHE_DB once (cache.open)
   const CACHE_STORE = 'files';
   const EGF_INDEX = 'verity/egf-index.json';
@@ -109,9 +122,8 @@
     onAbort: (what) => gameStopped('abort', what),
     onRuntimeInitialized: () => runtimeReady(),
   };
-  // This page's build (verity-version.json, written by the build): the client's `hello` names it, and a reconnect
-  // falls back to the original login when the server has a different one (Resume.cpp, StartVersionCheck). It also
-  // names EO Verity's version (the VERSION file), shown in the console for an operator's bug reports.
+  // This page's build (verity-version.json, written by the build): the client's `hello` names it (Resume.cpp). It
+  // also names EO Verity's version (the VERSION file), shown in the console for an operator's bug reports.
   const buildKnown = fetch('verity-version.json', { cache: 'no-store' })
     .then((response) => (response.ok ? response.json() : null))
     .then((version) => {
@@ -195,12 +207,29 @@
         }
       }));
     }
+    // Every key the store holds, read once when it opens and kept up to date by this page's own writes, so asking
+    // whether a record is there, or for one that is not, opens no transaction. IndexedDB runs a read after every
+    // write queued before it: a game's read waited behind the prefetch storing its packs (up to 860 ms measured while
+    // a pack of a few MB was being written), even for a record that was never kept. Another page writing the same
+    // store meanwhile only costs a download this page could have read.
+    let held = null;
+    const keys = () => {
+      held ??= run('readonly', (store) => store.getAllKeys()).then((all) => new Set((all ?? []).map(String)));
+      return held;
+    };
     return {
-      get: (hash) => run('readonly', (store) => store.get(hash)),
-      has: (hash) => run('readonly', (store) => store.count(hash)).then((count) => count > 0),
-      put: (hash, bytes) => run('readwrite', (store) => store.put(bytes, hash)),
-      keys: () => run('readonly', (store) => store.getAllKeys()),
-      remove: (hash) => run('readwrite', (store) => store.delete(hash)),
+      get: (hash) => keys().then((set) => (set.has(String(hash)) ? run('readonly', (store) => store.get(hash))
+        : undefined)),
+      has: (hash) => keys().then((set) => set.has(String(hash))),
+      put: (hash, bytes) => keys().then((set) => {
+        set.add(String(hash));
+        return run('readwrite', (store) => store.put(bytes, hash));
+      }),
+      keys: () => keys().then((set) => [...set]),
+      remove: (hash) => keys().then((set) => {
+        set.delete(String(hash));
+        return run('readwrite', (store) => store.delete(hash));
+      }),
     };
   })();
 
@@ -480,10 +509,16 @@
     write('Endless.exe', new Uint8Array(0));
   }
 
-  // Bytes compressed with deflate-raw (a bitmap in a pack), inflated by the browser.
+  // Bytes compressed with deflate-raw (a bitmap in a pack), inflated by the browser. They are written straight into
+  // the decompressor: a Blob's stream reads its bytes back through the browser's blob store, which took 0.5 ms a
+  // bitmap and up to 25 ms against 0.1 ms written (Chrome, 200 armour bitmaps one after another). A failure surfaces
+  // from the reading side.
   async function inflate(bytes) {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    const stream = new DecompressionStream('deflate-raw');
+    const writer = stream.writable.getWriter();
+    writer.write(bytes).catch(() => {});
+    writer.close().catch(() => {});
+    return new Uint8Array(await new Response(stream.readable).arrayBuffer());
   }
 
   // The platform's side (platform/src/asset/Assets.cpp).
@@ -514,8 +549,31 @@
     const wholeChecked = new Set();
     const single = new Map();
     // What came in a start-up pack (plain bytes; the HTTP transfer was compressed): bitmaps by library path and id,
-    // lazy files by path. Each is taken once.
+    // lazy files by path. A lazy file is taken once; a bitmap is kept for the visit (bitmap()).
     const fromStartup = new Map();
+    // The lazy files the game read (read()), held for the visit up to READ_HELD_BYTES, the least recently read let go
+    // first: the game reads a sound again each time it plays it once its own copy is freed (a warp's sound on every
+    // warp), and IndexedDB answers a read only after every write queued before it (a map's prefetch keeps each
+    // bitmap it fetched: up to 352 ms measured for the warp sound on arrival).
+    const READ_HELD_BYTES = 16 * 1024 * 1024;
+    const readHeld = new Map();
+    let readHeldBytes = 0;
+    // `evict` false (the idle prefetch's sounds): held only while there is room, so a file the game read stays.
+    const holdRead = (hash, bytes, evict = true) => {
+      if (bytes.length > READ_HELD_BYTES / 4) return;
+      if (!evict && !readHeld.has(hash) && readHeldBytes + bytes.length > READ_HELD_BYTES) return;
+      if (readHeld.has(hash)) {
+        readHeld.delete(hash);
+        readHeldBytes -= bytes.length;
+      }
+      readHeld.set(hash, bytes);
+      readHeldBytes += bytes.length;
+      for (const [oldest, old] of readHeld) {
+        if (readHeldBytes <= READ_HELD_BYTES) break;
+        readHeld.delete(oldest);
+        readHeldBytes -= old.length;
+      }
+    };
     // The background fetches by path: { bytes } (undefined while coming), handed over once.
     const backgrounds = new Map();
     const libraryOf = (entry) => {
@@ -655,6 +713,21 @@
       }
     }
 
+    // A whole library for the idle prefetch (WHOLE_LIBRARIES): its pack, kept in IndexedDB as one record under its
+    // hash (one low-priority request the first time, one read on a later visit), held in memory for this visit, so
+    // the game's draws of its bitmaps wait for neither the network nor IndexedDB. The bitmaps of it kept alone
+    // before are dropped once the game runs (forgetOldFiles).
+    async function holdWholeLibrary(path) {
+      const entry = lazy.get(`${GAME}/${path}`.toLowerCase());
+      const library = entry && libraryOf(entry);
+      if (!library || !library.pack) return;
+      const { pack } = library;
+      if (whole.has(pack.hash)) return;
+      const bytes = await getFile(pack, 'prefetch');
+      whole.set(pack.hash, bytes);
+      wholeChecked.add(pack.hash);
+    }
+
     Module.verityAssets = {
       // A whole lazy file (sounds, music, fonts, a library outside the index); null for any other path (the file
       // system has it), undefined when it could not be fetched.
@@ -667,7 +740,16 @@
           fromStartup.delete(entry.path);
           if (early.length === entry.size) return early;
         }
-        return waiting(() => getFile(entry, 'demand'));
+        const held = readHeld.get(entry.hash);
+        if (held) {
+          holdRead(entry.hash, held);
+          return held;
+        }
+        return waiting(async () => {
+          const bytes = await getFile(entry, 'demand');
+          holdRead(entry.hash, bytes);
+          return bytes;
+        });
       },
       // A lazy file got without the game waiting (platform/src/legacy/DirectMusic.cpp: the music bank, when music
       // first plays): background() starts it, fetched() is its bytes once here, undefined while coming, false when
@@ -704,11 +786,12 @@
         const place = library && library.table.get(id);
         if (!place) return null;
         noteAsked([entry.path, id, performance.now()]);
+        // Kept, not taken once: a map's prefetch asks again for the tiles the start-up set brought (on a later refresh
+        // of the map, or the warp back to it), and the game reads a tile again after it freed one not drawn for a
+        // while; taken, each was a Range request the game waited on. The set's bytes stay held as long as any of its
+        // bitmaps is untaken anyway (one buffer).
         const early = fromStartup.get(`${entry.path}#${id}`);
-        if (early) {
-          fromStartup.delete(`${entry.path}#${id}`);
-          if (early.length === place[2]) return early;
-        }
+        if (early && early.length === place[2]) return early;
         const { pack } = library;
         const [offset, size, rawSize] = place;
         const check = (bytes) => {
@@ -793,20 +876,48 @@
         return result;
       };
     }
-    return lazy;
+    // Single bitmaps of a library that is not fetched whole, for the idle prefetch (WINDOW_BITMAPS): kept and held as
+    // a map's are.
+    async function holdBitmaps(path, ids) {
+      const entry = lazy.get(`${GAME}/${path}`.toLowerCase());
+      const library = entry && libraryOf(entry);
+      if (library && library.pack) await fetchBitmaps(entry, library, ids, 'low');
+    }
+    // A lazy file the idle prefetch got (a sound): held as one the game read, while there is room (holdRead).
+    const holdFile = (entry, bytes) => holdRead(entry.hash, bytes, false);
+    return { wholeLibrary: holdWholeLibrary, bitmaps: holdBitmaps, file: holdFile };
   }
 
-  // The idle prefetch: the sounds and music (a whole file each; the game's own read of one would wait for the
-  // network while it plays), one at a time, low priority, only while the game is not waiting for a read, so it never
-  // competes with a first use. The graphics are never downloaded whole: a map's bitmaps come with the map, those of
-  // the maps it warps to after it (the author's decision, docs/client/ARCHITECTURE.md, asset loading). The order:
-  // the sounds the game used first in a measured session, then the rest.
-  const PREFETCH_FIRST = ['sfx/sfx002.', 'sfx/sfx004.', 'sfx/sfx005.', 'sfx/', 'mfx/', 'jbox/'];
+  // The idle prefetch: first the graphics libraries no map holds, whole (WHOLE_LIBRARIES), then the sounds and music
+  // (a whole file each; the game's own read of one would wait for the network while it plays), one at a time, low
+  // priority, only while the game is not waiting for a read, so it never competes with a first use. The map
+  // libraries are never downloaded whole: a map's bitmaps come with the map, those of the maps it warps to after it
+  // (the author's decision, docs/client/ARCHITECTURE.md, asset loading). The order of the files: the client's
+  // soundsFirst (CLIENTS), then the rest. Each is held in memory once here (while it fits under READ_HELD_BYTES), so
+  // the game's first play of it reads neither the network nor IndexedDB.
+  // The libraries the game draws from whenever something new comes into view, in the order a player meets them: a
+  // player who warps in or walks into view (the bodies, then the male and female hair, boots, armour, hats, weapons
+  // and shields: Players::LoadPendingGraphics builds every sprite sheet of a new figure in one pass of the loop), the
+  // items (a locker, shop, chest or trade window full of unseen items draws them all at once), the npcs (a kind the
+  // map's prefetch did not see), the spell and warp effects, the shadows, the map icons, the visual documents, and
+  // the in-game interface (each window's art, the first time it opens). Read one at a time, each bitmap cost the game
+  // a round trip it waited on (about 43 ms to a server across the country), a new figure a dozen of them at once.
+  // 6.2 MB in all for 0.3.29K's data, fetched once and kept. Last the menu's interface (gfx001, 2.3 MB for 0.3.29K),
+  // for the next visit: the menu draws a background and artwork picked at random each visit and changed while it
+  // shows (both clients' Gfx_menu.cpp and Gfxprotection.cpp: random(7) + 130, random(4) + 141, random(8) + 161),
+  // and the start-up set holds only those of the session it was measured in, so the others were a round trip each
+  // before the game, on every visit (968 ms measured).
+  const WHOLE_LIBRARIES = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 21, 24, 22, 25, 26, 2, 1]
+    .map((number) => `gfx/gfx${String(number).padStart(3, '0')}.egf`);
+  // Window art kept in a map library: the item slot's frame, bitmap 100 of the map tiles (TileBitmap_ItemSlot, both
+  // clients' Gfxprotection.cpp: the shop, trade, chest and crafter windows load it as they open). It came with no
+  // map, so it was a round trip the first time a locker or shop opened.
+  const WINDOW_BITMAPS = [['gfx/gfx003.egf', [100]]];
   const MUSIC_BANK_FOLDER = 'verity/music/';
   function prefetchOrder(entries) {
     const rank = (path) => {
-      const at = PREFETCH_FIRST.findIndex((prefix) => path.startsWith(prefix));
-      return at < 0 ? PREFETCH_FIRST.length : at;
+      const at = SOUNDS_FIRST.findIndex((prefix) => path.startsWith(prefix));
+      return at < 0 ? SOUNDS_FIRST.length : at;
     };
     return entries.slice().sort((a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path));
   }
@@ -829,20 +940,35 @@
     }
   }
 
-  async function prefetch(manifest) {
+  async function prefetch(manifest, store) {
     // The lazy files the platform reads whole: not the graphics libraries (packed: their bitmaps come one by one).
     const packed = new Set(Object.keys(manifest.egfIndex));
     // Nor the music synthesizer's bank: it comes when music first plays (background), never with music off.
     const queue = prefetchOrder(manifest.files.filter((file) => file.size > 0 && file.lazy && !packed.has(file.path)
       && !file.path.startsWith('gfx/') && !file.path.startsWith(MUSIC_BANK_FOLDER)));
     lastDemandAt = performance.now();
+    for (const path of WHOLE_LIBRARIES) {
+      await quiet();
+      await idle();
+      try {
+        await store.wholeLibrary(path);
+      } catch (error) {
+        console.warn('prefetch', error);
+      }
+    }
+    for (const [path, ids] of WINDOW_BITMAPS) {
+      await quiet();
+      await idle();
+      await store.bitmaps(path, ids);
+    }
     while (queue.length) {
       await quiet();
       await idle();
       const entry = queue.shift();
       try {
-        if (await cache.has(entry.hash)) continue;
-        await getFile(entry, 'prefetch');
+        // From IndexedDB when kept (a later visit), else the network; then held, so the game's first play of it
+        // reads neither.
+        store.file(entry, await getFile(entry, 'prefetch'));
       } catch (error) {
         console.warn('prefetch', error);
       }
@@ -861,12 +987,14 @@
     }
   }
 
-  // setup.ini is the site's, every line of it: the game only reads it (Config::LoadSettings) and never writes it, and
-  // the switches a player flips in game (sound, music, filter...) last for the session, as in 0.0.28. So each visit
-  // takes the site's file (always fetched fresh) whole, and the game's own parser reads it as the original did,
-  // whatever the case or spacing of its lines. A copy kept from an earlier visit could only be stale: a server that
-  // moved (a new port, a new host) would never be found again from this browser (docs/client/SETUP_INI.md).
+  // setup.ini is the site's, every line of it: the game only reads it (Config::LoadSettings) and never writes it. So
+  // each visit takes the site's file (always fetched fresh) whole, and the game's own parser reads it as the original
+  // did, whatever the case or spacing of its lines. A copy kept from an earlier visit could only be stale: a server
+  // that moved (a new port, a new host) would never be found again from this browser (docs/client/SETUP_INI.md). The
+  // settings the player changed in game (sound, music, filter...) are kept apart, in the browser's storage, and put
+  // into it before the game reads it (verity-game-settings.js).
   const SITE_FILES = ['setup.ini'];
+  const SETUP_INI = 'setup.ini';
 
   // config/ lives in /persist: the shipped files seed it once, then the client's own writes are kept (friends.ini and
   // ignore.ini, which the game writes); the site's files are replaced on every visit.
@@ -874,12 +1002,14 @@
     const FS = Module.FS;
     const shipped = `${GAME}/config`;
     const kept = `${PERSIST}/config`;
+    const playerSettings = window.verityGameSettings ? window.verityGameSettings.forClient(CLIENT_VERSION) : null;
     makeTree(kept);
     if (exists(shipped)) {
       for (const name of FS.readdir(shipped)) {
         if (name === '.' || name === '..') continue;
         const keptFile = `${kept}/${name}`;
-        const shippedBytes = FS.readFile(`${shipped}/${name}`);
+        let shippedBytes = FS.readFile(`${shipped}/${name}`);
+        if (playerSettings && name.toLowerCase() === SETUP_INI) shippedBytes = playerSettings.apply(shippedBytes);
         if (!exists(keptFile) || SITE_FILES.includes(name.toLowerCase())) FS.writeFile(keptFile, shippedBytes);
         FS.unlink(`${shipped}/${name}`);
       }
@@ -997,7 +1127,7 @@
       const index = kept.get(EGF_INDEX);
       const egfIndex = index ? JSON.parse(new TextDecoder().decode(index)) : {};
       manifest.egfIndex = egfIndex;
-      installAssetStore(manifest, egfIndex);
+      const store = installAssetStore(manifest, egfIndex);
       if (menu) Module.verityAssets.addStartup(menu.items, menu.bytes);
       if (game) {
         // The next stage's set, while the player is on the menu.
@@ -1022,7 +1152,7 @@
       // Under JSPI main returns a promise: a trap or an exception that leaves it rejects it.
       const running = Module.callMain([GAME]);
       if (running && typeof running.then === 'function') running.catch((error) => gameStopped('trap', error));
-      if (PREFETCH) prefetch(manifest).then(() => forgetOldFiles(manifest));
+      if (PREFETCH) prefetch(manifest, store).then(() => forgetOldFiles(manifest));
       else forgetOldFiles(manifest);
     } catch (error) {
       say(`Could not start: ${error.message}`);
@@ -1066,9 +1196,13 @@
     const client = Object.hasOwn(CLIENTS, version ?? '') ? CLIENTS[version] : DEFAULT_CLIENT;
     ASSET_BASE = client.assets;
     CACHE_DB = client.cache;
+    SOUNDS_FIRST = client.soundsFirst;
+    CLIENT_VERSION = client === DEFAULT_CLIENT ? '0.0.28' : version;
     return client;
   }
   const chosen = siteClient();
+  // The site's client's assets folder, for the check for a newer build (verity-update.js).
+  window.verityAssetBase = chosen.then((client) => client.assets);
   const downloading = chosen.then(download);
   downloading.catch((error) => say(`Could not load the game data: ${error.message}`));
   start();

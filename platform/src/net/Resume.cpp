@@ -22,20 +22,6 @@ EM_JS(void, VerityNoteReconnecting, (int on), {
 EM_JS(void, VerityHoldFrame, (int on), {
     Module.verityHoldFrame = !!on;
 });
-EM_JS(void, VerityStartVersionCheck, (), {
-    Module.verityVersionCheck = 0;
-    fetch("verity-version.json", { cache: "no-store" })
-        .then((response) => (response.ok ? response.json() : null))
-        .then((version) => {
-            // An unreadable file says nothing about a change: the build the page started with stays the answer.
-            Module.verityVersionCheck = version && version.build && Module.verityBuildId &&
-                version.build !== Module.verityBuildId ? 2 : 1;
-        })
-        .catch(() => { Module.verityVersionCheck = 1; });
-});
-EM_JS(int, VerityVersionCheck, (), {
-    return Module.verityVersionCheck === undefined ? 1 : Module.verityVersionCheck;
-});
 // clang-format on
 #endif
 
@@ -48,23 +34,6 @@ std::string PageBuildId()
     std::string id(text);
     free(text);
     return id;
-}
-
-void StartVersionCheck()
-{
-    VerityStartVersionCheck();
-}
-
-VersionCheck GetVersionCheck()
-{
-    switch (VerityVersionCheck()) {
-    case 0:
-        return VersionCheck::kPending;
-    case 2:
-        return VersionCheck::kChanged;
-    default:
-        return VersionCheck::kSame;
-    }
 }
 
 void Session::SetReconnecting(bool on)
@@ -81,13 +50,6 @@ void Session::SetHoldFrame(bool on)
 std::string PageBuildId()
 {
     return "native";
-}
-
-void StartVersionCheck() {}
-
-VersionCheck GetVersionCheck()
-{
-    return VersionCheck::kSame;
 }
 
 void Session::SetReconnecting(bool on)

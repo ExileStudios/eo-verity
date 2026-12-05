@@ -174,6 +174,41 @@ TEST(CopyDataTest, CopiesEveryFolderAndSkipsWhatIsCurrent)
     EXPECT_THROW(step.CopyData(folder.path() / "client"), AssetError);
 }
 
+// A client folder's dotfiles (the archive's .gitkeep placeholders) are no game data: none is copied, and the manifest
+// lists none, not even one an older verity-assets left in the assets folder. The page fetches every file the manifest
+// lists, and a web server that refuses dotfiles answered 403 for config/.gitkeep.
+TEST(CopyDataTest, DotfilesAreNeitherCopiedNorListed)
+{
+    Folder folder;
+    for (const char* name : {"gfx", "sfx", "mfx", "jbox", "data", "pub", "maps", "help", "screen", "config"}) {
+        folder.write(std::string("client/") + name + "/a.bin", name);
+        folder.write(std::string("client/") + name + "/.gitkeep", "");
+    }
+    folder.write("client/gfx/.svn/entries", "a version control folder");
+    folder.write("client/sfx/deep/.hidden", "");
+    std::vector<std::string> said;
+    AssetStep step(folder.path() / "assets", [&](const std::string& line) { said.push_back(line); });
+    step.CopyData(folder.path() / "client");
+    EXPECT_EQ(said.at(0).substr(0, 22), "data: 10 files copied ");
+    EXPECT_FALSE(folder.has("assets/config/.gitkeep"));
+    EXPECT_FALSE(folder.has("assets/gfx/.svn"));
+    EXPECT_FALSE(folder.has("assets/sfx/deep/.hidden"));
+    EXPECT_EQ(folder.read("assets/config/a.bin"), "config");
+    folder.write("assets/config/.gitkeep", ""); // copied by an older verity-assets
+    folder.write("list.json", R"({"stages":{"menu":[["data/a.bin",null]]}})");
+    step.WriteManifest(folder.path() / "list.json");
+    const JsonValue manifest = ParseJson(folder.read("assets/verity/manifest.json"));
+    std::vector<std::string> paths;
+    for (const JsonValue& file : manifest.find("files")->items) {
+        paths.push_back(file.find("path")->text);
+    }
+    EXPECT_NE(std::find(paths.begin(), paths.end(), "config/a.bin"), paths.end());
+    for (const std::string& path : paths) {
+        EXPECT_EQ(path.find("/."), std::string::npos) << path;
+        EXPECT_FALSE(path.starts_with('.')) << path;
+    }
+}
+
 TEST(OverlayTest, TheOverlayReplacesItsKindsAndTheMaps)
 {
     Folder folder;
@@ -284,6 +319,32 @@ TEST(ManifestTest, TheManifestPacksAndCopies)
     EXPECT_FALSE(folder.has("assets/gfx/gfx002.egf.gz"));
     EXPECT_FALSE(folder.has("assets/verity/egf/gfx002.pack.gz"));
     EXPECT_FALSE(folder.has("assets/config/setup.ini.gz")); // under 1 KiB
+}
+
+// The manifest's id (verity/manifest-id.json), which an open page reads to learn that the site's data changed
+// (client/web/verity-update.js): the manifest's digest, not itself in the manifest, the same on a run over the same
+// data and different after a change.
+TEST(ManifestTest, TheManifestIdNamesTheManifest)
+{
+    Folder folder;
+    folder.write("assets/data/dat001.edf", std::string(2000, 'd'));
+    folder.write("assets/config/setup.ini", "Host=x\nPort=1\n");
+    AssetStep step(folder.path() / "assets", Quiet);
+    step.WriteManifest(folder.path() / "none.json");
+    const std::string manifest = folder.read("assets/verity/manifest.json");
+    const JsonValue id = ParseJson(folder.read("assets/verity/manifest-id.json"));
+    const std::string first = id.find("id")->text;
+    EXPECT_EQ(first, Sha256Hex(manifest).substr(0, 16));
+    EXPECT_EQ(manifest.find("manifest-id"), std::string::npos);
+    EXPECT_FALSE(folder.has("assets/verity/manifest-id.json.gz"));
+    step.WriteManifest(folder.path() / "none.json");
+    EXPECT_EQ(folder.read("assets/verity/manifest.json"), manifest);
+    EXPECT_EQ(ParseJson(folder.read("assets/verity/manifest-id.json")).find("id")->text, first);
+    folder.write("assets/config/setup.ini", "Host=y\nPort=1\n");
+    step.WriteManifest(folder.path() / "none.json");
+    const std::string changed = ParseJson(folder.read("assets/verity/manifest-id.json")).find("id")->text;
+    EXPECT_NE(changed, first);
+    EXPECT_EQ(changed, Sha256Hex(folder.read("assets/verity/manifest.json")).substr(0, 16));
 }
 
 TEST(ManifestTest, ACopyThatSavesTooLittleIsNotWritten)

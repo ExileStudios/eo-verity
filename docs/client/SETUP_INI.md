@@ -12,12 +12,31 @@ every visit and replaces the copy the browser kept from an earlier visit with it
 (`client/web/verity-loader.js`, `SITE_FILES`). So a change an operator makes reaches every player at their next load,
 whatever the change.
 
-**The player owns what they switch in game.** The settings panel's switches (sound, music, speech balloons, shadows,
-keyboard, word filter, language, chat log, private messages, requests) start from setup.ini and last for the
-session, as in 0.0.28, where they were never saved either. The page's own choice, the drawing rate
-(`verity-draw-rate` in the browser's storage), is the player's and is kept (verity-site.json decides whether they
-may choose). The other files the game writes in `config/`, `friends.ini` and `ignore.ini`, are the player's and are
-kept across visits.
+**The player owns what they switch in game.** The settings start from setup.ini, and the ones the player changes
+in game are kept by the browser and win over the site's lines for the same keys (below, "What the browser keeps").
+The page's own choice, the drawing rate (`verity-draw-rate` in the browser's storage), is the player's and is kept
+(verity-site.json decides whether they may choose). The other files the game writes in `config/`, `friends.ini` and
+`ignore.ini`, are the player's and are kept across visits.
+
+## What the browser keeps
+
+A downloadable client reads its settings from the setup.ini on the player's own disk; neither original writes it, so
+an in-game switch there lasts until the game closes, and a setting a player wants every time goes in the file. On the
+page the file is the site's, so the browser keeps the player's part of it: each setting the player changes in game is
+kept in the browser's storage (localStorage `verity-game-settings-v1`, per client version) as the setup.ini line
+that sets it. At every load the site's setup.ini is taken whole, its lines for the kept keys are taken out, and the
+kept lines are added at its end, under a `# Kept by this browser` comment; the game then reads them with its own
+parser before anything plays, so music a player turned off never starts. A setting the player never changed follows
+the site's file, and a browser that kept nothing reads the site's file byte for byte.
+
+| Client | Kept keys |
+|---|---|
+| 0.0.28 | `Sound`, `Music` (on, off), `Keyboard`, `Language` (0-3), `HearWhisper`, `ShowBaloons`, `ShowShadows`, `Filter`, `FilterAll`, `LogChat`, `Interaction`: the settings panel |
+| 0.3.29K | the same, with `Sound` and `Music` as volumes (0 to 100; the panel steps 100, 0, 50); and the window menu's `StatusWidget` (0-3), `MinimapMode` (0-2), `MinimapIcons`, `MinimapGrid`, `AutoDropGamebarsDamage`, `AutoDropGamebarsRecover`, `AutoDropGamebarsExp`, `ElementalIcons`, `ExtendedTooltip`, `ShowBaloonName`, `ShowGridCursor`, `WasdKeys`, `AlwaysGhost` |
+
+Nothing else is kept: no server address, account name or password. A value the game cannot hold, a key not in the
+table, or storage that is missing, corrupt, turned off or full is ignored without a message, and the site's file
+applies. Clearing the site's data in the browser forgets them.
 
 ## How a line is read
 

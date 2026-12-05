@@ -82,6 +82,9 @@ Packets::Packets(MapContainer *map_control, QuestContainer *quest_engine, Player
         this->wordfilter->Add(this->mysql_controls->Db_GetString("word"));
         this->mysql_controls->NextResultRecord();
     }
+    // A-UNINIT-4: the last three ping values start at the zeroed heap's 0 (a ping's own value is 10 to 211)
+    for (int ping_slot = 0; ping_slot < PING_HISTORY_SIZE; ping_slot++)
+        this->ping_history[ping_slot] = 0;
     this->Connection_Ping();
     this->version_major = version_major;
     this->version_minor = version_minor;
@@ -253,7 +256,8 @@ void Packets::Server_RemovePlayer(Scktcomp::TCustomWinSocket *socket)
                 EO_EncodeNumber(socket->SocketHandle, 2));
             players->Player_LeaveParty(player);
         }
-        if (player->in_arena && map_control->maps[player->map_id - 1].arena_enabled &&
+        // A-NOMAP: map_id is 0 between a warp's Warp Take and its Warp Accept
+        if (player->in_arena && player->map_id > 0 && map_control->maps[player->map_id - 1].arena_enabled &&
             players->CountArenaPlayers(player->map_id) == 2)
         {
             String arena_msg = "The event was aborted, last opponent disconnected -server";
@@ -349,8 +353,10 @@ void Packets::Server_ClientRead(Scktcomp::TCustomWinSocket *socket, String data)
         }
         else
         {
+            verity::port::ActivityPacketStarted(socket); // A-ACTIVITY
             if (!Player_HandlePacket(player, player->receive_buffer.SubString(3, packet_len - 2)))
             {
+                verity::port::ActivityPacketDropped(socket); // A-ACTIVITY
                 socket->Close();
                 break;
             }
@@ -397,6 +403,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
         return true;
     GUI->last_family = family;
     GUI->last_action = action;
+    verity::port::ActivityPacketRead(player->socket, family, action); // A-ACTIVITY
     // A-V03-PAIRS: a 0.3.29K client's requests the original has no handler for are answered, not dropped
     if (verity::port::ClientIsV03(player->socket) && verity::v03::HandlePacket(this, player, family, action, data))
         return true;
@@ -588,6 +595,9 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                         }
                         else
                         {
+                            // A-NOMAP: no map between a warp's Warp Take and its Warp Accept, no spot on it
+                            if (goto_target->map_id < 1)
+                                return true;
                             goto_coords.x = this->map_control->maps[goto_target->map_id - 1].width / 2;
                             goto_coords.y = this->map_control->maps[goto_target->map_id - 1].height / 2;
                             if (goto_coords.x < 7 && goto_coords.y < 7)
@@ -1600,12 +1610,14 @@ bool Packets::Player_HandlePacket(Player *player, String data)
             {
                 this->Client_SendEncoded(player, AC_RESULT, OP_CHARACTER,
                     EO_EncodeNumber(CharacterReply_Full, 2) + "NO");
+                player->pending_char_name = ""; // A-CREATE-RETRY
                 return true;
             }
             if (!this->PassesWordFilter(character_name))
             {
                 this->Client_SendEncoded(player, AC_RESULT, OP_CHARACTER,
                     EO_EncodeNumber(CharacterReply_NotApproved, 2) + "NO");
+                player->pending_char_name = ""; // A-CREATE-RETRY
                 return true;
             }
             // a name with other characters bans for 4 hours
@@ -1788,7 +1800,8 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 return false;
             if (data.Length() != 7)
                 return false;
-            if (this->DecodeNumber(data.SubString(1, 3)) != (unsigned int)player->session_id)
+            if (this->DecodeNumber(data.SubString(1, 3)) != (unsigned int)player->session_id ||
+                verity::onechar::InTheGame(this->players, (int)this->DecodeNumber(data.SubString(4, 4)))) // A-ONECHAR
             {
                 this->Client_SendEncoded(player, AC_RESULT, OP_PLAY,
                     EO_EncodeNumber(WelcomeCode_ServerBusy, 2) + "NO");
@@ -2148,14 +2161,20 @@ bool Packets::Player_HandlePacket(Player *player, String data)
         // .. Welcome Agree: the map, or a part of the item, npc, spell or class file
         if (action == AC_UPDATE)
         {
+            if (!player->account_logged_in) // A-WELCOMEMAP: after a login, as Welcome Request and Welcome Msg
+                return false;
             if (data.Length() < 3)
                 return false;
             if (this->DecodeNumber(data.SubString(2, 2)) != (unsigned int)player->session_id)
                 return false;
             int code = this->DecodeNumber(String(data[1]));
             if (code == PubFileType_Emf)
-                this->Client_SendRaw(player,
-                    this->map_control->ReadRawFile(this->DecodeNumber(data.SubString(4, 2))), 5);
+            {
+                // A-WELCOMEMAP: a map that is one, as the files below test their index
+                int map_file_id = this->DecodeNumber(data.SubString(4, 2));
+                if (map_file_id > 0 && (int)this->map_control->maps.size() >= map_file_id)
+                    this->Client_SendRaw(player, this->map_control->ReadRawFile(map_file_id), 5);
+            }
             if (code == PubFileType_Eif)
             {
                 int item_list_index = this->DecodeNumber(data.SubString(4, 1));
@@ -2325,7 +2344,12 @@ bool Packets::Player_HandlePacket(Player *player, String data)
         if (action == AC_LIST)
         {
             if (!player->logged_in)
-                return false;
+            {
+                if (!verity::sln::OnlineListBeforeLogin()) // A-SLN
+                    return false;
+                this->Client_SendRaw(player, verity::sln::OnlineNames(this), 11); // A-SLN
+                return true;
+            }
             this->Client_SendRaw(player, Server_BuildOnlineNames(), 11);
             return true;
         }
@@ -2359,7 +2383,12 @@ bool Packets::Player_HandlePacket(Player *player, String data)
         if (action == AC_REQUEST)
         {
             if (!player->logged_in)
-                return false;
+            {
+                if (!verity::sln::OnlineListBeforeLogin()) // A-SLN
+                    return false;
+                this->Client_SendRaw(player, verity::sln::OnlineList(this), 9); // A-SLN
+                return true;
+            }
             this->Client_SendRaw(player, Server_BuildOnlineList(), 9);
             return true;
         }
@@ -2709,8 +2738,21 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                     if (!scroll_map && !spec.spec2 && !spec.spec3)
                     {
                         scroll_map = GUI->inn_values->GetSpawnMap(player->home_id, player->level);
-                        spec.spec2 = GUI->inn_values->GetSpawnX(player->home_id, player->level);
-                        spec.spec3 = GUI->inn_values->GetSpawnY(player->home_id, player->level);
+                        // A-SCROLLHOME: a home past the inns goes to the rescue spot, as in Player_Respawn; a map
+                        // that is still not one is refused as the scroll's own
+                        if (scroll_map < 0)
+                        {
+                            scroll_map = this->settings->GetRescueMap();
+                            spec.spec2 = this->settings->GetRescueX();
+                            spec.spec3 = this->settings->GetRescueY();
+                        }
+                        else
+                        {
+                            spec.spec2 = GUI->inn_values->GetSpawnX(player->home_id, player->level);
+                            spec.spec3 = GUI->inn_values->GetSpawnY(player->home_id, player->level);
+                        }
+                        if (scroll_map < 1 || (int)((int)this->map_control->maps.size()) < scroll_map)
+                            return true;
                     }
                     else
                         return true;
@@ -2754,6 +2796,9 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 x = player->x;
                 y = player->y;
             }
+            // A-NOMAP: no map between a warp's Warp Take and its Warp Accept, no drop
+            if (player->map_id < 1)
+                return true;
             // a map holds 1000 items at most
             if (this->map_control->maps[player->map_id - 1].ground_items.size() > 999)
                 return true;
@@ -2870,6 +2915,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 get_weight_max = WEIGHT_DISPLAY_MAX;
             String pickup_reply = EO_EncodeNumber(pickup_ground_index, 2);
             this->Server_BroadcastNearby(player, AC_DELETE, OP_ITEM, pickup_reply);
+            verity::viewedge::ItemGone(this, player, info.x, info.y, pickup_reply); // A-VIEWEDGE
             pickup_reply = EO_EncodeNumber(pickup_ground_index, 2);
             pickup_reply.Insert(EO_EncodeNumber(info.item_id, 2), pickup_reply.Length() + 1);
             pickup_reply.Insert(EO_EncodeNumber(info.amount, 3), pickup_reply.Length() + 1);
@@ -2895,6 +2941,9 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 return false;
             if (player->warp_map != read_map)
                 return false;
+            // A-WARPACCEPT: only the warp the server sent, to a map that is one
+            if (!player->warp_pending || player->warp_map < 1 || (int)this->map_control->maps.size() < player->warp_map)
+                return true;
             // an open trade is closed
             if (player->trade_partner_id > 0)
             {
@@ -2944,6 +2993,9 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 return false;
             if (player->warp_map != warp_map)
                 return false;
+            // A-WARPACCEPT: only the warp the server sent, to a map that is one
+            if (!player->warp_pending || player->warp_map < 1 || (int)this->map_control->maps.size() < player->warp_map)
+                return true;
             if (player->warp_x > 240 || player->warp_x < 0)
                 return true;
             if (player->warp_y > 240 || player->warp_y < 0)
@@ -6029,8 +6081,10 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 String server_reply = "S";
                 server_reply.Insert(EO_EncodeNumber(GUI->server->Socket->ActiveConnections, 2),
                     server_reply.Length() + 1);
-                server_reply.Insert(EO_EncodeNumber(this->players->GetOnlineCount(), 2), server_reply.Length() + 1);
-                server_reply.Insert(EO_EncodeNumber(this->players->GetPeakOnline(), 2), server_reply.Length() + 1);
+                server_reply.Insert(EO_EncodeNumber(verity::sln::ListedOnline(this->players), 2),
+                    server_reply.Length() + 1); // A-SLN
+                server_reply.Insert(EO_EncodeNumber(verity::sln::ListedPeak(this->players), 2),
+                    server_reply.Length() + 1); // A-SLN
                 TTimeStamp now = DateTimeToTimeStamp(Now());
                 int date_delta = now.Date - this->mysql_controls->Server_GetStartTime().Date;
                 int time_delta = now.Time - this->mysql_controls->Server_GetStartTime().Time;
@@ -6246,6 +6300,7 @@ void Packets::MysqlCallback_Dispatch(mySQLtask *query_result)
         {
             Client_SendEncoded(player, AC_RESULT, OP_CHARACTER,
                 EO_EncodeNumber(CharacterReply_Exists, 2) + "NO");
+            player->pending_char_name = ""; // A-CREATE-RETRY
             return;
         }
         int gender = DecodeNumber(query_result->data.SubString(3, 2));
@@ -7630,7 +7685,7 @@ String Packets::Message_BuildPlayerList()
         names.Insert(EO_EncodeNumber((*it)->level, 1), names.Length() + 1);
         names.Insert(EO_EncodeNumber((*it)->experience, 4), names.Length() + 1);
         names.Insert(EO_EncodeNumber((*it)->gender, 1), names.Length() + 1);
-        names.Insert(EO_EncodeNumber((*it)->admin_level, 1), names.Length() + 1);
+        names.Insert(EO_EncodeNumber(verity::sln::ListedAdminLevel(*it), 1), names.Length() + 1); // A-SLN
         names.Insert(EO_GetBreakByte(EO_BREAK_BYTE), names.Length() + 1);
         count++;
     }
@@ -8144,6 +8199,7 @@ void Packets::Client_SendEncoded(Player *player, unsigned char action, unsigned 
     if (!player->removing)
     {
         verity::activity::Sent(this, player, action, family, data); // A-ACTIVITY
+        verity::viewedge::Sent(this, player, action, family, data); // A-VIEWEDGE
         char family_byte = family;
         char action_byte = action;
         String packet = String(action_byte);
@@ -8191,6 +8247,21 @@ void Packets::Player_Respawn(Player *player)
     }
     player->flush_queue = true;
     Player_Warp(player, map_id, coords, WarpEffect_None, true);
+    // A-RESPAWNHP: the respawn's warp went ahead: full hp, told as the minute's recovery tells it
+    if (verity::port::RestoreHpOnRespawn() && player->warp_pending)
+    {
+        player->hp = player->max_hp;
+        String hp_str = EO_EncodeNumber(player->hp, 2);
+        hp_str.Insert(EO_EncodeNumber(player->tp, 2), hp_str.Length() + 1);
+        hp_str.Insert(EO_EncodeNumber(0, 2), hp_str.Length() + 1);
+        Client_SendEncoded(player, AC_SET, OP_GAMEBAR, hp_str);
+        if (player->in_party)
+        {
+            String pid_str = EO_EncodeNumber(player->player_id, 2);
+            pid_str.Insert(EO_EncodeNumber(player->HpPercent(), 1), pid_str.Length() + 1);
+            Server_BroadcastToParty(player, AC_UPDATE, OP_GROUP, pid_str);
+        }
+    }
 }
 
 // Sends the player to a map and spot: the same map at once, another map once the client has its file.
@@ -8200,7 +8271,7 @@ void Packets::Player_Warp(Player *player, int target_map, MapCoord coords, int w
     // maps 80 and 81 take no warps
     if (target_map == 80 || target_map == 81)
         return;
-    if (target_map < 1 && (int)map_control->maps.size() < target_map)
+    if (target_map < 1 || (int)map_control->maps.size() < target_map) // A-WARPGUARD: the original's && never held
         return;
     if (map_control->maps[target_map - 1].width < 1 || map_control->maps[target_map - 1].height < 1)
         return;
@@ -9277,6 +9348,8 @@ bool Packets::Attack_Execute(Player *attacker, int action, String *data)
                             if (players->Player_TryLevelUp(attacker) > 0)
                             {
                                 Server_BroadcastNearby(attacker, AC_CONFIRM, OP_NPC, kill_reply);
+                                verity::viewedge::KillSeen(this, attacker, *npc, false, AC_CONFIRM, OP_NPC,
+                                    kill_reply); // A-VIEWEDGE
                                 kill_reply.Insert(EO_EncodeNumber(attacker->experience, 4), kill_reply.Length() + 1);
                                 kill_reply.Insert(EO_EncodeNumber(attacker->level, 1), kill_reply.Length() + 1);
                                 kill_reply.Insert(EO_EncodeNumber(attacker->stat_points, 2), kill_reply.Length() + 1);
@@ -9285,9 +9358,13 @@ bool Packets::Attack_Execute(Player *attacker, int action, String *data)
                                 kill_reply.Insert(EO_EncodeNumber(attacker->max_tp, 2), kill_reply.Length() + 1);
                                 kill_reply.Insert(EO_EncodeNumber(attacker->max_sp, 2), kill_reply.Length() + 1);
                                 Client_SendEncoded(attacker, AC_CONFIRM, OP_NPC, kill_reply);
+                                if (verity::port::CountLevelUpKills()) // A-LEVELUPKILL
+                                    Player_FireQuestTriggers(attacker, QuestCondition_KilledNpcs, (*npc)->id);
                                 return true;
                             }
                             Server_BroadcastNearby(attacker, AC_HIT, OP_NPC, kill_reply);
+                            verity::viewedge::KillSeen(this, attacker, *npc, false, AC_HIT, OP_NPC,
+                                kill_reply); // A-VIEWEDGE
                             kill_reply.Insert(EO_EncodeNumber(attacker->experience, 4), kill_reply.Length() + 1);
                             if (!attacker->cheater_flag)
                                 Client_SendEncoded(attacker, AC_HIT, OP_NPC, kill_reply);
@@ -9727,6 +9804,8 @@ bool Packets::Spell_Execute(Player *caster, int action, String *data)
                             {
                                 Server_BroadcastNearTile(caster->player_id, caster->map_id, coords, AC_CONFIRM,
                                     OP_M_NPC, kill_reply);
+                                verity::viewedge::KillSeen(this, caster, *iter, true, AC_CONFIRM, OP_M_NPC,
+                                    kill_reply); // A-VIEWEDGE
                                 kill_reply.Insert(EO_EncodeNumber(caster->tp, 2), kill_reply.Length() + 1);
                                 kill_reply.Insert(EO_EncodeNumber(caster->experience, 4), kill_reply.Length() + 1);
                                 kill_reply.Insert(EO_EncodeNumber(caster->level, 1), kill_reply.Length() + 1);
@@ -9736,10 +9815,14 @@ bool Packets::Spell_Execute(Player *caster, int action, String *data)
                                 kill_reply.Insert(EO_EncodeNumber(caster->max_tp, 2), kill_reply.Length() + 1);
                                 kill_reply.Insert(EO_EncodeNumber(caster->max_sp, 2), kill_reply.Length() + 1);
                                 Client_SendEncoded(caster, AC_CONFIRM, OP_M_NPC, kill_reply);
+                                if (verity::port::CountLevelUpKills()) // A-LEVELUPKILL
+                                    Player_FireQuestTriggers(caster, QuestCondition_KilledNpcs, (*iter)->id);
                                 return true;
                             }
                             Server_BroadcastNearTile(caster->player_id, caster->map_id, coords, AC_HIT,
                                 OP_M_NPC, kill_reply);
+                            verity::viewedge::KillSeen(this, caster, *iter, true, AC_HIT, OP_M_NPC,
+                                kill_reply); // A-VIEWEDGE
                             kill_reply.Insert(EO_EncodeNumber(caster->tp, 2), kill_reply.Length() + 1);
                             kill_reply.Insert(EO_EncodeNumber(caster->experience, 4), kill_reply.Length() + 1);
                             if (!caster->cheater_flag)
@@ -10043,7 +10126,9 @@ bool Packets::Walk_Execute(Player *player, int action, String *data)
         walk.Insert(EO_EncodeNumber(direction, 1), walk.Length() + 1);
         walk.Insert(EO_EncodeNumber(target_x, 1), walk.Length() + 1);
         walk.Insert(EO_EncodeNumber(target_y, 1), walk.Length() + 1);
-        Server_BroadcastNearby(player, AC_SET, OP_MOVE, walk);
+        if (!verity::viewedge::BroadcastStep(this, player, walk)) // A-VIEWEDGE: on, to both clients' player view
+            Server_BroadcastNearby(player, AC_SET, OP_MOVE, walk);
+        verity::viewedge::StepLeftView(this, player, direction, walk); // A-VIEWEDGE
         if (player->map_has_spikes)
         {
             int spec = map_control->GetTileSpec(player->map_id, player->x, player->y);

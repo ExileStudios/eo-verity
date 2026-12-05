@@ -108,3 +108,71 @@ packet:in OP_LOGIN@30
 wait:3000
 tap:530,107
 at:60
+
+# The phone turned with the keyboard up on the login form after a lost connection (A-LOGINRETYPE): the keyboard
+# stays up (before, a turn read as the keyboard put away, and the field let go), what is typed lands, and after the
+# turn back the back key still puts the keyboard away.
+call:server-expire
+wait:3000
+tap:418,197
+wait:3000
+tap:115,340
+keyboard:up
+wait:1500
+tap:470,314
+keyboard:up
+osk:200
+turn
+keyboard:up
+type:tester
+tap:470,345
+keyboard:up
+osk:300
+turn
+keyboard:up
+wait:600
+type:Secret12
+wait:800
+shot:turned-typed
+osk:200
+osk:0
+keyboard:down
+tap:405,402
+packet:in OP_LOGIN@30
+wait:3000
+tap:530,107
+at:60
+
+# The keyboard opening lifts the game (A-LOGINRETYPE): after a lost connection, each box tapped with the keyboard
+# down, the keyboard coming up at once (the screen 200 px shorter, the game lifted above it) while the tap's button
+# still rests. The button lands on the box tapped, so each box takes what is typed in it (before, it landed where the
+# finger's screen point fell on the lifted game, below the form: Password never took the focus, the password went
+# into the account name, and the login was refused).
+call:server-expire
+wait:3000
+tap:418,197
+wait:3000
+tap:115,340
+wait:4000
+tap:470,345
+osk:200
+keyboard:up
+wait:600
+type:Secret12
+wait:800
+osk:0
+keyboard:down
+tap:470,314
+osk:200
+keyboard:up
+wait:600
+type:tester
+wait:800
+shot:lifted-typed
+osk:0
+keyboard:down
+tap:405,402
+packet:in OP_LOGIN@30
+wait:3000
+tap:530,107
+at:60

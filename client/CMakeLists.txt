@@ -97,10 +97,12 @@ if(VERITY_CLIENT_GAME)
     if(EMSCRIPTEN)
         # What the page reads from the game in every browser build (client/web_hooks): the text boxes, for the phone
         # keyboard (verity-touch.js), and whether the own character sits, for the Sit control (verity-controls.js); and
-        # a frame drawn after each click, which a finger with no hover needs (ClickRedraw.cpp).
+        # a frame drawn after each click, which a finger with no hover needs (ClickRedraw.cpp); and the settings the
+        # player changes in game, which the browser keeps (GameSettings.cpp, verity-game-settings.js).
         # Objects of the program itself, so their hooks register although nothing calls into them.
         add_library(verity_web_hooks OBJECT "${CMAKE_CURRENT_LIST_DIR}/web_hooks/EditFocus.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/web_hooks/SitState.cpp" "${CMAKE_CURRENT_LIST_DIR}/web_hooks/ClickRedraw.cpp")
+            "${CMAKE_CURRENT_LIST_DIR}/web_hooks/SitState.cpp" "${CMAKE_CURRENT_LIST_DIR}/web_hooks/ClickRedraw.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/web_hooks/GameSettings.cpp")
         target_link_libraries(verity_web_hooks PRIVATE verity_game compat::vcl)
         verity_client_legacy_options(verity_web_hooks)
         target_sources(verity_client PRIVATE $<TARGET_OBJECTS:verity_web_hooks>)
@@ -123,7 +125,8 @@ if(VERITY_CLIENT_GAME)
         # page file alone relinks nothing, and must still reach the build folder and its id.
         set(_verity_page_copies "")
         foreach(_verity_page index.html verity-loader.js verity-present.js verity-touch.js verity-controls.js
-                verity-site.js verity-settings.js verity-sw.js verity-site.json verity.webmanifest)
+                verity-site.js verity-settings.js verity-game-settings.js verity-update.js verity-sw.js verity-site.json
+                verity.webmanifest)
             list(APPEND _verity_page_copies COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${CMAKE_CURRENT_LIST_DIR}/web/${_verity_page}" "$<TARGET_FILE_DIR:verity_client>/${_verity_page}")
         endforeach()
@@ -133,7 +136,7 @@ if(VERITY_CLIENT_GAME)
         add_custom_target(verity_client_page ALL
             ${_verity_page_copies}
             COMMAND ${CMAKE_COMMAND} "-DDIR=$<TARGET_FILE_DIR:verity_client>" "-DVERSION=${VERITY_VERSION}"
-                "-DFILES=verity_client.wasm,verity_client.js,index.html,verity-loader.js,verity-present.js,verity-touch.js,verity-controls.js,verity-site.js,verity-settings.js"
+                "-DFILES=verity_client.wasm,verity_client.js,index.html,verity-loader.js,verity-present.js,verity-touch.js,verity-controls.js,verity-site.js,verity-settings.js,verity-game-settings.js,verity-update.js"
                 -P "${CMAKE_CURRENT_LIST_DIR}/cmake/BuildId.cmake"
             VERBATIM)
         add_dependencies(verity_client_page verity_client)
@@ -193,17 +196,20 @@ if(VERITY_CLIENT_GAME_0329K)
     verity_desktop_program(verity_client_0329k)
     if(EMSCRIPTEN)
         # The same hooks as 0.0.28's (client/web_hooks: the phone keyboard follows the game's boxes, the Sit control
-        # follows the sitting, a click draws its result), compiled against K's units, whose Edit, box ids and sit state
-        # are 0.0.28's.
+        # follows the sitting, a click draws its result, the browser keeps the player's settings), compiled against K's
+        # units, whose Edit, box ids and sit state are 0.0.28's (GameSettings.cpp lists K's own settings).
         add_library(verity_web_hooks_0329k OBJECT "${CMAKE_CURRENT_LIST_DIR}/web_hooks/EditFocus.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/web_hooks/SitState.cpp" "${CMAKE_CURRENT_LIST_DIR}/web_hooks/ClickRedraw.cpp")
+            "${CMAKE_CURRENT_LIST_DIR}/web_hooks/SitState.cpp" "${CMAKE_CURRENT_LIST_DIR}/web_hooks/ClickRedraw.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/web_hooks/GameSettings.cpp")
         target_link_libraries(verity_web_hooks_0329k PRIVATE verity_game_0329k compat::vcl)
         verity_client_legacy_options(verity_web_hooks_0329k)
         target_sources(verity_client_0329k PRIVATE $<TARGET_OBJECTS:verity_web_hooks_0329k>)
     endif()
     if(EMSCRIPTEN AND VERITY_TEST_HOOKS)
-        # The same game-state hook as 0.0.28's (client/test_hooks), compiled against K's units.
-        add_library(verity_test_world_0329k OBJECT "${CMAKE_CURRENT_LIST_DIR}/test_hooks/TestWorld.cpp")
+        # The same game-state hook as 0.0.28's (client/test_hooks), compiled against K's units, and the draw trace
+        # (DrawTrace.cpp: what each Modern frame drew, for tests/e2e/lib/jitter.mjs).
+        add_library(verity_test_world_0329k OBJECT "${CMAKE_CURRENT_LIST_DIR}/test_hooks/TestWorld.cpp"
+            "${CMAKE_CURRENT_LIST_DIR}/test_hooks/DrawTrace.cpp")
         target_link_libraries(verity_test_world_0329k PRIVATE verity_game_0329k compat::vcl)
         verity_client_legacy_options(verity_test_world_0329k)
         target_compile_definitions(verity_test_world_0329k PRIVATE VERITY_TEST_HOOKS)
@@ -211,13 +217,20 @@ if(VERITY_CLIENT_GAME_0329K)
     endif()
     if(EMSCRIPTEN)
         set_target_properties(verity_client_0329k PROPERTIES SUFFIX ".js")
+        # A build of both trees (verity-test's --client both) gives 0.3.29K's page its own folder: in 0.0.28's, the
+        # two pages would write one verity-build.js (CMake refuses it), verity-site.json and verity-version.json.
+        if(VERITY_CLIENT_GAME)
+            set_target_properties(verity_client_0329k PROPERTIES RUNTIME_OUTPUT_DIRECTORY
+                "${CMAKE_CURRENT_BINARY_DIR}/0.3.29k")
+        endif()
         target_link_options(verity_client_0329k PRIVATE -sENVIRONMENT=web -sFORCE_FILESYSTEM=1 -lidbfs.js
             -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain -sMAXIMUM_MEMORY=4GB)
         # The same page as 0.0.28's, with the 0.3.29K preset's site file (client.version 0.3.29k: the page loads
         # verity_client-0.3.29k.js), and its build id.
         set(_verity_page_copies_03 "")
         foreach(_verity_page index.html verity-loader.js verity-present.js verity-touch.js verity-controls.js
-                verity-site.js verity-settings.js verity-sw.js verity.webmanifest)
+                verity-site.js verity-settings.js verity-game-settings.js verity-update.js verity-sw.js
+                verity.webmanifest)
             list(APPEND _verity_page_copies_03 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${CMAKE_CURRENT_LIST_DIR}/web/${_verity_page}" "$<TARGET_FILE_DIR:verity_client_0329k>/${_verity_page}")
         endforeach()
@@ -229,7 +242,7 @@ if(VERITY_CLIENT_GAME_0329K)
                 "${CMAKE_CURRENT_LIST_DIR}/../presets/0.3.29k/verity-site.json"
                 "$<TARGET_FILE_DIR:verity_client_0329k>/verity-site.json"
             COMMAND ${CMAKE_COMMAND} "-DDIR=$<TARGET_FILE_DIR:verity_client_0329k>" "-DVERSION=${VERITY_VERSION}"
-                "-DFILES=verity_client-0.3.29k.wasm,verity_client-0.3.29k.js,index.html,verity-loader.js,verity-present.js,verity-touch.js,verity-controls.js,verity-site.js,verity-settings.js"
+                "-DFILES=verity_client-0.3.29k.wasm,verity_client-0.3.29k.js,index.html,verity-loader.js,verity-present.js,verity-touch.js,verity-controls.js,verity-site.js,verity-settings.js,verity-game-settings.js,verity-update.js"
                 -P "${CMAKE_CURRENT_LIST_DIR}/cmake/BuildId.cmake"
             VERBATIM)
         add_dependencies(verity_client_0329k_page verity_client_0329k)

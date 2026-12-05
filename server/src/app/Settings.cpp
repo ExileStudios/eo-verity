@@ -145,6 +145,8 @@ const std::map<std::string, Setter>& keys()
          }},
         {"server.refused_step_refresh",
          [](Settings& s, const std::string& v, const std::string& w) { s.refusedStepRefresh = parseBool(v, w); }},
+        {"server.view_edge_updates",
+         [](Settings& s, const std::string& v, const std::string& w) { s.viewEdgeUpdates = parseBool(v, w); }},
         {"network.tcp_enabled",
          [](Settings& s, const std::string& v, const std::string& w) { s.network.tcpEnabled = parseBool(v, w); }},
         {"network.tcp_bind",
@@ -267,6 +269,12 @@ const std::map<std::string, Setter>& keys()
          [](Settings& s, const std::string& v, const std::string& w) { s.passwords.upgradeOnLogin = parseBool(v, w); }},
         {"game.clients",
          [](Settings& s, const std::string& v, const std::string& w) { s.clients = versions::ParseClients(v, w); }},
+        {"game.ignore_warp_levels",
+         [](Settings& s, const std::string& v, const std::string& w) { s.ignoreWarpLevels = parseBool(v, w); }},
+        {"game.count_levelup_kills",
+         [](Settings& s, const std::string& v, const std::string& w) { s.countLevelUpKills = parseBool(v, w); }},
+        {"game.restore_hp_on_respawn",
+         [](Settings& s, const std::string& v, const std::string& w) { s.restoreHpOnRespawn = parseBool(v, w); }},
         {"v03.account_reply_timeout_s",
          [](Settings& s, const std::string& v, const std::string& w) {
              const std::uint64_t seconds = parseUnsigned(v, w, "account_reply_timeout_s");
@@ -311,6 +319,41 @@ const std::map<std::string, Setter>& keys()
          [](Settings& s, const std::string& v, const std::string& w) { s.v03.hotswap = parseBool(v, w); }},
         {"v03.show_others_tp",
          [](Settings& s, const std::string& v, const std::string& w) { s.v03.showOthersTp = parseBool(v, w); }},
+        {"sln.enabled",
+         [](Settings& s, const std::string& v, const std::string& w) { s.sln.enabled = parseBool(v, w); }},
+        {"sln.url", [](Settings& s, const std::string& v, const std::string&) { s.sln.url = v; }},
+        {"sln.host", [](Settings& s, const std::string& v, const std::string&) { s.sln.host = v; }},
+        {"sln.port",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             if (lower(v) == "tcp_port" || v.empty()) {
+                 s.sln.port.reset();
+             } else {
+                 s.sln.port = parseRange(v, w, "port", 1, 65535, "a port number");
+             }
+         }},
+        {"sln.name", [](Settings& s, const std::string& v, const std::string&) { s.sln.name = v; }},
+        {"sln.site", [](Settings& s, const std::string& v, const std::string&) { s.sln.site = v; }},
+        {"sln.clienturl", [](Settings& s, const std::string& v, const std::string&) { s.sln.clientUrl = v; }},
+        {"sln.zone", [](Settings& s, const std::string& v, const std::string&) { s.sln.zone = v; }},
+        {"sln.period",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             s.sln.periodS = parseRange(v, w, "period", sln::kMinPeriodS, sln::kMaxPeriodS, "seconds, as EOSERV");
+         }},
+        {"sln.uptime", [](Settings& s, const std::string& v, const std::string& w) { s.sln.uptime = parseBool(v, w); }},
+        {"sln.discord", [](Settings& s, const std::string& v, const std::string&) { s.sln.discord = v; }},
+        {"sln.facebook", [](Settings& s, const std::string& v, const std::string&) { s.sln.facebook = v; }},
+        {"sln.twitter", [](Settings& s, const std::string& v, const std::string&) { s.sln.twitter = v; }},
+        {"sln.youtube", [](Settings& s, const std::string& v, const std::string&) { s.sln.youtube = v; }},
+        {"sln.bot_accounts",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             try {
+                 static_cast<void>(sln::BotAccounts(v));
+             } catch (const std::runtime_error& e) {
+                 throw std::runtime_error(w + ": " + e.what());
+             }
+             s.sln.botAccounts = v;
+         }},
+        {"sln.ca_file", [](Settings& s, const std::string& v, const std::string&) { s.sln.caFile = v; }},
     };
     return table;
 }
@@ -329,7 +372,7 @@ void apply(Settings& s, const std::string& section, const std::string& key, cons
 // The sections, in the documentation's order.
 const std::vector<std::string>& sections()
 {
-    static const std::vector<std::string> list = {"server", "network", "database", "security", "game", "v03"};
+    static const std::vector<std::string> list = {"server", "network", "database", "security", "game", "v03", "sln"};
     return list;
 }
 
@@ -487,6 +530,13 @@ void ValidateSettings(const Settings& s)
                 throw std::runtime_error(std::string("[network] ") + key + " '" + file + "' does not exist");
             }
         }
+    }
+    sln::Validate(s.sln);
+    if (s.sln.enabled && !n.tcpEnabled) {
+        throw std::runtime_error("[sln] enabled = on needs [network] tcp_enabled = on: the SLN connects over TCP");
+    }
+    if (s.sln.enabled && !s.sln.caFile.empty() && !std::filesystem::is_regular_file(s.sln.caFile)) {
+        throw std::runtime_error("[sln] ca_file '" + s.sln.caFile + "' does not exist");
     }
     if (s.database.backend == "mysql") {
 #if !defined(VERITY_WITH_MYSQL)

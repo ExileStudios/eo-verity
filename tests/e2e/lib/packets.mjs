@@ -118,9 +118,10 @@ export function tapPackets(page, startedAt = Date.now()) {
       if (!SECRET_FAMILIES.has(plain[1])) {
         event.digest = createHash('sha256').update(Buffer.from(plain.slice(dir === 'out' ? 3 : 2))).digest('hex')
           .slice(0, 16);
-        // What the server sent, after the action and family, for a step that reads it (lib/hunt.mjs: a kill's
-        // drop); kept out of NAME-packets.json.
-        if (dir === 'in') Object.defineProperty(event, 'data', { value: plain.slice(2) });
+        // The payload, for a step that reads it (lib/hunt.mjs: a kill's drop; create-skins.mjs: the create's fields):
+        // what the server sent after the action and family, what the client sent after its sequence byte too; kept
+        // out of NAME-packets.json.
+        Object.defineProperty(event, 'data', { value: plain.slice(dir === 'out' ? 3 : 2) });
       }
       // A chat line's text (the printable run that ends the packet, after the action, family and sequence bytes), so
       // a run can check what was typed arrived whole. Only OP_CHAT: the login packet carries a password, never kept.

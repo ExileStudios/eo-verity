@@ -22,6 +22,22 @@ std::string text(const String& s)
     return s.c_str();
 }
 
+// A character create's refusals (CHARACTER RESULT): the reasons the clients show for them; nullptr for any other code.
+const char* createRefusal(int code)
+{
+    switch (code) {
+    case CharacterReply_Exists:
+        return "exists";
+    case CharacterReply_Full:
+    case CharacterReply_FullRequest:
+        return "full";
+    case CharacterReply_NotApproved:
+        return "not approved";
+    default:
+        return nullptr;
+    }
+}
+
 const char* loginRefusal(int code)
 {
     switch (code) {
@@ -78,6 +94,12 @@ void Sent(Packets* packets, Player* player, unsigned char action, unsigned char 
     } else if (family == OP_CHARACTER && code == CharacterReply_Ok) {
         const std::string name = storedName(player);
         port::ActivitySession(socket, "character created", name.empty() ? std::string() : "name=" + name);
+    } else if (family == OP_CHARACTER && createRefusal(code) != nullptr) {
+        // the name the create asked for, as the server checked it (lower case), while the request still holds it
+        const std::string asked = text(player->pending_char_name);
+        port::ActivitySession(socket, "create refused",
+                              "code=" + std::to_string(code) + " (" + createRefusal(code) + ")" +
+                                  (asked.empty() ? std::string() : " name=" + asked));
     } else if (family == OP_CHARACTER && code == CharacterReply_Deleted) {
         port::ActivitySession(socket, "character deleted");
     } else if (family == OP_PLAY && code == WelcomeCode_EnterGame) {

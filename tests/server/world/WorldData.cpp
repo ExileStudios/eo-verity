@@ -232,7 +232,20 @@ std::string EncodeMap(const MapSpec& map)
             out += n(t.x, 1) + n(t.code, 1);
         }
     }
-    return out + n(0, 1); // no warps
+    // The warps by row: the row's y and count, then 8 bytes a warp: x, the map (2), x and y there, the level it needs,
+    // the key (2; 0, none)
+    std::map<int, std::vector<WarpSpec>> warpRows;
+    for (const WarpSpec& w : map.warps) {
+        warpRows[w.y].push_back(w);
+    }
+    out += n(static_cast<int>(warpRows.size()), 1);
+    for (const auto& [y, warps] : warpRows) {
+        out += n(y, 1) + n(static_cast<int>(warps.size()), 1);
+        for (const WarpSpec& w : warps) {
+            out += n(w.x, 1) + n(w.map, 2) + n(w.toX, 1) + n(w.toY, 1) + n(w.level, 1) + n(w.door, 2);
+        }
+    }
+    return out;
 }
 
 } // namespace verity::test

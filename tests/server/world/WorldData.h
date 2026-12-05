@@ -33,14 +33,27 @@ struct TileSpec {
     int code = 1;
 };
 
+// A warp on a map (8 bytes in the EMF): from (x, y) to `map` at (toX, toY), for players of `level` and up; a `door`
+// of 1 is a door with no key.
+struct WarpSpec {
+    int x = 0;
+    int y = 0;
+    int map = 1;
+    int toX = 0;
+    int toY = 0;
+    int level = 0;
+    int door = 0;
+};
+
 // A map as Mapcontrol.cpp LoadMap reads maps/<id>.emf: the 46-byte header (size, type, relog), then the npc
-// spawns, no door keys, no chest spawns, the special tiles by row, no warps.
+// spawns, no door keys, no chest spawns, the special tiles by row, the warps by row.
 struct MapSpec {
     int width = 10;
     int height = 10;
     int timedEffect = 0; // the header's byte 33: 1 HP drain, 2 TP drain, 3 to 6 quakes (Mapcontrol.cpp LoadMap)
     std::vector<NpcSpawn> npcs;
     std::vector<TileSpec> tiles;
+    std::vector<WarpSpec> warps;
 };
 
 struct WorldData {
