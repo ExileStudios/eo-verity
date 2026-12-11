@@ -5,6 +5,83 @@ EO Verity's version is the `VERSION` file at the top of the repository. The serv
 packages carry it in their names. Versions follow [Semantic Versioning](https://semver.org/): a new major version
 when an operator has to change something to upgrade (a configuration key, the database, the site's files).
 
+## 1.3.2
+
+Synchro, a new interface theme for the 0.3.29K web client in three variants; a web client that no longer freezes and
+then catches up; steadier native 0.3.29K clients; and opt-in fixes for more of the original's quirks. The 0.3.29K
+client now shows its version as 0.3.29V. Upgrading from 1.3.1 needs no changes to your files.
+
+- Changed: the 0.3.29K client now shows its version as 0.3.29V (the main menu's corner, the version chat line
+  and the start error's title), and keeps that label from now on. It still reports 0.3.29 to the server, so
+  every server that took it before still does.
+- Fixed: the web client no longer freezes and then catches up all at once. Two causes, both the web port's:
+  in a hidden page (a minimised or covered window, another tab), each pass of the game's loop could wait for the
+  browser's next timer, which runs once a minute after five minutes hidden, so the server's messages piled up
+  unread and the server closed the session for want of its keep-alive's answer; and a request for graphics that
+  never answered (a dead connection, or every connection to the site busy with the prefetch) held the whole game
+  until the browser gave up. Server messages now wake the game in a hidden page, every asset request is given up
+  and asked again after 8 s without progress, the game waits on assets at most 10 s at a time while connected,
+  and the background downloads leave connections free for the game's own.
+- Added: the web client shows "Network unstable, waiting for the server..." over the page while the server stays
+  silent or the graphics stop coming, and clears it once traffic flows again; the game's "Reconnecting" box takes
+  over when the connection drops. Each episode, and each stall of the game's loop over a second, is kept in the
+  browser (`verityStalls()` in the console) for a bug report.
+- Fixed: with modern drawing, the 0.3.29K client's amount box blinked its number while anyone walked in view:
+  the box asking how much gold to offer in a trade, or how many to drop, junk, deposit, buy or sell, looked
+  empty on most frames. The frames modern drawing adds between the game's own now draw the box's number, the
+  input box's text and the captcha's, as the game's frames do. Classic drawing and the 0.0.28 client were
+  never affected.
+- Fixed: the native 0.3.29K clients no longer risk closing when a speech balloon is drawn, such as an npc
+  talking. After drawing one, the original frees memory it never allocated. The original's own runtime and the
+  browser let that pass, but the 64-bit Linux client closed the first time an npc spoke. The 0.0.28 client
+  already had this fix.
+- Fixed: the 64-bit 0.3.29K desktop clients save hotkeys, macros and the inventory layout per character again, as
+  the original did, instead of sharing one set between every character and server. Your existing setup carries
+  over to each character the first time it loads. The browser client and the 0.0.28 client were not affected.
+- Fixed: a site option, `fixes.mapNameFull`, shows a map's name of 17 to 24 characters whole. A map file has 24
+  bytes for the name, but the original clients show at most 16 characters (0.0.28) or 23 (0.3.29K), so a
+  24-character name from today's map editors showed cut in "You entered" and the 0.0.28 location. Off as
+  shipped, on in the extended preset. Both clients.
+- Fixed: a site option, `fixes.actionTimerCountsDate`, lets a player whose page stayed open overnight walk the
+  next day. The client spaces its own actions by the time of day alone, and a last step before 8:50 PM made
+  every arrow key and click do nothing the next day until the clock passed that time, while chat still worked.
+  Reloading the page cleared it. Off as shipped, on in the extended preset. Both clients. The server's
+  `[game] action_timer_counts_date` fixes the server's side of the same quirk.
+- Added: `[game] action_timer_counts_date = on` lets a player who stayed in the game overnight walk. The server
+  spaces a player's actions by the time since the last one, and the original counts only the time of day: an
+  action the next day at an earlier time of day than the last reads as sooner than it, so every step, swing,
+  spell, turn and sit waits in the player's queue (the client shows the steps, and the server puts the player
+  back) until the clock passes the last action's time of day, when the queued ones all run at once. A step just
+  after midnight, after one just before it, does the same. With the switch on the date counts; on one day the
+  spacing is the original's. Off by default, as the original; on in `presets/0.3.29k-extended`
+  (docs/server/CONFIG.md, `[game]`).
+- Added: `[game] drop_stale_trades = on` keeps a player in the game when a trade agree, add or remove reaches the
+  server after the trade is over, for example an agree clicked just as the partner closes the window: the original
+  server drops the player's connection, and with the switch on it ignores the packet and closes the player's trade
+  window. A close from a former trade partner no longer ends the trade its partner has with someone else since. Off
+  by default, as the original; on in `presets/0.3.29k-extended` (docs/server/CONFIG.md, `[game]`).
+- Added: `[game] guild_create_all_members = on` makes every player who agreed to a new guild a member when the
+  founder makes it. The original takes in only one of them and leaves the others without a guild, to be
+  recruited one by one. Players who left the game before it is made, or are in a guild by then, are left out.
+  The cost and the other rules are the original's. Off by default, as the original; on in
+  `presets/0.3.29k-extended` (docs/server/CONFIG.md, `[game]`).
+- Added: four `[game]` keys to thin the npcs' ambient lines ("Krr!", "How may i help you?"), which on a busy
+  map can fill the chat: on the 0.0.28 world's crow map about 53 "Krr!" a minute. `npc_talk_scale` multiplies
+  every npc's talk rate (in percent), `npc_talk_map_gap_ms` sets the least time between two lines on one map,
+  `npc_talk_same_npc_gap_ms` the same for one kind of npc, so a flock does not repeat its line, and
+  `npc_talk_rate_override` sets single npcs' rates (`1:2, 145:20`). The defaults are the original's, as in
+  every preset (docs/server/CONFIG.md, `[game]`).
+- Added: a Theme setting in the 0.3.29K web client's gear menu, beside Drawing, for the game's own interface
+  themes, as the original's configuration tool allowed: Default, Ever Endless from the 0.3.29K release, and the
+  new Synchro in three variants, with every menu, panel, bar, button, scroll bar, icon, emote and title screen
+  drawn new. Synchro: Original is a near-black ground with single thin amber frames, hazard bands and a hex field
+  on the title; Synchro: Modern is frameless charcoal panels with faint white lines and gold accents; Synchro:
+  Mono is Modern in greys. The menus' character art keeps every line and shade, reshaded in each variant's
+  colours. Each keeps the original's layout, so every button and box still lines up. A change takes effect after
+  a reload, and your choice is kept in your browser. Operators: the asset step draws the three
+  Synchro themes on every 0.3.29K run; `verity-assets --version 0.3.29k --themes-only` adds them to an existing
+  assets folder.
+
 ## 1.3.1
 
 Smoother and steadier play in the browser on phones and PCs, fixes for server crashes found by auditing every place

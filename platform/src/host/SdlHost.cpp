@@ -213,9 +213,12 @@ EM_JS(void, ShowFrame, (const std::uint8_t* rgba, int width, int height, double 
 // timer is due). Input or a WebSocket message ends the wait early: from the start when `for_message` (the
 // application loop's wait for a message), otherwise only in the part past `ms` (a Sleep lasts at least what was asked).
 // The page's listeners call Module.verityWake (InstallWakeListeners); the wake after an animation frame is posted, so
-// the display paints before the program runs again.
+// the display paints before the program runs again. Each wait notes when it began (Module.verityLoopWaitAt): a pass
+// of the application loop runs from one wait to the next (the asset store's time for a pass, the stall recorder;
+// verity-loader.js).
 EM_ASYNC_JS(void, WaitForWake, (double ms, int for_message, double idle_ms), {
     const kFrameWaitMs = 50;
+    Module.verityLoopWaitAt = performance.now();
     await new Promise((resolve) => {
         let timer = 0;
         let refresh = 0;
@@ -251,9 +254,27 @@ EM_ASYNC_JS(void, WaitForWake, (double ms, int for_message, double idle_ms), {
 });
 
 // One more turn of the page's event loop: the timers already due run first (setTimeout keeps their order), and with
-// them the input they deliver.
+// them the input they deliver. Input or a WebSocket message ends it too (Module.verityWake), and a hidden page takes
+// none: there the browser runs a page's timers at most once a second, and after five minutes hidden once a minute
+// (Chrome's intensive wake-up throttling), and every wait of a hidden page ends late, by its timer. A turn only that
+// timer could end held the messages the page received meanwhile away from the game for up to a minute at a time: the
+// keep-alive went unanswered and the server closed the session, and the page shown again took the backlog all at once
+// (the author on eshost, Dec 8 2026: everything around him stopped, then caught up).
 EM_ASYNC_JS(void, YieldToPage, (), {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (typeof document !== "undefined" && document.hidden)
+        return;
+    await new Promise((resolve) => {
+        let timer = 0;
+        const wake = () => {
+            clearTimeout(timer);
+            if (Module.verityWake === wake)
+                Module.verityWake = null;
+            resolve();
+        };
+        wake.verityYield = true; // not a wait for a message (tests/e2e/lib/freeze.mjs)
+        Module.verityWake = wake;
+        timer = setTimeout(wake, 0);
+    });
 });
 
 // Input wakes the loop after the browser has handed the event to SDL (a message posted from the listener runs as

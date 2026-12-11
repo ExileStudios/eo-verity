@@ -2,6 +2,7 @@
 // by side), run on stand-in data for 0.3.29K; and its command line. The packages' own checks are verity-release's
 // (tools/release/tests).
 #include "Fixtures.h"
+#include "Skin.h"
 #include "SoundFont.h"
 
 #include "verity/tools/Process.h"
@@ -66,6 +67,7 @@ TEST(ToolsPackageTest, Version0329kRunsFromThePackage)
     Folder root;
     const fs::path program = Package(root);
     StandInData(root);
+    root.write("data-0.0.28/gfx/gfx001.egf", test::Library(test::BitmapTree({{101, Dib(2, 2, 3)}})));
     const std::string added = Dib(1, 1, 9);
     root.write("Endless03X-K/gfx-update/002-00170.bmp", test::Bmp(added));
     root.write("Endless03X-K/gfx/gfx026.egf", test::Library(test::BitmapTree({{101, Dib(1, 1, 2)}})));
@@ -92,6 +94,15 @@ TEST(ToolsPackageTest, Version0329kRunsFromThePackage)
     EXPECT_EQ(root.read("assets-0.3.29k/verity/fonts/Arial-7.eofont"), "EOFN arial 7");
     EXPECT_TRUE(root.has("assets-0.3.29k/verity/manifest.json"));
     EXPECT_FALSE(root.has("assets-0.3.29k/verity/startup")); // no 0.3.29K start-up list beside the program
+    // Synchro, made from the updated libraries (Skin.h)
+    EXPECT_NE(done.output.find("themes: Synchro (Original, Modern, Mono), 9 bitmaps drawn"), std::string::npos)
+        << done.output;
+    EXPECT_EQ(root.read("assets-0.3.29k/gfx/themes/synchro002.egf"),
+              SynchroLibrary(root.read("assets-0.3.29k/gfx/gfx002.egf"), 2));
+    for (const char* file : {"synchro000.ini", "synchromodern000.ini", "synchromodern002.egf", "synchromono000.ini",
+                             "synchromono001.egf"}) {
+        EXPECT_TRUE(root.has(std::string("assets-0.3.29k/gfx/themes/") + file)) << file;
+    }
 }
 
 TEST(ToolsPackageTest, The0028StepWithASiteServer)

@@ -62,6 +62,12 @@
   #update button { font: inherit; padding: 4px 10px; background: #333; color: #ddd; border: 1px solid #666;
                    border-radius: 4px; cursor: pointer; flex: none; }
   #update button:focus-visible { outline: 2px solid #f0d890; outline-offset: 1px; }
+  /* The network watch's note (verity-loader.js, netWatch): the same bar, lower, never taking a click. */
+  #network { position: fixed; top: calc(48px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+             z-index: 19; box-sizing: border-box; max-width: calc(100% - 32px); padding: 6px 12px; background: #222;
+             color: #f0d890; border: 1px solid #666; border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+             font: 13px/1.3 sans-serif; pointer-events: none; white-space: nowrap; }
+  #network[hidden] { display: none; }
   #overlay.compact button { font-size: 10px; padding: 3px 5px; }
   /* The touch controls (verity-controls.js) in the bands beside or below the picture, styled as the game's own
      buttons: a bevelled brown face in the frame's colours (sampled from the game's panels: face #9c7339, light edge

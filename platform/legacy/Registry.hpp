@@ -3,7 +3,8 @@
 // The registry is the platform's persistent key store (browser storage on the web, a file natively), with the
 // Delphi 5 Registry.pas rules kept: the constructor opens (creating) its key under RootKey; changing RootKey to a
 // different root closes the open key; a section of "" means the open key itself; integers are REG_DWORD values
-// and ReadInteger returns the default for a missing value.
+// and ReadInteger returns the default for a missing value. Roots compare by their 32 bits, as on the 32-bit Windows
+// the clients were built for, so a root written as a negative int ((void *)-2147483647) is HKEY_CURRENT_USER.
 #pragma once
 #include <vcl.h> // the VCL core and Win32 names every unit had before this header
 

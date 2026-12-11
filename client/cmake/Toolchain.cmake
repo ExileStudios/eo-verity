@@ -156,10 +156,15 @@ function(verity_client_target_options target)
 endfunction()
 
 # The ported game units: kept as the original wrote them, so they get the shared legacy warning set
-# (cmake/VerityWarnings.cmake: each silenced warning listed with its reason; warnings are not errors).
+# (cmake/VerityWarnings.cmake: each silenced warning listed with its reason). The native Windows build (clang-cl,
+# i686) compiles them with no warning left, so there a warning is an error; the 64-bit builds keep the pointer-cast
+# warnings below on purpose, as a review list.
 function(verity_client_legacy_options target)
     verity_client_base_options(${target})
     verity_legacy_warnings(${target})
+    if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+        target_compile_options(${target} PRIVATE /WX)
+    endif()
     # The client's own additions to the shared set, each a construct BCB5 accepted that the client's units use:
     # - address-of-temporary: `BltFast(x, y, s, &GetRect(...), f)` passes the address of a returned TRect; the
     #   temporary lives until the end of the full expression, so the call reads a valid rectangle (SEMANTICS.md #22).

@@ -22,7 +22,8 @@
 //          Alt+Digit1 or Control+KeyV: the modifiers down first, the key held while they are)
 //        | paste:text (puts text on the browser's clipboard, then a real Ctrl+V from the keyboard, held across polls)
 //        | paste-refused:text (the same, with the page's clipboard permission taken back before the Ctrl+V)
-//        | wait:ms | shot:name (the game's own 640 x 480 frame, as it drew it)
+//        | wait:ms | shot:name (the game's own 640 x 480 frame, as it drew it) | pageshot:name (the whole page: the
+//          game as shown, and the page around it, as mobile.mjs's)
 //        | look:name@x,y,w,h (keeps that rectangle of the game's frame under the name; test builds)
 //        | differs:name[@pixels] (fails unless at least 1, or that many, pixels of the named rectangle changed since
 //          it was kept; then keeps it as it is now) | same:name (fails if any pixel of it changed)
@@ -588,6 +589,8 @@ export async function runSession({ repo, root, outDir, name, steps, overrides = 
         await page.waitForTimeout(Number(value));
       } else if (kind === 'shot') {
         await saveFrame(page, join(outDir, `${name}-${value}.png`));
+      } else if (kind === 'pageshot') {
+        await page.screenshot({ path: join(outDir, `${name}-page-${value}.png`) });
       } else if (kind === 'look') {
         const [label, rect] = value.split('@');
         const box = rect.split(',').map(Number);

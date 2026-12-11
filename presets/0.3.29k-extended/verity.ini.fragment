@@ -36,3 +36,12 @@ view_edge_updates = on
 ; The kill that levels a player up also counts toward a quest's kill step, as every other kill does; the original
 ; never counts it (on/off; docs/server/CONFIG.md, [game]). It adds to the [game] section above, whose clients stay.
 count_levelup_kills = on
+; A trade agree, add or remove that arrives after the trade is over closes the player's trade window, not the
+; connection; the original drops the player (on/off; docs/server/CONFIG.md, [game]).
+drop_stale_trades = on
+; The time since a player's last action counts the date, so a player idle since the day before can walk at once;
+; the original holds every action back until the clock passes yesterday's time (on/off; docs/server/CONFIG.md).
+action_timer_counts_date = on
+; A guild being made takes in every player who agreed to it; the original takes in only one of them (on/off;
+; docs/server/CONFIG.md, [game]).
+guild_create_all_members = on

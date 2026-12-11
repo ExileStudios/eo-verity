@@ -9,6 +9,7 @@
 #include "Mysqlthread.h"
 #include "Packets.h"
 #include "Playercommand.h"
+#include "PortNpcTalk.h"
 #include "PortResume.h"
 #include "PortVersions.h"
 #include "app/MainFormLoader.h"
@@ -299,6 +300,10 @@ World::World(const Options& options) : loop_(std::make_unique<Loop>())
     port::SetIgnoreWarpLevels(options.ignoreWarpLevels);
     port::SetCountLevelUpKills(options.countLevelUpKills);
     port::SetRestoreHpOnRespawn(options.restoreHpOnRespawn);
+    port::SetDropStaleTrades(options.dropStaleTrades);
+    port::SetActionTimerCountsDate(options.actionTimerCountsDate);
+    port::SetGuildCreateAllMembers(options.guildCreateAllMembers);
+    port::SetNpcTalkSettings(options.npcTalk);
     port::SetServedClients(options.clients);
     port::SetV03Settings(options.v03);
     port::SetResumeService(nullptr);

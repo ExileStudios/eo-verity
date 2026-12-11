@@ -123,6 +123,10 @@ void expectSameSettings(const verity::app::Settings& file, const verity::app::Se
     EXPECT_EQ(file.ignoreWarpLevels, defaults.ignoreWarpLevels);
     EXPECT_EQ(file.countLevelUpKills, defaults.countLevelUpKills);
     EXPECT_EQ(file.restoreHpOnRespawn, defaults.restoreHpOnRespawn);
+    EXPECT_EQ(file.dropStaleTrades, defaults.dropStaleTrades);
+    EXPECT_EQ(file.actionTimerCountsDate, defaults.actionTimerCountsDate);
+    EXPECT_EQ(file.guildCreateAllMembers, defaults.guildCreateAllMembers);
+    EXPECT_TRUE(file.npcTalk == defaults.npcTalk);
     EXPECT_EQ(file.v03, defaults.v03);
     EXPECT_TRUE(file.sln == defaults.sln); // [sln]: off, and every key at its default
 }
@@ -182,8 +186,9 @@ TEST_F(SettingsFile, The0329kPresetFragmentServesThe03Client)
 }
 
 // The 0.3.29K extended preset's fragment is the 0.3.29K preset's settings, every key the same, but for
-// show_others_tp = on (A-V03-TPOTHERS), activity_log = on (A-ACTIVITY), view_edge_updates = on (A-VIEWEDGE) and
-// count_levelup_kills = on (A-LEVELUPKILL).
+// show_others_tp = on (A-V03-TPOTHERS), activity_log = on (A-ACTIVITY), view_edge_updates = on (A-VIEWEDGE),
+// count_levelup_kills = on (A-LEVELUPKILL), drop_stale_trades = on (A-TRADESTALE), action_timer_counts_date = on
+// (A-ACTIONDATE) and guild_create_all_members = on (A-GUILDCREATE).
 TEST_F(SettingsFile, The0329kExtendedPresetFragmentAddsItsKeys)
 {
     const std::filesystem::path presets(VERITY_PRESETS_DIR);
@@ -194,10 +199,16 @@ TEST_F(SettingsFile, The0329kExtendedPresetFragmentAddsItsKeys)
     EXPECT_FALSE(expected.activityLog);
     EXPECT_FALSE(expected.viewEdgeUpdates);
     EXPECT_FALSE(expected.countLevelUpKills);
+    EXPECT_FALSE(expected.dropStaleTrades);
+    EXPECT_FALSE(expected.actionTimerCountsDate);
+    EXPECT_FALSE(expected.guildCreateAllMembers);
     expected.v03.showOthersTp = true;
     expected.activityLog = true;
     expected.viewEdgeUpdates = true;
     expected.countLevelUpKills = true;
+    expected.dropStaleTrades = true;
+    expected.actionTimerCountsDate = true;
+    expected.guildCreateAllMembers = true;
     expectSameSettings(load(fragment), expected);
 }
 
@@ -333,6 +344,98 @@ TEST_F(SettingsFile, RestoreHpOnRespawn)
     EXPECT_TRUE(load("", {{"VERITY_GAME_RESTORE_HP_ON_RESPAWN", "on"}}).restoreHpOnRespawn);
     EXPECT_EQ(error("[game]\nrestore_hp_on_respawn = some\n"), path_.string() + ":2: expected on or off, got 'some'");
     // The example file and the three presets' fragments leave it off: expectSameSettings compares it in their tests.
+}
+
+// [game] drop_stale_trades (A-TRADESTALE): off by default and in the example file: a trade packet after its trade is
+// over closes the connection, as in the original. On in presets/0.3.29k-extended (eshost's) alone.
+TEST_F(SettingsFile, DropStaleTrades)
+{
+    EXPECT_FALSE(verity::app::Settings{}.dropStaleTrades);
+    EXPECT_FALSE(load("[game]\nclients = 0.3.29\n").dropStaleTrades);
+    EXPECT_TRUE(load("[game]\ndrop_stale_trades = on\n").dropStaleTrades);
+    EXPECT_FALSE(load("[game]\ndrop_stale_trades = off\n").dropStaleTrades);
+    EXPECT_TRUE(load("[game]\ndrop_stale_trades = 1\n").dropStaleTrades);
+    EXPECT_TRUE(load("", {{"VERITY_GAME_DROP_STALE_TRADES", "on"}}).dropStaleTrades);
+    EXPECT_EQ(error("[game]\ndrop_stale_trades = some\n"), path_.string() + ":2: expected on or off, got 'some'");
+}
+
+// drop_stale_trades in the shipped files: on in presets/0.3.29k-extended, the preset eshost runs (the author's
+// decision, Dec 6 2026); off in the example file and the 0.0.28 and 0.3.29k presets, the original's behaviour.
+TEST_F(SettingsFile, DropStaleTradesOnInTheExtendedPresetAlone)
+{
+    const std::filesystem::path presets(VERITY_PRESETS_DIR);
+    EXPECT_FALSE(verity::app::LoadSettings(VERITY_EXAMPLE_INI, {}).dropStaleTrades);
+    EXPECT_FALSE(load(readText(presets / "0.0.28/verity.ini.fragment")).dropStaleTrades);
+    EXPECT_FALSE(load(readText(presets / "0.3.29k/verity.ini.fragment")).dropStaleTrades);
+    EXPECT_TRUE(load(readText(presets / "0.3.29k-extended/verity.ini.fragment")).dropStaleTrades);
+}
+
+// [game] action_timer_counts_date (A-ACTIONDATE): off by default and in the example file: the gap since a player's
+// last action is the times of day alone, as in the original. On in presets/0.3.29k-extended (eshost's) alone.
+TEST_F(SettingsFile, ActionTimerCountsDate)
+{
+    EXPECT_FALSE(verity::app::Settings{}.actionTimerCountsDate);
+    EXPECT_FALSE(load("[game]\nclients = 0.3.29\n").actionTimerCountsDate);
+    EXPECT_TRUE(load("[game]\naction_timer_counts_date = on\n").actionTimerCountsDate);
+    EXPECT_FALSE(load("[game]\naction_timer_counts_date = off\n").actionTimerCountsDate);
+    EXPECT_TRUE(load("", {{"VERITY_GAME_ACTION_TIMER_COUNTS_DATE", "on"}}).actionTimerCountsDate);
+    EXPECT_EQ(error("[game]\naction_timer_counts_date = some\n"),
+              path_.string() + ":2: expected on or off, got 'some'");
+    const std::filesystem::path presets(VERITY_PRESETS_DIR);
+    EXPECT_FALSE(verity::app::LoadSettings(VERITY_EXAMPLE_INI, {}).actionTimerCountsDate);
+    EXPECT_FALSE(load(readText(presets / "0.0.28/verity.ini.fragment")).actionTimerCountsDate);
+    EXPECT_FALSE(load(readText(presets / "0.3.29k/verity.ini.fragment")).actionTimerCountsDate);
+    EXPECT_TRUE(load(readText(presets / "0.3.29k-extended/verity.ini.fragment")).actionTimerCountsDate);
+}
+
+// [game] guild_create_all_members (A-GUILDCREATE): off by default and in the example file: a new guild takes in one
+// of the players who agreed, as in the original. On in presets/0.3.29k-extended (eshost's) alone.
+TEST_F(SettingsFile, GuildCreateAllMembers)
+{
+    EXPECT_FALSE(verity::app::Settings{}.guildCreateAllMembers);
+    EXPECT_FALSE(load("[game]\nclients = 0.3.29\n").guildCreateAllMembers);
+    EXPECT_TRUE(load("[game]\nguild_create_all_members = on\n").guildCreateAllMembers);
+    EXPECT_FALSE(load("[game]\nguild_create_all_members = off\n").guildCreateAllMembers);
+    EXPECT_TRUE(load("", {{"VERITY_GAME_GUILD_CREATE_ALL_MEMBERS", "on"}}).guildCreateAllMembers);
+    EXPECT_EQ(error("[game]\nguild_create_all_members = some\n"),
+              path_.string() + ":2: expected on or off, got 'some'");
+    const std::filesystem::path presets(VERITY_PRESETS_DIR);
+    EXPECT_FALSE(verity::app::LoadSettings(VERITY_EXAMPLE_INI, {}).guildCreateAllMembers);
+    EXPECT_FALSE(load(readText(presets / "0.0.28/verity.ini.fragment")).guildCreateAllMembers);
+    EXPECT_FALSE(load(readText(presets / "0.3.29k/verity.ini.fragment")).guildCreateAllMembers);
+    EXPECT_TRUE(load(readText(presets / "0.3.29k-extended/verity.ini.fragment")).guildCreateAllMembers);
+}
+
+// [game] npc_talk_scale, npc_talk_map_gap_ms, npc_talk_same_npc_gap_ms, npc_talk_rate_override (A-NPCTALK): the
+// original's rolls by default, in the example file and in every preset; each key read, its range and its messages.
+TEST_F(SettingsFile, NpcTalk)
+{
+    EXPECT_TRUE(verity::app::Settings{}.npcTalk.Original());
+    const auto s = load("[game]\nnpc_talk_scale = 25\nnpc_talk_map_gap_ms = 30000\nnpc_talk_same_npc_gap_ms = "
+                        "120000\nnpc_talk_rate_override = 1:2, 145 : 20\n");
+    EXPECT_EQ(s.npcTalk.scalePercent, 25);
+    EXPECT_EQ(s.npcTalk.mapGapMs, 30000);
+    EXPECT_EQ(s.npcTalk.sameNpcGapMs, 120000);
+    EXPECT_EQ(s.npcTalk.rateOverrides, (std::map<int, int>{{1, 2}, {145, 20}}));
+    EXPECT_FALSE(s.npcTalk.Original());
+    EXPECT_TRUE(load("[game]\nnpc_talk_scale = 100\nnpc_talk_map_gap_ms = 0\nnpc_talk_same_npc_gap_ms = 0\n"
+                     "npc_talk_rate_override =\n")
+                    .npcTalk.Original());
+    EXPECT_EQ(load("", {{"VERITY_GAME_NPC_TALK_SCALE", "0"}}).npcTalk.scalePercent, 0);
+    EXPECT_EQ(error("[game]\nnpc_talk_scale = 1001\n"),
+              path_.string() +
+                  ":2: npc_talk_scale must be from 0 to 1000 (percent of each npc's talk rate), got '1001'");
+    EXPECT_EQ(error("[game]\nnpc_talk_map_gap_ms = -5\n"),
+              path_.string() + ":2: npc_talk_map_gap_ms must be a whole number, got '-5'");
+    EXPECT_EQ(error("[game]\nnpc_talk_same_npc_gap_ms = 3600001\n"),
+              path_.string() + ":2: npc_talk_same_npc_gap_ms must be from 0 to 3600000 (milliseconds), got '3600001'");
+    EXPECT_EQ(error("[game]\nnpc_talk_rate_override = 1:101\n"),
+              path_.string() + ":2: npc_talk_rate_override: '1:101': the rate must be a percent, 0 to 100");
+    const std::filesystem::path presets(VERITY_PRESETS_DIR);
+    EXPECT_TRUE(verity::app::LoadSettings(VERITY_EXAMPLE_INI, {}).npcTalk.Original());
+    EXPECT_TRUE(load(readText(presets / "0.0.28/verity.ini.fragment")).npcTalk.Original());
+    EXPECT_TRUE(load(readText(presets / "0.3.29k/verity.ini.fragment")).npcTalk.Original());
+    EXPECT_TRUE(load(readText(presets / "0.3.29k-extended/verity.ini.fragment")).npcTalk.Original());
 }
 
 // [server] activity_log (A-ACTIVITY): off by default, so a drop-in's console stays as it was.

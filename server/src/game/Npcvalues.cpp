@@ -242,7 +242,7 @@ String NpcValues::RollTalk(int enf_id)
             if (count > 0)
             {
                 roll = random(100);
-                if (record_list[enf_id - 1].talk_rate > roll)
+                if (verity::port::NpcTalkRate(enf_id, record_list[enf_id - 1].talk_rate) > roll) // A-NPCTALK
                 {
                     roll = random(count);
                     result = record_list[enf_id - 1].talk_lines[roll];

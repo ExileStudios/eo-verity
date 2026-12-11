@@ -45,9 +45,9 @@
       playerChoice: { ...oneOf(true, false), shipped: true },
     },
     fixes: {
-      // The clients' opt-in fixes (client/adapt/Fixes.h; docs/client/ADAPTATIONS.md, A030-A034, A042 and A043), each off
-      // as shipped: off plays as the original did, its faults included. All but systemTabWrap and
-      // warpClosesQuestDialog are 0.3.29K's: the 0.0.28 client ignores them. npcBalloonQueue: an npc speaking while its balloon shows no longer ends in a fault (our
+      // The clients' opt-in fixes (client/adapt/Fixes.h; docs/client/ADAPTATIONS.md, A030-A034, A042-A044), each off
+      // as shipped: off plays as the original did, its faults included. All but systemTabWrap,
+      // warpClosesQuestDialog, actionTimerCountsDate and mapNameFull are 0.3.29K's: the 0.0.28 client ignores them. npcBalloonQueue: an npc speaking while its balloon shows no longer ends in a fault (our
       // 0.3.29L).
       npcBalloonQueue: { ...oneOf(true, false), shipped: false },
       // spellPopupGuard: a discover spell at an npc missing from the npc file shows no popup instead of a fault
@@ -67,6 +67,12 @@
       // warpClosesQuestDialog: a quest dialog open when a warp is accepted closes, as the shop and bank do, so a
       // later click on its link can no longer drop the connection (the idle warp beside a quest npc; both clients).
       warpClosesQuestDialog: { ...oneOf(true, false), shipped: false },
+      // actionTimerCountsDate: the action timer counts the date, so a page left open overnight walks the next day
+      // instead of refusing every step until the clock passes the last one's time of day (both clients).
+      actionTimerCountsDate: { ...oneOf(true, false), shipped: false },
+      // mapNameFull: a map's name is read from all 24 bytes of its file's name field, so a name of 17 to 24
+      // characters shows whole instead of cut to 16 (0.0.28) or 23 (0.3.29K) (a tester's report; both clients).
+      mapNameFull: { ...oneOf(true, false), shipped: false },
     },
     server: {
       // The path of the game server's WebSocket, after setup.ini's Host= and Port=: "/" for a server reached

@@ -6,6 +6,13 @@
 // (client/adapt/DrawRate.cpp). The game itself runs the same in both. The site decides the default (Modern as shipped)
 // and whether players may choose (verity-site.json, verity-site.js): with a choice, the player's own, kept in this
 // browser only, wins over the site's default; without one, the item is gone and every player draws at the default.
+//
+// "Theme": the game's interface theme, for a client that has them (0.3.29K's skins: the site's gfx/themes/, such as
+// the release's Ever Endless and the asset step's Synchro: Original, Modern and Mono; verity-loader.js
+// publishSkins), kept in this browser (THEME_KEY), one tap stepping from Default (the game's own interface) through
+// the site's. The theme goes into setup.ini as ThemeFile=, as the original's configuration tool wrote it, and like
+// the original the game reads it when it starts, so a change in game takes a reload ("Reload to apply the theme").
+// The page itself keeps its look. A client without themes (0.0.28) has no such item.
 'use strict';
 
 (function () {
@@ -59,12 +66,80 @@
   // Until the site's settings are read (a small file, long before the game draws), the shipped default.
   setRate(savedRate() ?? window.veritySiteShipped.drawing.default);
 
-  let items = [rateItem];
+  const THEME_KEY = 'verity-theme';
+  const SKIN_PREFIX = 'skin:';
+  const DEFAULT_THEME = { id: 'default', name: 'Default', skin: 'default' };
+  let skins = window.verityClientSkins ?? [];
+  // The game's interface theme written into setup.ini as the game started (setupIni); undefined before.
+  let startedSkin;
+  const titleCase = (text) => text.replace(/(^|\s)(\S)/g, (_, space, letter) => space + letter.toUpperCase());
+  function themes() {
+    return [DEFAULT_THEME, ...skins.map((skin) => ({ id: SKIN_PREFIX + skin.file, name: titleCase(skin.name),
+      skin: skin.file }))];
+  }
+  // The chosen theme's id: the kept one, then the player's pick (kept when the browser lets it); null for none.
+  let chosenId = null;
+  try {
+    chosenId = localStorage.getItem(THEME_KEY);
+  } catch {
+    // No storage here: nothing was kept.
+  }
+  // The chosen theme; Default when none was chosen, or the kept one is not this site's.
+  function currentTheme() {
+    return themes().find((theme) => theme.id === chosenId) ?? DEFAULT_THEME;
+  }
+  const themeItem = window.verityOverlay.add('', () => {
+    const list = themes();
+    const at = list.findIndex((theme) => theme.id === currentTheme().id);
+    const next = list[(at + 1) % list.length];
+    chosenId = next.id;
+    try {
+      localStorage.setItem(THEME_KEY, next.id);
+    } catch {
+      // Not kept: the choice lasts until the page closes.
+    }
+    showTheme(next);
+  });
+  themeItem.title = 'The game\'s interface theme, read as the game starts';
+  const reloadItem = window.verityOverlay.add('Reload to apply the theme', () => location.reload());
+  reloadItem.title = 'The game reads its interface theme when it starts';
+  function showTheme(theme = currentTheme()) {
+    themeItem.textContent = `Theme: ${theme.name}`;
+    themeItem.dataset.theme = theme.id;
+    reloadItem.dataset.pending = startedSkin !== undefined && theme.skin !== startedSkin ? 'true' : 'false';
+    showItems();
+  }
+  window.addEventListener('verity-client-skins', (event) => {
+    skins = event.detail.skins;
+    showTheme();
+  });
+  // For the loader (verity-loader.js linkPersistentConfig), for a client that reads themes: the theme's setup.ini
+  // line. Nothing when the player never chose one, so the site's own setup.ini decides.
+  window.verityTheme = {
+    setupIni() {
+      startedSkin = currentTheme().skin;
+      showTheme();
+      return chosenId === null ? {} : { ThemeFile: startedSkin };
+    },
+  };
+
+  // The items the gear holds: the rate while the site lets players choose it, the theme while the site has themes.
+  let rateAllowed = true;
+  const isOpen = () => gear.getAttribute('aria-expanded') === 'true';
+  function showItems() {
+    const open = isOpen();
+    rateItem.hidden = !open || !rateAllowed;
+    themeItem.hidden = !open || skins.length === 0;
+    reloadItem.hidden = !open || reloadItem.dataset.pending !== 'true';
+    // A gear with nothing in it would open nothing.
+    gear.hidden = !rateAllowed && skins.length === 0;
+  }
   function setOpen(open) {
     gear.setAttribute('aria-expanded', open ? 'true' : 'false');
-    for (const item of items) item.hidden = !open;
+    showItems();
   }
   setOpen(false);
+  showTheme();
 
   window.veritySite.then((site) => {
     const { default: siteRate, playerChoice } = site.drawing;
@@ -73,10 +148,8 @@
       return;
     }
     setRate(siteRate);
-    items = items.filter((item) => item !== rateItem);
-    rateItem.hidden = true;
-    // A gear with nothing in it would open nothing.
-    gear.hidden = items.length === 0;
+    rateAllowed = false;
+    showItems();
   });
 
   // 0.3.29K's window menu (Size, Widget, Minimap, Game). K builds it into the title bar's system menu, which a page

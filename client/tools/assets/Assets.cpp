@@ -3,6 +3,7 @@
 #include "Compress.h"
 #include "Egf.h"
 #include "Files.h"
+#include "Skin.h"
 
 #include "verity/tools/Fingerprint.h"
 #include "verity/tools/Json.h"
@@ -375,6 +376,12 @@ void AssetStep::ApplyUpdate(const fs::path& update)
     const std::size_t patched = PatchLibraries(assets_ / "gfx", UpdatesIn(update / kUpdateBitmaps));
     say_("update: " + std::to_string(copied) + " files copied, " + std::to_string(patched) +
          " bitmaps written into the libraries");
+}
+
+void AssetStep::WriteThemes()
+{
+    const std::size_t drawn = WriteSynchro(assets_ / "gfx");
+    say_("themes: Synchro (Original, Modern, Mono), " + std::to_string(drawn) + " bitmaps drawn");
 }
 
 void AssetStep::ApplyOverlay(const fs::path& overlay)

@@ -1,8 +1,9 @@
 // Unit test of the site's settings (client/web/verity-site.js: verity-site.json checked option by option) and the
 // corner bar's gear (client/web/verity-settings.js: the drawing rate, the player's own choice against the site's
-// default and lock, the storage key's move from the eoweb name, and 0.3.29K's window menu). Each script runs in a node
-// vm with a stub page: a fetch that answers what the test says, a localStorage, and a corner bar whose buttons the
-// test reads and presses. Values from the vm are compared as JSON copies (another realm's objects fail deepEqual).
+// default and lock, the storage key's move from the eoweb name, the theme, and 0.3.29K's window menu). Each script
+// runs in a node vm with a stub page: a fetch that answers what the test says, a localStorage, and a corner bar whose
+// buttons the test reads and presses. Values from the vm are compared as JSON copies (another realm's objects fail
+// deepEqual).
 // Run: node --test tests/e2e/unit/site-settings.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ const SETTINGS_SOURCE = readFileSync(resolve(WEB, 'verity-settings.js'), 'utf8')
 const SHIPPED_FILE = JSON.parse(readFileSync(resolve(WEB, 'verity-site.json'), 'utf8'));
 const NO_FIXES = { npcBalloonQueue: false, spellPopupGuard: false, discoverSpellTarget: false,
   fkeySpellFallback: false, spellIconUntilCast: false, systemTabWrap: false,
-  warpClosesQuestDialog: false };
+  warpClosesQuestDialog: false, actionTimerCountsDate: false, mapNameFull: false };
 const SHIPPED = { client: { version: '0.0.28' }, drawing: { default: 'modern', playerChoice: true },
   fixes: NO_FIXES, server: { path: '/' } };
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -59,7 +60,8 @@ test('the shipped verity-site.json reads as the shipped settings, with no warnin
 test('every valid value is taken', async () => {
   const file = { client: { version: '0.3.29k' }, drawing: { default: 'classic', playerChoice: false },
     fixes: { npcBalloonQueue: true, spellPopupGuard: true, discoverSpellTarget: true, fkeySpellFallback: true,
-      spellIconUntilCast: true, systemTabWrap: true, warpClosesQuestDialog: true },
+      spellIconUntilCast: true, systemTabWrap: true, warpClosesQuestDialog: true, actionTimerCountsDate: true,
+      mapNameFull: true },
     server: { path: '/game/' } };
   const site = await siteOf(file);
   assert.deepEqual(site.settings, file);
@@ -139,7 +141,20 @@ function settingsPage(stored, site = SHIPPED) {
   };
   let settle;
   const siteRead = new Promise((done) => { settle = done; });
+  const listeners = new Map();
+  const root = { dataset: {} };
+  const themeColour = { content: '#0B1230' };
+  let reloads = 0;
   const context = {
+    addEventListener(type, listener) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(listener);
+    },
+    document: {
+      documentElement: root,
+      querySelector: (selector) => (selector === 'meta[name="theme-color"]' ? themeColour : null),
+    },
+    location: { reload: () => { reloads += 1; } },
     indexedDB: { deleteDatabase: (name) => deleted.push(name) },
     localStorage: storage,
     setInterval: (run) => intervals.push(run),
@@ -165,9 +180,14 @@ function settingsPage(stored, site = SHIPPED) {
   context.window = context;
   vm.createContext(context);
   vm.runInContext(SETTINGS_SOURCE, context);
-  const [gear, rate] = buttons;
+  const [gear, rate, theme, reload] = buttons;
   return {
-    context, gear, rate, buttons, deleted,
+    context, gear, rate, theme, reload, buttons, deleted, root, themeColour,
+    reloads: () => reloads,
+    // The loader's report of the site's game interface themes (verity-loader.js publishSkins).
+    skins(skins) {
+      for (const listener of listeners.get('verity-client-skins') ?? []) listener({ detail: { skins } });
+    },
     stored: () => (store ? Object.fromEntries(store) : null),
     async settle() {
       settle(copy(site));
@@ -203,6 +223,11 @@ test('a site that locks the rate draws at its default whatever was kept, and has
   assert.equal(page.context.Module.verityDrawRate, 'modern');
   assert.equal(page.rate.hidden, true);
   assert.equal(page.gear.hidden, true);
+  page.skins([{ file: 'synchro000.ini', name: 'Synchro: Original' }]); // a site with themes: the gear holds the theme
+  assert.equal(page.gear.hidden, false);
+  page.gear.press();
+  assert.equal(page.rate.hidden, true);
+  assert.equal(page.theme.hidden, false);
   assert.deepEqual(page.stored(), { 'verity-draw-rate': 'classic' }); // the choice stays for when the site unlocks
 });
 
@@ -249,8 +274,9 @@ test('a kept value that is no rate is ignored; storage that throws leaves the si
 test("0.3.29K's window menu: a corner button once the program hands over its table, a submenu at a time", async () => {
   const page = settingsPage({});
   await page.settle();
-  const menu = page.buttons[2];
+  const menu = page.buttons[4];
   assert.equal(menu.textContent, '☰');
+  const base = 5; // the menu's items come after the gear, the rate, the theme, the theme's reload and the menu button
   page.tick();
   assert.equal(menu.hidden, true); // 0.0.28: no table, no button
   page.context.Module.veritySystemMenu = JSON.stringify([
@@ -264,13 +290,13 @@ test("0.3.29K's window menu: a corner button once the program hands over its tab
   assert.equal(menu.hidden, false);
   menu.press();
   assert.equal(menu.getAttribute('aria-expanded'), 'true');
-  const heads = page.buttons.slice(3).map((button) => button.textContent);
+  const heads = page.buttons.slice(base).map((button) => button.textContent);
   assert.deepEqual(heads, ['Size ▸', 'Game ▸']);
-  page.buttons[4].press(); // Game
-  assert.deepEqual(page.buttons.slice(3).map((button) => button.textContent),
+  page.buttons[base + 1].press(); // Game
+  assert.deepEqual(page.buttons.slice(base).map((button) => button.textContent),
     ['Size ▸', 'Game ▾', '✓ Drop bars', 'Refresh (F12)']);
-  page.buttons[3].press(); // Size: Game closes
-  const items = page.buttons.slice(3);
+  page.buttons[base].press(); // Size: Game closes
+  const items = page.buttons.slice(base);
   assert.deepEqual(items.map((button) => button.textContent),
     ['Size ▾', 'Scale: 1x', '● Scale: 2x', 'Game ▸']);
   assert.equal(items[2].getAttribute('role'), 'menuitemradio');
@@ -279,5 +305,68 @@ test("0.3.29K's window menu: a corner button once the program hands over its tab
   items[2].press();
   assert.deepEqual(Array.from(page.context.Module.veritySystemCommands), [170, 171]);
   menu.press();
-  assert.equal(page.buttons.length, 3); // closed: only the gear, the rate and the menu button
+  assert.equal(page.buttons.length, base); // closed: only the bar's own buttons
+});
+
+test('a client without interface themes (0.0.28) has no theme item and never touches setup.ini', async () => {
+  const page = settingsPage({ 'verity-theme': 'skin:synchro000.ini' });
+  await page.settle();
+  page.gear.press();
+  assert.deepEqual(page.shown(), ['⚙', 'Drawing: Modern (smooth)']);
+  assert.equal(page.theme.textContent, 'Theme: Default'); // the kept theme is not this site's
+  assert.equal(page.root.dataset.theme, undefined);
+  assert.equal(page.themeColour.content, '#0B1230');
+});
+
+test("0.3.29K's themes: Default, Ever Endless, Synchro's three, written as ThemeFile=, a reload to change", () => {
+  const SKINS = [{ file: 'everendless000.ini', name: 'ever endless' },
+    { file: 'synchro000.ini', name: 'Synchro: Original' }, { file: 'synchromodern000.ini', name: 'Synchro: Modern' },
+    { file: 'synchromono000.ini', name: 'Synchro: Mono' }];
+  const page = settingsPage({ 'verity-theme': 'skin:everendless000.ini' });
+  page.skins(SKINS);
+  assert.equal(page.theme.textContent, 'Theme: Ever Endless');
+  assert.deepEqual(copy(page.context.verityTheme.setupIni()), { ThemeFile: 'everendless000.ini' });
+  page.gear.press();
+  assert.deepEqual(page.shown(), ['⚙', 'Drawing: Modern (smooth)', 'Theme: Ever Endless']);
+  page.theme.press();
+  assert.equal(page.theme.textContent, 'Theme: Synchro: Original');
+  assert.equal(page.stored()['verity-theme'], 'skin:synchro000.ini');
+  assert.equal(page.reload.hidden, false); // the game still runs Ever Endless
+  assert.equal(page.root.dataset.theme, undefined); // the page around the game keeps its look
+  page.gear.press();
+  assert.equal(page.reload.hidden, true);
+  page.gear.press();
+  page.reload.press();
+  assert.equal(page.reloads(), 1);
+  page.theme.press();
+  assert.equal(page.theme.textContent, 'Theme: Synchro: Modern');
+  assert.equal(page.stored()['verity-theme'], 'skin:synchromodern000.ini');
+  page.theme.press();
+  assert.equal(page.theme.textContent, 'Theme: Synchro: Mono');
+  assert.equal(page.stored()['verity-theme'], 'skin:synchromono000.ini');
+  page.theme.press();
+  assert.equal(page.theme.textContent, 'Theme: Default');
+  assert.equal(page.stored()['verity-theme'], 'default');
+  page.theme.press();
+  assert.equal(page.theme.textContent, 'Theme: Ever Endless');
+  assert.equal(page.reload.hidden, true);
+
+  const synchro = settingsPage({ 'verity-theme': 'skin:synchromono000.ini' });
+  synchro.skins(SKINS);
+  assert.deepEqual(copy(synchro.context.verityTheme.setupIni()), { ThemeFile: 'synchromono000.ini' });
+  assert.deepEqual(copy(settingsPage({ 'verity-theme': 'default' }).context.verityTheme.setupIni()),
+    { ThemeFile: 'default' });
+  // never chosen: the site's setup.ini decides; a pick then needs a reload
+  const fresh = settingsPage({});
+  fresh.skins(SKINS);
+  assert.deepEqual(copy(fresh.context.verityTheme.setupIni()), {});
+  fresh.gear.press();
+  fresh.theme.press();
+  assert.equal(fresh.theme.textContent, 'Theme: Ever Endless');
+  assert.equal(fresh.reload.hidden, false);
+  // storage that throws: chosen for the visit
+  const blocked = settingsPage(null);
+  blocked.skins(SKINS);
+  blocked.theme.press();
+  assert.equal(blocked.theme.textContent, 'Theme: Ever Endless');
 });

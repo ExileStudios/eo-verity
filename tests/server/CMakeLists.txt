@@ -43,12 +43,14 @@ if(TARGET verity_vcl)
         resume/resume_test.cpp
         versions/versions_test.cpp
         maps/warp_levels_test.cpp
+        npctalk/npc_talk_test.cpp
         arenas/arena_file_test.cpp
         arenas/built_in_test.cpp
         sln/sln_test.cpp
         app/no_dialogs_test.cpp
         app/presets_test.cpp
         app/log_text_test.cpp
+        app/action_gap_test.cpp
         $<TARGET_OBJECTS:verity_test_no_dialogs>)
     target_link_libraries(server_tests PRIVATE verity_vcl verity_schema verity_toollib GTest::gtest GTest::gtest_main)
     target_compile_definitions(server_tests PRIVATE
@@ -116,7 +118,8 @@ if(TARGET verity_vcl)
     add_executable(world_tests world/World.cpp world/WorldData.cpp world/Protocol.cpp world/Flows.cpp world/Game.cpp
         world/account_test.cpp world/db_error_test.cpp world/game_test.cpp world/v03_game_test.cpp world/v03_create_test.cpp world/v03_player_test.cpp world/v03_items_test.cpp world/v03_screen_test.cpp world/v03_shop_test.cpp world/v03_lookup_test.cpp world/quirks_test.cpp world/v03_tp_test.cpp world/activity_test.cpp world/viewedge_test.cpp world/sln_test.cpp
         world/logtext_test.cpp world/warp_levels_test.cpp world/arenas_test.cpp world/home_scroll_test.cpp
-        world/client_maps_test.cpp world/levelup_kill_test.cpp world/respawn_hp_test.cpp
+        world/client_maps_test.cpp world/levelup_kill_test.cpp world/respawn_hp_test.cpp world/action_date_test.cpp
+        world/stale_trade_test.cpp world/guild_create_test.cpp world/npc_talk_test.cpp
         world/import_login_test.cpp world/import_quest_test.cpp world/login_work_test.cpp world/double_login_test.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/MainFormLoader.cpp ${PROJECT_SOURCE_DIR}/server/src/app/TestHooks.cpp
         ${PROJECT_SOURCE_DIR}/server/src/app/ZeroedHeap.cpp

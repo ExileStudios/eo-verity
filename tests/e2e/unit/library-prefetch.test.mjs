@@ -153,7 +153,7 @@ async function loaderOf(databases, { version = '0.0.28', sounds = [SOUND_PATH] }
   const context = {
     console: { log() {}, warn() {}, error() {} },
     location: { search: '', pathname: '/' },
-    URLSearchParams, TextDecoder, Blob, Response, DecompressionStream,
+    URLSearchParams, TextDecoder, Blob, Response, DecompressionStream, AbortController,
     performance: { now: () => now },
     // The fake clock: a timer fires at once, the page's clock moved on by its delay.
     setTimeout: (callback, ms = 0) => setImmediate(() => { now += ms; callback(); }),

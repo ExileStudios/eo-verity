@@ -13,6 +13,7 @@
 
 #include <compat/Paths.h>
 
+#include <cstdint>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -21,6 +22,7 @@
 namespace verity::legacy {
 HANDLE MakeTextGlobal(const std::string& text);
 void FreeTextGlobal(HANDLE memory);
+void ReloadRegistryFile();
 } // namespace verity::legacy
 
 namespace {
@@ -44,11 +46,7 @@ public:
     bool Read(const std::string& path, const std::string& name, int& value)
     {
         Load();
-        const auto found = values_.find(Key(path, name));
-        if (found == values_.end())
-            return false;
-        value = found->second;
-        return true;
+        return Find(values_, path, name, value);
     }
 
     void Write(const std::string& path, const std::string& name, int value)
@@ -61,11 +59,16 @@ public:
     bool Read(const std::string& path, const std::string& name, std::string& value)
     {
         Load();
-        const auto found = strings_.find(Key(path, name));
-        if (found == strings_.end())
-            return false;
-        value = found->second;
-        return true;
+        return Find(strings_, path, name, value);
+    }
+
+    // Reads the file again (the tests write one in an older layout).
+    void Reload()
+    {
+        loaded_ = false;
+        values_.clear();
+        strings_.clear();
+        Load();
     }
 
     void Write(const std::string& path, const std::string& name, const std::string& value)
@@ -76,6 +79,35 @@ public:
     }
 
 private:
+    // A value under its key; failing that, the same value name under the collapsed root key of 64-bit builds before
+    // 1.3.2 (kCollapsedRoot), copied forward to its proper key so the player's setup carries over. The old line stays.
+    template <typename Value>
+    bool Find(std::map<std::string, Value>& values, const std::string& path, const std::string& name, Value& value)
+    {
+        const std::string key = Key(path, name);
+        auto found = values.find(key);
+        if (found == values.end()) {
+            if (path.rfind(kCurrentUser, 0) != 0)
+                return false;
+            found = values.find(Key(kCollapsedRoot, name));
+            if (found == values.end())
+                return false;
+            const Value carried = found->second;
+            values[key] = carried;
+            Save();
+            value = carried;
+            return true;
+        }
+        value = found->second;
+        return true;
+    }
+
+    // Before 1.3.2 a 64-bit build kept the 0.3.29K client's slot values (inventory, spells, hotkeys...) under this
+    // root alone: the client sets RootKey to HKEY_CURRENT_USER as a sign-extended pointer, which differed from the
+    // stand-in's, and the change of root closed the per-character key (RootNumber now compares the 32 bits).
+    static constexpr const char* kCurrentUser = "HKEY_CURRENT_USER\\";
+    static constexpr const char* kCollapsedRoot = "HKEY_18446744071562067969";
+
     static std::string Key(const std::string& path, const std::string& name)
     {
         // Registry names are case-insensitive.
@@ -148,13 +180,25 @@ private:
     std::map<std::string, std::string> strings_;
 };
 
+// A root key's number as 32-bit Windows had it. The clients write a root as a negative int cast to a pointer
+// ((void *)-2147483647 for HKEY_CURRENT_USER), which a 64-bit build sign-extends; the low 32 bits are the root.
+std::uint32_t RootNumber(HKEY root)
+{
+    return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(root));
+}
+
 std::string RootName(HKEY root)
 {
-    return root == HKEY_CURRENT_USER ? "HKEY_CURRENT_USER"
-                                     : "HKEY_" + std::to_string(reinterpret_cast<std::uintptr_t>(root));
+    return RootNumber(root) == RootNumber(HKEY_CURRENT_USER) ? "HKEY_CURRENT_USER"
+                                                             : "HKEY_" + std::to_string(RootNumber(root));
 }
 
 } // namespace
+
+void verity::legacy::ReloadRegistryFile()
+{
+    RegistryStore::Instance().Reload();
+}
 
 namespace Registry {
 
@@ -170,7 +214,7 @@ TRegIniFile::~TRegIniFile() = default;
 void TRegIniFile::SetRootKey(HKEY value)
 {
     // TRegistry.SetRootKey: a different root closes the open key.
-    if (value == root_key_)
+    if (RootNumber(value) == RootNumber(root_key_))
         return;
     root_key_ = value;
     key_open_ = false;

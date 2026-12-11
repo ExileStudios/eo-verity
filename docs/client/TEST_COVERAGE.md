@@ -36,6 +36,8 @@ Programs: `g` client_game_tests, `k` client_game_tests_0329k, `c` client_tests.
 | A021 | gate: FormCreate/FormDestroy run only as the program starts and stops (missing-file.mjs) |
 | A042 | G/ChatWrapTest.cpp (g, k) every "A042 systemTabWrap: ..." case (through `AddSystemMessage`, on a test face) |
 | A043 | G/QuestWarpTest.cpp (g, k) every "A043 warpClosesQuestDialog: ..." case (through `MapController::AcceptPendingWarp`) |
+| A044 | G/ActionDateTest.cpp (g, k) every "A044 actionTimerCountsDate: ..." case (through `Client::CanAct` and `CommitActionTime`, on a set clock) |
+| A045 | G/MapNameTest.cpp (g, k) every "A045 mapNameFull: ..." case (a map file written with the name, read through the game's `DeobfuscateString`; 0.0.28's `MapController::ReadMapName`) |
 
 ## The 0.3.29K tree
 
@@ -44,7 +46,8 @@ Programs: `g` client_game_tests, `k` client_game_tests_0329k, `c` client_tests.
 | A001 (K) | gate: as A001 |
 | A003 (K) | G/PacketTest.cpp (k) "Packets: the scramble..." (K's `char *` calls) |
 | A006 (K) | G/PacketTest.cpp (k) "Packets: A006's requests..." (SendPasswordReset, SendChooseTitle) |
-| A014 (K) | G/DrawRateTest.cpp (k): every "A014: ..." case, incl. "A014: a VerityDrawPass draws as OnIdle's hooks do" |
+| A014 (K) | G/DrawRateTest.cpp (k): every "A014: ..." case, incl. "A014: a VerityDrawPass draws as OnIdle's hooks do"; G/BoxTextTest.cpp (k): every "A014 (K): ..." case (the text boxes over the view on an extra frame); e2e k-trade-gold-a/b.steps (duo.mjs) |
+| A004 (K) | none, as A004: a removed `delete` of a stack array; the balloons draw in e2e, and the native handheld client's emulated run draws an npc's |
 | A011 (K) | as A011 (k) |
 | A015 (K) | as A015 (k) |
 | A022 | G/PubTest.cpp (k) "Pub files: the npc file as the server sends it..." (Npcvalues.cpp writes with it) |
@@ -145,9 +148,15 @@ browser's file system shows the old separator failing (k-mobile-controls.steps).
 
 | item | covered by |
 | --- | --- |
+| Unreleased: the map's whole name (`mapNameFull`) | as A045; the setting: U/site-settings "the fixes: ..." and "every valid value is taken"; the extended preset: `TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120` |
+| Unreleased: the action timer counts the date (`actionTimerCountsDate`) | as A044; the setting: U/site-settings "the fixes: ..." and "every valid value is taken"; the extended preset: `TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120` |
 | 1.3.1 the system tab's wrap (`systemTabWrap`) | as A042; the setting: U/site-settings "every valid value is taken" and "the fixes: ..."; the extended preset: `TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120` |
 | 1.3.1 the quest dialog closed by a warp (`warpClosesQuestDialog`) | as A043; the setting: U/site-settings "the fixes: ..."; the extended preset: `TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120` |
 | 1.3.1 K's six-line chat message, long news and help (A011, A015 in K) | as A011 (K), A015 (K) |
+| 1.3.2 the web client froze, then caught up (a hidden page's throttled timers) | U/host-wait (SdlHost.cpp's waits: a message ends every wait, a hidden page takes no turn); e2e freeze.mjs --hidden-at/--hidden-for (a message's wait for the loop and every keep-alive answer, the page hidden 7.5 min) |
+| 1.3.2 the web client froze on a graphics request that never answered | e2e freeze.mjs --asset-hang 90000 (no pass of the loop over the gate, every keep-alive answered) |
+| 1.3.2 the "Network unstable" note and the stall recorder | e2e freeze.mjs --net (a 12 s stall: the note shows and goes, the episode is recorded; a cut connection: Reconnecting, then resumed) |
+| 1.3.2 K's amount box blinked its number with Modern drawing | as A014 (K): G/BoxTextTest.cpp (k); e2e k-trade-gold-a/b.steps (duo.mjs --site, the gold box while b walks) |
 | 1.3.1 Modern's walk jitter | G/DrawRateTest.cpp (g, k) "A014: Modern draws each frame at the page's latest...", "...frame time never steps back...", "...a frame that stands for a time before the latest pass...", "...overlay with the view...", "...slides 0.3.29K's radar..."; U/jitter-analyze; gate: `call:jitter` |
 | 1.3.1 K's minimaps still shook in Modern (the own mark, the radar's frame, Firefox's clocks) | G/DrawRateTest.cpp (g, k) "A014: Modern keeps the own player's marks on 0.3.29K's overlay still...", "A014: Classic draws 0.3.29K's full-map overlay and radar where the original does"; U/jitter-analyze "the own mark on the overlay and the radar's frame...", "a frame after an irregular refresh..."; gate: `call:jitter` (`tests/e2e/flows/k-jitter.steps`) in Chrome and in Firefox (`VERITY_BROWSER_ENGINE=firefox`) |
 | 1.3.1 Modern's walk jittered in Firefox with resistFingerprinting (a coarse clock) | G/DrawRateTest.cpp (g, k) "A014: on a coarse clock, Modern's refreshes keep their even cadence...", "A014: on a coarse clock, callbacks that miss refreshes neither restart nor shake..."; U/jitter-analyze "a coarse clock times the frames by the refreshes counted..."; gate: `call:jitter` in Firefox with `VERITY_FIREFOX_PREFS='{"privacy.resistFingerprinting":true}'` (also `layout.frame_rate` 30 and 144, `privacy.reduceTimerPrecision` with a 100 ms clamp) and in Chrome |

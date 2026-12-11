@@ -6,6 +6,7 @@
 #include "Pathfinder.h"
 #include "DrawRate.h"
 #include "QuestWarp.h"
+#include "MapName.h"
 #include <fstream.h>
 #include <stdlib.h>
 #pragma package(smart_init)
@@ -90,7 +91,7 @@ String MapController::ReadMapName(int map_number)
         if (data[1] != 'E' || data[2] != 'M' || data[3] != 'F')
             return "";
         String header = MainForm->net_client->DeobfuscateString(data.SubString(8, 24));
-        map_name = header.SubString(1, 16);
+        map_name = VerityMapNameField(header, 16); // verity: A045, all 24 with fixes.mapNameFull
         for (int i = 1; i <= map_name.Length(); i++)
         {
             if ((unsigned char)map_name[i] == 255)
@@ -195,7 +196,7 @@ void MapController::LoadMap(int map_number)
         if (data[1] != 'E' || data[2] != 'M' || data[3] != 'F')
             return;
         String header = MainForm->net_client->DeobfuscateString(data.SubString(8, 24));
-        name = header.SubString(1, 16);
+        name = VerityMapNameField(header, 16); // verity: A045, all 24 with fixes.mapNameFull
         map_type = MainForm->net_client->DecodeNumber(data.SubString(32, 1));
         map_attribute = MainForm->net_client->DecodeNumber(data.SubString(33, 1));
         music_id = MainForm->net_client->DecodeNumber(data.SubString(34, 1));

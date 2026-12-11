@@ -21,8 +21,8 @@ ReportController::ReportController()
     line_values = new TStringList();
     unused_lines = new TStringList();
     link_line_indices[0] = -1;
-    report_link_line = -1;
-    question_link_line = -1;
+    link_line_indices[1] = -1;
+    link_line_indices[2] = -1;
     window_x = 269;
     window_y = 16;
     unused_flag = true;
@@ -205,7 +205,7 @@ void ReportController::MouseDown(int x, int y, int button)
             ShellExecuteA(Application->Handle, "open", url.c_str(), 0, 0, SW_SHOWMAXIMIZED);
             return;
         }
-        if (line == report_link_line)
+        if (line == link_line_indices[1])
         {
             MainForm->sfx->PlaySfx(SfxSound_Select);
             MainForm->animation->game->OpenInputForm(FormKind_ReportPlayer, 2, EditCharFilter_Email, 32,

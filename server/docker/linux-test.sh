@@ -10,7 +10,7 @@ set -eu
 preset="${1:-linux-gcc}"
 mkdir -p /work
 cd /src
-tar --exclude=./build --exclude=./client --exclude=./platform --exclude=./tests/client --exclude=./tests/e2e \
+tar --exclude=./build --exclude=./tests/e2e/node_modules \
     --exclude=./.git -cf - . | tar -C /work -xf -
 cd /work
 nice -n 19 cmake --preset "$preset" -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed > configure.log 2>&1 ||

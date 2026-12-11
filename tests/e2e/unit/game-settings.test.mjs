@@ -110,6 +110,18 @@ test('the kept settings replace the site\'s lines for the same keys, however spe
     + 'Music=0\nMinimapGrid=on\n');
 });
 
+test('the page\'s own choices (the theme) go in over the kept settings, with nothing kept too', () => {
+  const site = '[THEME]\nThemeFile=default\n[SOUND]\nMusic=50\n';
+  const bare = page({}).api.forClient('0.3.29k');
+  assert.equal(text(bare.apply(latin1(site), { ThemeFile: 'everendless000.ini' })), '[THEME]\n[SOUND]\nMusic=50\n'
+    + '# Kept by this browser: the settings the player changed in game (verity-game-settings.js)\n'
+    + 'ThemeFile=everendless000.ini\n');
+  assert.equal(text(bare.apply(latin1(site), {})), site); // no choice: the site's file byte for byte
+  const { api } = page({ [KEY]: JSON.stringify({ '0.3.29k': { Music: '0' } }) });
+  assert.match(text(api.forClient('0.3.29k').apply(latin1(site), { ThemeFile: 'default' })),
+    /\nMusic=0\nThemeFile=default\n$/);
+});
+
 test('0.0.28: a kept Music=on takes out the site\'s Music=off, which its parser would otherwise keep', () => {
   const { api } = page({ [KEY]: JSON.stringify({ '0.0.28': { Music: 'on', Filter: 'on' } }) });
   const site = '[SETTINGS]\nMusic=off\nSound=on\n[CHAT]\nFilter=off\nFilterAll=off\n';

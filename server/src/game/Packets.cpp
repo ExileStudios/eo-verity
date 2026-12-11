@@ -413,7 +413,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
         if (!player->logged_in)
             return false;
         TTimeStamp walk_stamp = DateTimeToTimeStamp(Now());
-        int walk_delay = walk_stamp.Time - player->last_action_tick.Time;
+        long long walk_delay = verity::port::ActionGapMs(walk_stamp, player->last_action_tick); // A-ACTIONDATE
         // a gap past the sanity limit counts as just in time
         if (walk_delay > WALK_DELAY_SANITY_MS)
             walk_delay = MIN_ACTION_DELAY_MS;
@@ -1307,7 +1307,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
         if (player->cheater_flag && random(100) > 40)
             return true;
         TTimeStamp attack_stamp = DateTimeToTimeStamp(Now());
-        int attack_delay = attack_stamp.Time - player->last_action_tick.Time;
+        long long attack_delay = verity::port::ActionGapMs(attack_stamp, player->last_action_tick); // A-ACTIONDATE
         if (attack_delay > WALK_DELAY_SANITY_MS)
             attack_delay = MIN_ACTION_DELAY_MS;
         if (attack_delay < MIN_ACTION_DELAY_MS)
@@ -1338,7 +1338,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
         if (player->cheater_flag && random(100) > 40)
             return true;
         TTimeStamp spell_stamp = DateTimeToTimeStamp(Now());
-        int spell_delay = spell_stamp.Time - player->last_action_tick.Time;
+        long long spell_delay = verity::port::ActionGapMs(spell_stamp, player->last_action_tick); // A-ACTIONDATE
         if (spell_delay > WALK_DELAY_SANITY_MS)
             spell_delay = MIN_ACTION_DELAY_MS;
         if (spell_delay < MIN_ACTION_DELAY_MS)
@@ -2318,7 +2318,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
     if (family == OP_DIR)
     {
         TTimeStamp face_stamp = DateTimeToTimeStamp(Now());
-        int face_delay = face_stamp.Time - player->last_action_tick.Time;
+        long long face_delay = verity::port::ActionGapMs(face_stamp, player->last_action_tick); // A-ACTIONDATE
         if (face_delay > WALK_DELAY_SANITY_MS)
             face_delay = MIN_ACTION_DELAY_MS;
         if (face_delay < MIN_ACTION_DELAY_MS)
@@ -2475,7 +2475,7 @@ bool Packets::Player_HandlePacket(Player *player, String data)
     if (family == OP_SIT)
     {
         TTimeStamp chair_stamp = DateTimeToTimeStamp(Now());
-        int chair_delay = chair_stamp.Time - player->last_action_tick.Time;
+        long long chair_delay = verity::port::ActionGapMs(chair_stamp, player->last_action_tick); // A-ACTIONDATE
         if (chair_delay > WALK_DELAY_SANITY_MS)
             chair_delay = MIN_ACTION_DELAY_MS;
         if (chair_delay < MIN_ACTION_DELAY_MS)
@@ -4154,6 +4154,8 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 return false;
             if (data.Length() < 6)
                 return false;
+            if (verity::port::DropStaleTrades() && !Trade_LivePartner(player)) // A-TRADESTALE
+                return Trade_DropStale(player);
             int trade_add_item_id = this->DecodeNumber(data.SubString(1, 2));
             unsigned int trade_amount = this->DecodeNumber(data.SubString(3, 4));
             unsigned int add_have = this->players->GetItemAmount(player, trade_add_item_id);
@@ -4213,6 +4215,8 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 return false;
             if (data.Length() < 2)
                 return false;
+            if (verity::port::DropStaleTrades() && !Trade_LivePartner(player)) // A-TRADESTALE
+                return Trade_DropStale(player);
             Player *trade_remove_target = this->players->by_id[player->trade_partner_id];
             if (!trade_remove_target)
                 return false;
@@ -4261,6 +4265,8 @@ bool Packets::Player_HandlePacket(Player *player, String data)
             if (data.Length() < 1)
                 return false;
             int trade_arg = this->DecodeNumber(String(data[1]));
+            if (verity::port::DropStaleTrades() && !Trade_LivePartner(player)) // A-TRADESTALE
+                return Trade_DropStale(player);
             Player *trade_agree_target = this->players->by_id[player->trade_partner_id];
             if (!trade_agree_target)
                 return false;
@@ -4444,6 +4450,9 @@ bool Packets::Player_HandlePacket(Player *player, String data)
                 return true;
             if (!trade_close_target)
                 return true;
+            // .. a close from a former partner of a player now paired with someone else (A-TRADESTALE)
+            if (verity::port::DropStaleTrades() && trade_close_target->trade_partner_id != player->player_id)
+                return Trade_DropStale(player);
             player->trade_items.clear();
             trade_close_target->trade_items.clear();
             player->trade_partner_id = -1;
@@ -7255,6 +7264,42 @@ void Packets::Login_SendCharacterList(Player *player, unsigned char action, unsi
         GUI->myquery->Next();
     }
     Client_SendEncoded(player, action, family, data);
+}
+
+// A-TRADESTALE: the partner of an open trade, the player's partner on the same map whose partner is the player; NULL
+// once the trade is over (closed by either side, the partner gone or on another map), where the original's trade
+// handlers return false and the connection closes.
+Player *Packets::Trade_LivePartner(Player *player)
+{
+    if (player->trade_partner_id < 1)
+        return NULL;
+    Player *partner = this->players->by_id[player->trade_partner_id];
+    if (!partner || partner->map_id != player->map_id || partner->trade_partner_id != player->player_id)
+        return NULL;
+    return partner;
+}
+
+// A-TRADESTALE: a trade add, remove or agree that comes after its trade is over (an agree that crossed the partner's
+// close on the wire) is dropped, and the trade closed on the sender's side as a close does: its offer cleared, its
+// accept taken back, its client told (TRADE CLOSE with its own id, which the client's trade window closes on). A
+// partner still paired with it, on another map, has its side closed too. The connection stays open.
+bool Packets::Trade_DropStale(Player *player)
+{
+    Player *partner = player->trade_partner_id < 1 ? NULL : this->players->by_id[player->trade_partner_id];
+    if (partner && partner->trade_partner_id == player->player_id)
+    {
+        partner->trade_items.clear();
+        partner->trade_partner_id = -1;
+        partner->trade_accepted = false;
+        partner->trade_value = 100;
+        this->Client_SendEncoded(partner, AC_CLOSE, OP_TRADE, EO_EncodeNumber(player->player_id, 2));
+    }
+    player->trade_items.clear();
+    player->trade_partner_id = -1;
+    player->trade_accepted = false;
+    player->trade_value = 100;
+    this->Client_SendEncoded(player, AC_CLOSE, OP_TRADE, EO_EncodeNumber(player->player_id, 2));
+    return true;
 }
 
 // The party as the client gets it: each member's id, whether they lead, their level, hp percent and name.

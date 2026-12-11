@@ -191,6 +191,8 @@ std::atomic<bool> g_refusedStepRefresh{true};
 std::atomic<bool> g_viewEdgeUpdates{false};
 std::atomic<bool> g_countLevelUpKills{false};
 std::atomic<bool> g_restoreHpOnRespawn{false};
+std::atomic<bool> g_dropStaleTrades{false};
+std::atomic<bool> g_guildCreateAllMembers{false};
 } // namespace
 
 bool LicenceRequired()
@@ -241,6 +243,26 @@ bool RestoreHpOnRespawn()
 void SetRestoreHpOnRespawn(bool on)
 {
     g_restoreHpOnRespawn.store(on);
+}
+
+bool DropStaleTrades()
+{
+    return g_dropStaleTrades.load();
+}
+
+void SetDropStaleTrades(bool on)
+{
+    g_dropStaleTrades.store(on);
+}
+
+bool GuildCreateAllMembers()
+{
+    return g_guildCreateAllMembers.load();
+}
+
+void SetGuildCreateAllMembers(bool on)
+{
+    g_guildCreateAllMembers.store(on);
 }
 
 } // namespace verity::port

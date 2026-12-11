@@ -89,7 +89,8 @@
   }
 
   // The client's player settings for one page: `apply` puts the kept ones into the site's setup.ini (bytes in, bytes
-  // out), and from then on the settings the game reports changed are kept.
+  // out), with `extra` (the page's own choices for the game, such as the theme: verity-settings.js) over them, and
+  // from then on the settings the game reports changed are kept.
   function forClient(client) {
     const valid = SETTINGS[client] ?? {};
     let reported = null;
@@ -106,8 +107,8 @@
       keep(client, settings);
     });
     return {
-      apply(bytes) {
-        const settings = kept(client);
+      apply(bytes, extra = {}) {
+        const settings = { ...kept(client), ...extra };
         const keys = Object.keys(settings);
         if (keys.length === 0) return bytes;
         // Latin-1 both ways, so every other byte of the site's file comes through as it was.

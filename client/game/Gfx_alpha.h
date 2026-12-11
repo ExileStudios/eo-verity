@@ -13,7 +13,7 @@ enum RedMask
     RedMask_Rgb565 = 63488
 };
 
-struct TDx_DrawSurface;
+class TDx_DrawSurface;
 
 // Blits done by hand in surface memory, alpha blending and half blending, in the display's pixel format.
 struct ExtBlts

@@ -3,17 +3,18 @@
 // groups) can be walked. Coverage: node coverage.mjs ../../out/e2e-duo/*-packets.json
 //
 // Usage: node duo.mjs <build dir> --a FILE[,FILE...] --b FILE[,FILE...] [--out DIR] [--typing NAME]
-//                     [--server-reuse] [--seed FILE]
+//                     [--server-reuse] [--seed FILE] [--site FILE] [--server-setting section.key=value]...
 // --server-reuse keeps the last run's server folder and database under --out (the characters an earlier duo made);
 // without it the server starts fresh. --seed FILE (with --server-reuse) sets columns of those characters first, as
-// client.mjs --seed does (lib/seed.mjs).
+// client.mjs --seed does (lib/seed.mjs). --site FILE serves FILE to both pages as their verity-site.json (the
+// client it names, its fixes), and --server-setting adds a key to the server's settings, as client.mjs's do.
 // Prints "DUO RESULT ok" when both sessions ran every step with no page error.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startGameServer } from './lib/gameserver.mjs';
 import { seedCharacters } from './lib/seed.mjs';
-import { TYPING, readSteps, runSession, setupIniFor } from './lib/session.mjs';
+import { TYPING, clientVersion, readSteps, runSession, setupIniFor } from './lib/session.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
@@ -21,6 +22,10 @@ const REPO = resolve(HERE, '..', '..');
 function option(name, fallback) {
   const at = process.argv.indexOf(name);
   return at > 0 && process.argv[at + 1] ? process.argv[at + 1] : fallback;
+}
+
+function options(name) {
+  return process.argv.flatMap((arg, at) => (arg === name && process.argv[at + 1] ? [process.argv[at + 1]] : []));
 }
 
 async function main() {
@@ -37,9 +42,18 @@ async function main() {
     if (!reuse) throw new Error('--seed changes the characters of an earlier run: it needs --server-reuse');
     console.log(`seeded ${seedCharacters(outDir, seed).join(', ')} from ${seed}`);
   }
-  const game = await startGameServer(outDir, {}, reuse);
+  const settings = {};
+  for (const pair of options('--server-setting')) {
+    const match = /^(\w+)\.(\w+)=(.*)$/.exec(pair);
+    if (!match) throw new Error(`--server-setting wants section.key=value, got ${pair}`);
+    settings[match[1]] = { ...settings[match[1]], [match[2]]: match[3] };
+  }
+  const site = option('--site', '');
+  const siteFile = site ? { 'verity-site.json': readFileSync(resolve(site)) } : {};
+  const game = await startGameServer(outDir, settings, reuse);
   console.log(`server pid ${game.pid}, ws 127.0.0.1:${game.wsPort}`);
-  const overrides = { 'assets/config/setup.ini': setupIniFor(REPO, game.wsPort) };
+  const overrides = { ...siteFile,
+    'assets/config/setup.ini': setupIniFor(REPO, game.wsPort, undefined, clientVersion(root, siteFile)) };
   let results;
   try {
     results = await Promise.all(['a', 'b'].map((who) => runSession({ repo: REPO, root, outDir, name: who,

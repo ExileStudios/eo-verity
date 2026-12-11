@@ -53,9 +53,16 @@ export function firefoxPrefs(env = process.env.VERITY_FIREFOX_PREFS) {
 }
 
 /** The launch options for this engine: Chrome's command line `args`, or Firefox's preferences. */
+// Playwright's own switches that keep a page in the background running at full speed. A player's browser has none of
+// them: VERITY_BROWSER_THROTTLE=1 leaves them out, so a hidden page is throttled as there (timers at most once a
+// second, after five minutes once a minute: Chrome's intensive wake-up throttling; tests/e2e/freeze.mjs).
+export const BACKGROUND_SWITCHES = ['--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
+  '--disable-renderer-backgrounding'];
+
 export function launchOptions(args = BROWSER_ARGS) {
   if (browserEngine() === 'firefox') return { headless: true, timeout: 30_000, firefoxUserPrefs: firefoxPrefs() };
-  return { executablePath: findBrowser(), headless: true, timeout: 30_000, args };
+  const throttled = process.env.VERITY_BROWSER_THROTTLE === '1' ? { ignoreDefaultArgs: BACKGROUND_SWITCHES } : {};
+  return { executablePath: findBrowser(), headless: true, timeout: 30_000, args, ...throttled };
 }
 
 /** The playwright-core browser type for this engine. */

@@ -49,14 +49,21 @@ which is downloaded the first time music plays. Turn sound and music on or off i
 
 ## Settings
 
-The gear (⚙) in the corner bar has one setting:
+The gear (⚙) in the corner bar has two settings:
 
 - **Drawing: Modern** (the default) draws on every refresh of your screen, so walking and the map's scrolling look
   smooth.
 - **Drawing: Classic** draws the game as the original did, about eight pictures a second.
 
-The game itself runs the same either way. The choice is kept in this browser. The number beside the gear counts the
-game pictures drawn each second.
+The game itself runs the same either way.
+
+- **Theme** (0.3.29K) steps through the game's interface themes: **Default**, **Ever Endless** (the one the
+  0.3.29K release shipped), **Synchro: Original** (black and amber), **Synchro: Modern** (charcoal and gold)
+  and **Synchro: Mono** (greys), every Synchro piece drawn new by EO Verity, and any other the site holds. A theme dresses the game's menus, panels, bars,
+  buttons and boxes, as the original's configuration tool did. The game reads its theme when it starts, so changing
+  it in game shows **Reload to apply the theme**. 0.0.28 has no themes.
+
+The choices are kept in this browser. The number beside the gear counts the game pictures drawn each second.
 
 ## If the connection drops
 

@@ -8,6 +8,7 @@
 #include "Ctrl_credits.h"
 #include "Ctrl_game.h"
 #include "Reconnect.h"
+#include "ActionDate.h"
 #pragma package(smart_init)
 
 // Creates the packet sender and processor, clears the connection state and loads the chat word filter.
@@ -1258,9 +1259,11 @@ char Client::CanAct()
     // Past midnight the count starts again, so a late last action counts as long ago.
     if (elapsed < 0 && last_tick > 7500000)
         elapsed = 44;
+    elapsed = VerityActionElapsed(now, last_tick, elapsed); // A044: on, the date counts
     if (elapsed < 44)
         return false;
     pending_action_tick = now_tick;
+    VerityActionApproved(now); // A044
     return true;
 }
 
@@ -1268,6 +1271,7 @@ char Client::CanAct()
 void Client::CommitActionTime()
 {
     last_action_tick = pending_action_tick;
+    VerityActionCommitted(); // A044
 }
 
 // Whether text is four dot-separated numbers.

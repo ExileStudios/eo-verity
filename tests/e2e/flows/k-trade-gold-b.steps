@@ -1,0 +1,28 @@
+# duo.mjs, player b (hero), 0.3.29K, after k-enter-game-2.steps, with k-trade-gold.seed.json: accepts a's trade and
+# walks beside her while a opens the gold box and watches its number (k-trade-gold-a.steps), until a cancels the trade.
+wait:1000
+# The one-time safety comment: its OK button. A box on her screen hides a's request until it is closed.
+click:418,197
+# a's request (OP_TRADE AC_REQUEST) asks "trade?"; the box's left button accepts and both windows open.
+packet:in OP_TRADE AC_REQUEST@90
+wait:500
+click:324,196
+packet:out OP_TRADE AC_CONFIRM
+packet:in OP_TRADE AC_OPEN
+wait:1000
+shot:trade-open
+# While a's gold box is open she walks a step left and back, four times: walkers in a's view are what make Modern
+# draw its frames between two passes (DrawRate.h, VerityDrawExtra), as the players and npcs around the author did.
+wait:2000
+key:ArrowLeft@1200
+key:ArrowRight@1200
+key:ArrowLeft@1200
+key:ArrowRight@1200
+key:ArrowLeft@1200
+key:ArrowRight@1200
+key:ArrowLeft@1200
+key:ArrowRight@1200
+# a cancels the trade after her gold box: b's window closes.
+packet:in OP_TRADE AC_CLOSE@120
+wait:1000
+shot:trade-cancelled

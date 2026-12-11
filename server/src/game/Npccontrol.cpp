@@ -150,7 +150,7 @@ void NpcController::Tick()
                         {
                             talk_counter = 0;
                             String line = GUI->npc_values->RollTalk((*npc)->id);
-                            if (line.Length() > 0)
+                            if (line.Length() > 0 && verity::port::NpcTalkAllowed(map->map_id, (*npc)->id)) // A-NPCTALK
                             {
                                 map->npc_dirty = true;
                                 (*npc)->talk_pending = true;

@@ -10,11 +10,20 @@ import { listen, LOOPBACK } from './servers.mjs';
 /**
  * Starts the proxy. `path`: the one path it forwards (the site's "server.path" and the server's ws_path).
  * `target`: the game server's WebSocket port on 127.0.0.1. `tls`: { key, cert } (PEM) to listen with wss://.
- * Returns { server, port }; close it with server.close().
+ * Returns { server, port, stall(ms), drop() }; close it with server.close(). stall(ms): for ms nothing passes either
+ * way (held, then delivered in order: a network that stops and comes back, tests/e2e/freeze.mjs); drop(): every
+ * connection through it is cut (a network that drops it: the browser sees an abnormal close).
  */
 export async function startPathProxy({ path, target, tls = null }) {
   const refuse = (_request, response) => response.writeHead(404).end();
   const server = tls ? createHttpsServer(tls, refuse) : createHttpServer(refuse);
+  const live = new Set();
+  let stalledUntil = 0;
+  const held = [];
+  const pass = (to, data) => {
+    if (Date.now() < stalledUntil) held.push([to, data]);
+    else to.write(data);
+  };
   server.on('upgrade', (request, socket, head) => {
     if (new URL(request.url, 'http://proxy').pathname !== path) {
       socket.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n');
@@ -32,18 +41,31 @@ export async function startPathProxy({ path, target, tls = null }) {
       lines.push(`X-Forwarded-For: ${forwarded ? `${forwarded}, ${peer}` : peer}`);
       upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
       if (head.length) upstream.write(head);
-      upstream.pipe(socket);
-      socket.pipe(upstream);
+      upstream.on('data', (data) => pass(socket, data));
+      socket.on('data', (data) => pass(upstream, data));
     });
     const close = () => {
+      live.delete(close);
       upstream.destroy();
       socket.destroy();
     };
+    live.add(close);
     upstream.on('error', close);
     socket.on('error', close);
     upstream.on('close', close);
     socket.on('close', close);
   });
   const port = await listen(server);
-  return { server, port };
+  const stall = (ms) => {
+    stalledUntil = Date.now() + ms;
+    setTimeout(() => {
+      stalledUntil = 0;
+      for (const [to, data] of held.splice(0)) if (!to.destroyed) to.write(data);
+    }, ms);
+  };
+  const drop = () => {
+    held.length = 0;
+    for (const close of [...live]) close();
+  };
+  return { server, port, stall, drop };
 }

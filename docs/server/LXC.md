@@ -43,7 +43,7 @@ upload the file in local > CT Templates, then Create CT. Or on the node's shell:
 
 ```
 VERSION=$(curl -fsSL https://api.github.com/repos/ExileStudios/eo-verity/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
-# or pin a release: VERSION=1.3.1
+# or pin a release: VERSION=1.3.2
 cd /var/lib/vz/template/cache
 wget https://github.com/ExileStudios/eo-verity/releases/download/v$VERSION/eo-verity-$VERSION-lxc-amd64.tar.xz
 pct create 120 local:vztmpl/eo-verity-$VERSION-lxc-amd64.tar.xz --hostname eo --unprivileged 1 \
@@ -80,7 +80,7 @@ Download the two files, import them as one image, then launch it:
 
 ```
 VERSION=$(curl -fsSL https://api.github.com/repos/ExileStudios/eo-verity/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
-# or pin a release: VERSION=1.3.1
+# or pin a release: VERSION=1.3.2
 wget https://github.com/ExileStudios/eo-verity/releases/download/v$VERSION/eo-verity-$VERSION-lxc-amd64.tar.xz
 wget https://github.com/ExileStudios/eo-verity/releases/download/v$VERSION/eo-verity-$VERSION-lxc-incus-metadata.tar.xz
 incus image import eo-verity-$VERSION-lxc-incus-metadata.tar.xz eo-verity-$VERSION-lxc-amd64.tar.xz --alias eo-verity

@@ -1,0 +1,30 @@
+# The network watch (freeze.mjs --net): after flows/k-new-player.steps. The probe, the login, a while in game so the
+# page knows the connection's usual pace, then the connection stops (call:net-stall: the page's note shows, then
+# goes) and is cut (call:net-drop: the game's Reconnecting box, then the game resumes).
+call:freeze-probe
+click:115,340
+packet:in raw 2@30
+wait:1000
+type:tester
+key:Tab
+type:Secret12
+wait:300
+click:405,402
+packet:in OP_LOGIN AC_RESULT@30
+wait:1000
+click:530,107
+packet:in OP_PLAY AC_RESULT@30
+packet:out OP_PLAY AC_PLAY@120
+packet:in OP_PLAY AC_RESULT@30
+wait:3000
+# The one-time safety comment's OK button (a click on the map when it is gone).
+click:418,197
+wait:1000
+shot:freeze-start
+wait:30000
+call:net-stall
+wait:5000
+call:net-drop
+wait:5000
+shot:freeze-net-resumed
+call:freeze-stand

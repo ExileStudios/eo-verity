@@ -14,8 +14,11 @@ whatever the change.
 
 **The player owns what they switch in game.** The settings start from setup.ini, and the ones the player changes
 in game are kept by the browser and win over the site's lines for the same keys (below, "What the browser keeps").
-The page's own choice, the drawing rate (`verity-draw-rate` in the browser's storage), is the player's and is kept
-(verity-site.json decides whether they may choose). The other files the game writes in `config/`, `friends.ini` and
+The page's own choices are the player's and are kept: the drawing rate (`verity-draw-rate` in the browser's
+storage; verity-site.json decides whether they may choose) and the theme (`verity-theme`). On 0.3.29K a theme is the
+setup.ini line `ThemeFile=` (the original's configuration tool wrote it): a player who chose one gets it added with
+the kept lines below, `ThemeFile=NAME000.ini` for one of the site's `gfx/themes/` and `ThemeFile=default` for the
+game's own interface; a player who never chose one reads the site's line, if any. The other files the game writes in `config/`, `friends.ini` and
 `ignore.ini`, are the player's and are kept across visits.
 
 ## What the browser keeps

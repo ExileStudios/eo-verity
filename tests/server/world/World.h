@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "net/Connection.h"
+#include "npctalk/NpcTalk.h"
 #include "versions/Versions.h"
 #include "world/WorldData.h"
 
@@ -105,15 +106,19 @@ private:
 class World {
 public:
     struct Options {
-        versions::ClientSet clients;     // the default: 0.0.28 alone, as 1.0.0
-        versions::V03Settings v03;       // [v03], defaults
-        bool refusedStepRefresh = true;  // [server] refused_step_refresh
-        bool viewEdgeUpdates = false;    // [server] view_edge_updates
-        bool ignoreWarpLevels = false;   // [game] ignore_warp_levels
-        bool countLevelUpKills = false;  // [game] count_levelup_kills
-        bool restoreHpOnRespawn = false; // [game] restore_hp_on_respawn
-        bool slnEnabled = false;         // [sln] enabled (A-SLN)
-        std::string slnBotAccounts;      // [sln] bot_accounts
+        versions::ClientSet clients;        // the default: 0.0.28 alone, as 1.0.0
+        versions::V03Settings v03;          // [v03], defaults
+        bool refusedStepRefresh = true;     // [server] refused_step_refresh
+        bool viewEdgeUpdates = false;       // [server] view_edge_updates
+        bool ignoreWarpLevels = false;      // [game] ignore_warp_levels
+        bool countLevelUpKills = false;     // [game] count_levelup_kills
+        bool restoreHpOnRespawn = false;    // [game] restore_hp_on_respawn
+        bool dropStaleTrades = false;       // [game] drop_stale_trades
+        bool actionTimerCountsDate = false; // [game] action_timer_counts_date
+        bool guildCreateAllMembers = false; // [game] guild_create_all_members
+        npctalk::Settings npcTalk;          // [game] npc_talk_* (A-NPCTALK); the defaults: the original's
+        bool slnEnabled = false;            // [sln] enabled (A-SLN)
+        std::string slnBotAccounts;         // [sln] bot_accounts
         bool activityLog = false; // [server] activity_log: its lines go to log() as "activity: HH:MM:SS ...", the
                                   // time of day of the world's clock
         WorldData data;           // the pub records (one class by default)

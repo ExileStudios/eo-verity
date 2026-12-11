@@ -1,0 +1,25 @@
+# The receive-stall gate (freeze.mjs), after flows/k-new-player.steps made the account and character: the probe goes
+# in before the game connects, she logs in and enters the game beside walking npcs, and stands (call:freeze-stand,
+# --minutes) while every message is timed from its arrival to the loop's pass that reads it (lib/freeze.mjs).
+call:freeze-probe
+click:115,340
+packet:in raw 2@30
+wait:1000
+type:tester
+key:Tab
+type:Secret12
+wait:300
+click:405,402
+packet:in OP_LOGIN AC_RESULT@30
+wait:1000
+click:530,107
+packet:in OP_PLAY AC_RESULT@30
+packet:out OP_PLAY AC_PLAY@120
+packet:in OP_PLAY AC_RESULT@30
+wait:3000
+# The one-time safety comment's OK button (a click on the map when it is gone).
+click:418,197
+wait:1000
+shot:freeze-start
+call:freeze-stand
+shot:freeze-end

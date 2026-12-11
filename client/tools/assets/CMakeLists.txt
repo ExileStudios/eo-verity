@@ -18,7 +18,8 @@ foreach(_part bank licence)
     endforeach()
 endforeach()
 
-add_library(verity_assets STATIC Files.cpp Compress.cpp Egf.cpp SoundFont.cpp Assets.cpp Cli.cpp)
+add_library(verity_assets STATIC Files.cpp Compress.cpp Egf.cpp Skin.cpp SkinArt.cpp SkinGlyphs.cpp SkinIcons.cpp
+            SkinKit.cpp SkinKitTypes.cpp SkinTokens.cpp SkinSpec.cpp SoundFont.cpp Assets.cpp Cli.cpp)
 target_include_directories(verity_assets PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 # verity/net/OfficialHost.h, header only: the client's rule for the official servers, shared with --site-server
 target_include_directories(verity_assets PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../platform/include")
@@ -48,7 +49,7 @@ verity_add_icon(verity-egfpatch "${PROJECT_SOURCE_DIR}/branding/icons/verity-ass
 if(VERITY_BUILD_TESTS)
     find_package(GTest CONFIG REQUIRED)
     include(GoogleTest)
-    add_executable(assets_tests tests/assets_test.cpp tests/egf_test.cpp tests/soundfont_test.cpp
+    add_executable(assets_tests tests/assets_test.cpp tests/egf_test.cpp tests/skin_test.cpp tests/soundfont_test.cpp
         tests/package_test.cpp)
     target_link_libraries(assets_tests PRIVATE verity_assets ZLIB::ZLIB GTest::gtest GTest::gtest_main)
     target_compile_definitions(assets_tests PRIVATE ${_pin_definitions}

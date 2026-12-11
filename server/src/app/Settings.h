@@ -12,7 +12,9 @@
 //              resume_window_s
 //   [database] backend, sqlite_path, mysql_host, mysql_port, mysql_database, mysql_user, mysql_password
 //   [security] password_hash, memory_kib, iterations, parallelism, upgrade_on_login
-//   [game]     clients, ignore_warp_levels, count_levelup_kills, restore_hp_on_respawn
+//   [game]     clients, ignore_warp_levels, count_levelup_kills, restore_hp_on_respawn, drop_stale_trades,
+//              action_timer_counts_date, guild_create_all_members, npc_talk_scale, npc_talk_map_gap_ms,
+//              npc_talk_same_npc_gap_ms, npc_talk_rate_override
 //   [v03]      account_reply_timeout_s, skins, hair_styles, name_max_length, barber_price_per_level,
 //              captcha_kills, captcha_reward_exp, boss_bars, item_lookup, hotswap (0.3 connections only)
 //   [sln]      enabled, url, host, port, name, site, clienturl, zone, period, uptime, discord, facebook, twitter,
@@ -21,6 +23,7 @@
 
 #include "db/Database.h"
 #include "net/Endpoint.h"
+#include "npctalk/NpcTalk.h"
 #include "resume/Resume.h"
 #include "security/Password.h"
 #include "sln/Sln.h"
@@ -57,6 +60,18 @@ struct Settings {
     // [game] restore_hp_on_respawn: a player who dies respawns with their max hp (ADAPTATIONS.md A-RESPAWNHP); off:
     // the original's, they respawn with 0 hp, saved as 0 until the minute's recovery
     bool restoreHpOnRespawn = false;
+    // [game] drop_stale_trades: a trade add, remove or agree after its trade is over is dropped and the trade closed
+    // on the sender's side (ADAPTATIONS.md A-TRADESTALE); off: the original's, the server closes the connection
+    bool dropStaleTrades = false;
+    // [game] action_timer_counts_date: the gap since a player's last action counts the date (ADAPTATIONS.md
+    // A-ACTIONDATE); off: the original's, the times of day alone, so a day later at an earlier time the actions wait
+    bool actionTimerCountsDate = false;
+    // [game] guild_create_all_members: every player who agreed to a new guild, still in the game and without a
+    // guild, is a member once it is made (ADAPTATIONS.md A-GUILDCREATE); off: the original's, only the first of them
+    bool guildCreateAllMembers = false;
+    // [game] npc_talk_scale, npc_talk_map_gap_ms, npc_talk_same_npc_gap_ms, npc_talk_rate_override: the npcs' ambient
+    // lines thinned (ADAPTATIONS.md A-NPCTALK); the defaults are the original's rolls
+    npctalk::Settings npcTalk;
     versions::V03Settings v03; // [v03]: the 0.3 connections' settings
     sln::Settings sln;         // [sln]: the Server Link Network check-in (ADAPTATIONS.md A-SLN); off by default
 };

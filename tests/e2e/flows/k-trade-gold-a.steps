@@ -1,0 +1,78 @@
+# duo.mjs, player a (heroine), 0.3.29K, after k-enter-game.steps, with k-trade-gold.seed.json (a beside b on map 192,
+# 5000 gold): the author's blinking gold box (eshost, Dec 8 2026; ADAPTATIONS A014, K, BoxText.h). She asks b to
+# trade, drops the gold on her half of the trade window, which asks "How much Gold would you like to offer?" (the
+# amount box), sets 5000 with its slider, and moves the pointer between the box's Ok and Cancel for about seven
+# seconds (each hover change redraws the view) while b walks beside her (k-trade-gold-b.steps): with Modern drawing
+# (the site's default) walkers make the page draw frames between two passes. Meanwhile every frame the game presents
+# is read (Module.verityFrame, as verity-present.js reads it) at the number's place, the amount edit at the box's
+# 158,94, 72 by 20 (the box at 190,70: 348,164 to 420,184), counting the bright pixels of its digits. The last eval
+# fails the run when any frame showed the box without its number: none does; without VerityExtraFrameDrawn the
+# number is gone from most frames, as on eshost. Then the box is cancelled and so is the trade. Coordinates: K's hit
+# boxes; b stands one tile left of her (lib/tiles.mjs: her own figure's tile at 312,158, b's at 280,142).
+wait:1000
+# The one-time safety comment: its OK button.
+click:418,197
+wait:4000
+
+# The inventory (Alt+I), for the drag.
+key:Alt+KeyI
+wait:1500
+
+# The player menu: a right click on b's figure (25 above the middle of b's tile), then option 4, Trade (15-pixel rows
+# from 17 below the menu's top; the menu 20 right of and 20 above b's figure box: 298,66). b accepts.
+rclick:280,117
+wait:500
+hover:348,150
+click:348,150
+packet:out OP_TRADE AC_REQUEST
+packet:in OP_TRADE AC_OPEN@60
+wait:1000
+shot:trade-open
+
+# The gold (inventory cell 0) onto her half of the window: more than one, so the amount box asks how much.
+drag:127,352,440,150
+wait:1000
+shot:gold-box
+# The slider's knob (the box's 25,96, 15 wide) to its right end: 5000.
+drag:222,173,345,173
+wait:1000
+shot:gold-5000
+
+# The sampler: each new frame the game presents, the bright pixels at the number's place.
+eval:(() => { const s = { frames: 0, without: 0, bright: [], msWith: 0, msWithout: 0, at: performance.now(), shown: null }; window.verityBoxSampler = s; const tick = (now) => { const f = Module.verityFrame; if (f && f.serial && f.serial !== s.serial) { s.serial = f.serial; const b = Module.verityFrameBytes(f.pointer, f.width * f.height * 4); let n = 0; for (let y = 164; y < 184; y++) for (let x = 348; x < 420; x++) { const i = (y * f.width + x) * 4; if (b[i] + b[i + 1] + b[i + 2] > 450) n++; } s.frames++; s.bright.push(n); s.shown = n >= 20; if (!s.shown) s.without++; } if (s.shown !== null) { if (s.shown) s.msWith += now - s.at; else s.msWithout += now - s.at; } s.at = now; if (!s.stop) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 'sampling'; })()
+hover:294,208
+shot:hover-ok-1
+hover:387,208
+hover:294,208
+hover:387,208
+shot:hover-cancel-2
+hover:294,208
+hover:387,208
+hover:294,208
+shot:hover-ok-4
+hover:387,208
+hover:294,208
+hover:387,208
+hover:294,208
+shot:hover-ok-6
+hover:387,208
+hover:294,208
+hover:387,208
+hover:294,208
+hover:387,208
+shot:hover-cancel-9
+hover:294,208
+hover:387,208
+hover:294,208
+hover:387,208
+wait:300
+shot:hover-end
+eval:(() => { const s = window.verityBoxSampler; s.stop = true; const r = { frames: s.frames, withoutNumber: s.without, msWith: Math.round(s.msWith), msWithout: Math.round(s.msWithout), brightMin: Math.min(...s.bright), brightMax: Math.max(...s.bright) }; if (!s.frames || s.without > 0) throw new Error('the gold box showed no number in ' + s.without + ' of ' + s.frames + ' frames: ' + JSON.stringify(r)); return r; })()
+
+# Cancel the box, then the trade (the window's Cancel, window 49,13 + 450..538, 253..280).
+click:387,208
+wait:1000
+click:543,279
+packet:out OP_TRADE AC_CLOSE
+wait:1000
+shot:trade-cancelled

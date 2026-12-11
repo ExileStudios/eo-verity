@@ -93,7 +93,7 @@ struct TWMSysCommand {
 
 // C++Builder's message map (sysmac.h): a form's Dispatch with a case per handled message, then its base class's.
 #define BEGIN_MESSAGE_MAP                                                                                              \
-    virtual void __fastcall Dispatch(void* Message)                                                                    \
+    void __fastcall Dispatch(void* Message) override                                                                   \
     {                                                                                                                  \
         switch (static_cast<PMessage>(Message)->Msg) {
 #define VCL_MESSAGE_HANDLER(msg, type, method)                                                                         \

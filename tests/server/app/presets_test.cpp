@@ -2,7 +2,8 @@
 // shipped it: none of the later opt-in [v03] keys (show_others_tp) is in it, so each keeps its default, the original's
 // behaviour. presets/0.3.29k-extended is that preset with its opt-in keys on: the base fragment, unchanged, then
 // show_others_tp at the end of its [v03] section, a [server] section with activity_log and view_edge_updates, and a
-// second [game] section with count_levelup_kills (the base's [game] is not its last), each key with its comment.
+// second [game] section with count_levelup_kills, drop_stale_trades, action_timer_counts_date and
+// guild_create_all_members (the base's [game] is not its last), each key with its comment.
 // (SettingsFile.The0329kExtendedPresetFragmentAddsItsKeys loads both and checks every other setting is the same.)
 #include "verity/tools/Fingerprint.h"
 #include "verity/tools/Text.h"
@@ -76,9 +77,12 @@ TEST(Presets, TheExtendedFragmentIsTheBaseThenItsKeysOn)
         }
     }
     EXPECT_EQ(keys, (std::vector<std::string>{"show_others_tp = on", "[server]", "activity_log = on",
-                                              "view_edge_updates = on", "[game]", "count_levelup_kills = on"}));
+                                              "view_edge_updates = on", "[game]", "count_levelup_kills = on",
+                                              "drop_stale_trades = on", "action_timer_counts_date = on",
+                                              "guild_create_all_members = on"}));
     for (const std::string key :
-         {"show_others_tp = on", "activity_log = on", "view_edge_updates = on", "count_levelup_kills = on"}) {
+         {"show_others_tp = on", "activity_log = on", "view_edge_updates = on", "count_levelup_kills = on",
+          "drop_stale_trades = on", "action_timer_counts_date = on", "guild_create_all_members = on"}) {
         const auto at = std::find(added.begin(), added.end(), key);
         ASSERT_NE(at, added.end());
         ASSERT_NE(at, added.begin());

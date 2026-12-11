@@ -29,7 +29,8 @@ void WinRegister::SetServerPort(int port)
 
 void WinRegister::SetAccountName(String name)
 {
-    name = name;
+    // verity: A049, the original's one statement was `name = name;` (the parameter set to itself), so account_name stays
+    // unset, as it did
 }
 
 void WinRegister::SetCharacterName(String name)

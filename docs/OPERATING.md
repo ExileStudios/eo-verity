@@ -214,8 +214,9 @@ next load.
   followed by letters, digits, `-`, `.`, `_`, `~` and `%XX`, with single slashes. The scheme is not a setting: it
   follows the page (https: `wss://`).
 - `fixes`: the clients' opt-in fixes, each `true` or `false`, all `false` when left out (the original's behaviour,
-  its faults included). All but `systemTabWrap` and `warpClosesQuestDialog` are the 0.3.29K client's; the 0.0.28
-  client ignores them. The extended preset (below) turns them all on.
+  its faults included). All but `systemTabWrap`, `warpClosesQuestDialog`, `actionTimerCountsDate` and
+  `mapNameFull` are the 0.3.29K client's; the 0.0.28 client ignores them. The extended preset (below) turns them
+  all on.
   - `npcBalloonQueue`: an npc that speaks while its balloon shows no longer ends in a fault (our 0.3.29L build).
   - `spellPopupGuard`: a discover spell at an npc missing from the npc file shows no popup instead of a fault (0.3.29L).
   - `discoverSpellTarget`: discover spells take a target and show the npc's weakness (0.3.29L).
@@ -229,9 +230,15 @@ next load.
   - `warpClosesQuestDialog`: a quest dialog open when a warp is accepted closes, as the shop and bank do, so a
     later click on its link no longer drops the connection (the server's idle warp beside a quest npc). Both
     clients.
+  - `actionTimerCountsDate`: the client's action timer counts the date, so a page left open overnight can walk
+    the next day; the original refused every step, swing and spell until the clock passed the last one's time of
+    day. Both clients. The server's own timer is `[game] action_timer_counts_date`.
+  - `mapNameFull`: a map's name is read from all 24 bytes of its file's name field, so a name of 17 to 24
+    characters (as the community's map editors write) shows whole in "You entered" and the 0.0.28 memo's
+    location; the original cut it to 16 characters (0.0.28) or 23 (0.3.29K). Both clients.
 
   What each does with the setting off and on is in [client/ADAPTATIONS.md](client/ADAPTATIONS.md#the-0329k-tree)
-  (A030-A034, A042, A043).
+  (A030-A034, A042-A044).
 
 The shipped file is the one above. A missing file, one that is not JSON, or a value of the wrong type keeps the
 shipped value for what it got wrong and warns in the browser's console; the page always starts.
@@ -252,8 +259,12 @@ and why, is in the two ADAPTATIONS files ([server](server/ADAPTATIONS.md), [clie
 `presets/0.3.29k-extended`: the base 0.3.29K settings with the client's fixes on (`fixes`, above) and the server's
 `[v03] show_others_tp = on` ([CONFIG.md](server/CONFIG.md#v03)), which shows other players' TP drains and
 recoveries, `[server] view_edge_updates = on` ([CONFIG.md](server/CONFIG.md#server)), so a player or an npc that
-leaves the view is not left drawn at its edge, and `[game] count_levelup_kills = on`
-([CONFIG.md](server/CONFIG.md#game)), so the kill that levels a player up counts toward a quest's kill step.
+leaves the view is not left drawn at its edge, `[game] count_levelup_kills = on`
+([CONFIG.md](server/CONFIG.md#game)), so the kill that levels a player up counts toward a quest's kill step, and
+`[game] drop_stale_trades = on`, so a trade agree, add or remove that arrives after the trade is over closes the
+trade window, not the connection, `[game] action_timer_counts_date = on`, so a player idle since the day before
+can walk at once, and `[game] guild_create_all_members = on`, so a new guild takes in every player who agreed to
+it.
 Its steps are 0.3.29K's below, with its files in place of `presets/0.3.29k`'s.
 
 | File | Goes | What it sets |

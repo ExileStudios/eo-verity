@@ -29,12 +29,12 @@ int VerityPageFix(const char*)
 
 namespace {
 
-constexpr std::size_t kFixCount = static_cast<std::size_t>(VerityFix::WarpClosesQuestDialog) + 1;
+constexpr std::size_t kFixCount = static_cast<std::size_t>(VerityFix::MapNameFull) + 1;
 
 // The setting names, as verity-site.json has them.
 constexpr std::array<const char*, kFixCount> kNames = {
-    "npcBalloonQueue",    "spellPopupGuard", "discoverSpellTarget",  "fkeySpellFallback",
-    "spellIconUntilCast", "systemTabWrap",   "warpClosesQuestDialog"};
+    "npcBalloonQueue", "spellPopupGuard",       "discoverSpellTarget",   "fkeySpellFallback", "spellIconUntilCast",
+    "systemTabWrap",   "warpClosesQuestDialog", "actionTimerCountsDate", "mapNameFull"};
 
 std::array<std::optional<bool>, kFixCount>& Overrides()
 {

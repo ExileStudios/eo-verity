@@ -51,6 +51,8 @@ public:
     // A 0.3 release folder over the copied 0.0.28 data: its gfx/, data/ and sfx/ files (no program) copied in, then
     // its gfx-update/ bitmaps written into the copied libraries. Nothing in it is run.
     void ApplyUpdate(const std::filesystem::path& update);
+    // 0.3.29K's interface themes made here from its own libraries (Skin.h: Synchro) into gfx/themes/.
+    void WriteThemes();
     // A world's client pubs and maps over the copied data (the world tool's client-overlay/): a pub kind the overlay
     // has keeps only the overlay's parts, maps/ only its maps.
     void ApplyOverlay(const std::filesystem::path& overlay);

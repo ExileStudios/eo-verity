@@ -1,0 +1,23 @@
+# A hanging asset request (freeze.mjs --asset-hang): after flows/k-new-player.steps. The probe, the login, then every
+# asset Range request goes unanswered (call:asset-hang) as she enters the world, whose bitmaps the game reads as it
+# draws them; she stands (call:freeze-stand) while the requests hang and after.
+call:freeze-probe
+click:115,340
+packet:in raw 2@30
+wait:1000
+type:tester
+key:Tab
+type:Secret12
+wait:300
+click:405,402
+packet:in OP_LOGIN AC_RESULT@30
+wait:1000
+call:asset-hang
+click:530,107
+packet:in OP_PLAY AC_RESULT@30
+packet:out OP_PLAY AC_PLAY@150
+packet:in OP_PLAY AC_RESULT@150
+wait:3000
+click:418,197
+call:freeze-stand
+shot:freeze-asset-end

@@ -149,7 +149,7 @@ TEST(WorldActivity, EachLineStartsWithTheTimeOfDay)
     Client& c = world.connect("10.9.8.3");
     const long long seconds = WorldClockMs() / 1000 % 86400;
     ASSERT_GT(seconds, 0);
-    char stamp[16];
+    char stamp[32]; // room for any long long, so gcc sees no truncation (-Wformat-truncation)
     std::snprintf(stamp, sizeof stamp, "%02lld:%02lld:%02lld", seconds / 3600, seconds / 60 % 60, seconds % 60);
     const std::string last = world.log().back();
     EXPECT_EQ(last.rfind("activity: " + std::string(stamp) + " connect #", 0), 0U) << last;

@@ -275,6 +275,34 @@ const std::map<std::string, Setter>& keys()
          [](Settings& s, const std::string& v, const std::string& w) { s.countLevelUpKills = parseBool(v, w); }},
         {"game.restore_hp_on_respawn",
          [](Settings& s, const std::string& v, const std::string& w) { s.restoreHpOnRespawn = parseBool(v, w); }},
+        {"game.drop_stale_trades",
+         [](Settings& s, const std::string& v, const std::string& w) { s.dropStaleTrades = parseBool(v, w); }},
+        {"game.action_timer_counts_date",
+         [](Settings& s, const std::string& v, const std::string& w) { s.actionTimerCountsDate = parseBool(v, w); }},
+        {"game.guild_create_all_members",
+         [](Settings& s, const std::string& v, const std::string& w) { s.guildCreateAllMembers = parseBool(v, w); }},
+        {"game.npc_talk_scale",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             s.npcTalk.scalePercent =
+                 parseRange(v, w, "npc_talk_scale", 0, npctalk::kScaleMax, "percent of each npc's talk rate");
+         }},
+        {"game.npc_talk_map_gap_ms",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             s.npcTalk.mapGapMs = parseRange(v, w, "npc_talk_map_gap_ms", 0, npctalk::kGapMaxMs, "milliseconds");
+         }},
+        {"game.npc_talk_same_npc_gap_ms",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             s.npcTalk.sameNpcGapMs =
+                 parseRange(v, w, "npc_talk_same_npc_gap_ms", 0, npctalk::kGapMaxMs, "milliseconds");
+         }},
+        {"game.npc_talk_rate_override",
+         [](Settings& s, const std::string& v, const std::string& w) {
+             try {
+                 s.npcTalk.rateOverrides = npctalk::ParseRateOverrides(v);
+             } catch (const std::runtime_error& e) {
+                 throw std::runtime_error(w + ": " + e.what());
+             }
+         }},
         {"v03.account_reply_timeout_s",
          [](Settings& s, const std::string& v, const std::string& w) {
              const std::uint64_t seconds = parseUnsigned(v, w, "account_reply_timeout_s");

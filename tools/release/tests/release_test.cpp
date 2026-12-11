@@ -699,7 +699,8 @@ TEST(ReleasePresets, TheExtendedPresetIsTheBaseOneWithEveryFixOnFrom120)
     }
     EXPECT_EQ(
         on, (std::vector<std::string>{"npcBalloonQueue", "spellPopupGuard", "discoverSpellTarget", "fkeySpellFallback",
-                                      "spellIconUntilCast", "systemTabWrap", "warpClosesQuestDialog"}));
+                                      "spellIconUntilCast", "systemTabWrap", "warpClosesQuestDialog",
+                                      "actionTimerCountsDate", "mapNameFull"}));
     tools::JsonValue rest = tools::JsonValue::Object();
     for (const auto& [key, value] : site.members) {
         if (key != "fixes") {

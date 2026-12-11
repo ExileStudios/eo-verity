@@ -19,7 +19,7 @@ The programs carry everything they need inside them (SDL and the game's code); m
 Open Terminal, go to the folder you downloaded the package to, and unpack it there:
 
 ```
-VERSION=1.3.1
+VERSION=1.3.2
 cd ~/Downloads
 tar -xzf eo-verity-$VERSION-client-macos-arm64.tar.gz
 cd eo-verity-$VERSION-client-macos-arm64

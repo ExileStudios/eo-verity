@@ -17,6 +17,9 @@ class TCustomWinSocket;
 namespace Dbtables {
 class TQuery;
 }
+namespace Sysutils {
+struct TTimeStamp;
+}
 
 namespace verity::port {
 
@@ -49,6 +52,28 @@ void SetCountLevelUpKills(bool on);
 // to the player's max hp, as an inn's sleep does, and sends the minute recovery's own hp and tp packet (GAMEBAR SET).
 bool RestoreHpOnRespawn();
 void SetRestoreHpOnRespawn(bool on);
+
+// A-TRADESTALE: [game] drop_stale_trades. Off (the default): a trade add, remove or agree from a player whose trade is
+// over (closed by either side, the partner gone or on another map) makes the handler return false and the server
+// close the connection, as in the original: an agree that crosses the partner's close on the wire drops the player.
+// On: the packet is dropped and the trade closed on the sender's side (TRADE CLOSE), the connection kept.
+bool DropStaleTrades();
+void SetDropStaleTrades(bool on);
+
+// A-GUILDCREATE: [game] guild_create_all_members. Off (the default): a guild being made takes in only the first
+// player, in the server's player list, of those who agreed to it, as in the original (Players::GuildSetMemberInfo
+// stops after one). On: every one of them still in the game, and not in a guild by then, becomes a member.
+bool GuildCreateAllMembers();
+void SetGuildCreateAllMembers(bool on);
+
+// A-NPCTALK: [game] npc_talk_scale, npc_talk_map_gap_ms, npc_talk_same_npc_gap_ms, npc_talk_rate_override
+// (src/npctalk/NpcTalk.h; the application sets them, PortNpcTalk.h). With the defaults each returns the original's at
+// once and keeps nothing: NpcTalkRate the data's rate, NpcTalkAllowed true. NpcTalkRate is the rate Npcvalues.cpp
+// RollTalk compares its roll with (the roll is drawn either way, so the random numbers run as the original's).
+// NpcTalkAllowed is asked by NpcController::Tick for a line an npc of ENF id `npc_id` rolled on map `map_id`, before
+// the npc is marked to say it; it reads the game clock (Now()).
+int NpcTalkRate(int npc_id, int rate);
+bool NpcTalkAllowed(int map_id, int npc_id);
 
 // A-WARPLEVELS: [game] ignore_warp_levels. Off (the default): a map file's bytes stay as the file has them, so every
 // warp keeps the level it asks for, as in the original. On: MapFileRead clears the level of every warp in the bytes
@@ -174,6 +199,22 @@ void SetDatabaseErrorLog(std::function<void(const std::string& line)> log, std::
 // chat log, error.log or the console, whatever a client put in it. Text without a control character is unchanged.
 std::string LogText(const std::string& text);
 AnsiString LogText(const AnsiString& text);
+
+// --- A-ACTIONDATE: [game] action_timer_counts_date, the gap since a player's last action
+// (server/vcl/PortActionGap.cpp). ---
+
+bool ActionTimerCountsDate();
+void SetActionTimerCountsDate(bool on);
+// What ActionGapMs gives, with the switch on, for a gap it cannot read (a clock set back): past every caller's
+// sanity limit, so the action counts as just in time.
+inline constexpr long long kActionGapUnknownMs = 0x7FFFFFFFFFFFFFFFLL;
+// The milliseconds from `last` to `now` that the action handlers (Packets.cpp) and the action queue (Players.cpp
+// Tick) compare with their limits. Off (the default): the original's `now.Time - last.Time`, the times of day alone,
+// so an action on a later day at an earlier time of day gives a negative gap, and the queue waits until the clock
+// passes the last action's time of day. On: the date counted, (now.Date - last.Date) days plus (now.Time -
+// last.Time), and a negative gap is kActionGapUnknownMs; the callers count a gap past their sanity limit (an idle
+// player, a tick never set) as just in time, as the original does.
+long long ActionGapMs(const Sysutils::TTimeStamp& now, const Sysutils::TTimeStamp& last);
 
 // --- A-ACTIVITY: [server] activity_log, a console line per connection and session event (server/vcl/PortActivity.cpp).
 

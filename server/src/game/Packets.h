@@ -289,6 +289,10 @@ struct Packets
     void Player_ApplyQuestActions(Player *player, PlayerQuest *tracker, char run_actions);
     void Login_SendCharacterList(Player *player, unsigned char action, unsigned char family, String data);
     String Party_EncodeMemberList(Player *player);
+    // the player's trade partner while their trade is open (both on one map, each the other's partner), else NULL
+    Player *Trade_LivePartner(Player *player);
+    // a trade add, remove or agree from a player whose trade is over: the packet dropped, the trade closed
+    bool Trade_DropStale(Player *player);
     String Walk_BuildReply(Player *player);
     String Refresh_BuildReply(Player *player);
     String Player_SerializeAvatar(Player *player, signed int warp_state);

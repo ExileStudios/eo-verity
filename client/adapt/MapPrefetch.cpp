@@ -54,14 +54,17 @@ void Prefetch(int library, const std::set<std::uint16_t>& ids)
 }
 
 // An npc of the game's list: 0.0.28 keeps them by value, 0.3.29K by pointer.
-const Npc& NpcOf(const Npc& npc)
-{
-    return npc;
-}
+#if defined(VERITY_GAME_0329K)
 const Npc& NpcOf(const Npc* npc)
 {
     return *npc;
 }
+#else
+const Npc& NpcOf(const Npc& npc)
+{
+    return npc;
+}
+#endif
 
 #if !defined(RESOURCES_PER_GRAPHIC)
 // 0.3.29K writes the same 40 inline (Gfx_mapnpcs.cpp: 40 * graphic_id + 61).

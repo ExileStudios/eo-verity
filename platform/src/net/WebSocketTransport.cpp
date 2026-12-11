@@ -20,10 +20,21 @@ namespace {
 constexpr unsigned short kAbnormalClosure = 1006;
 
 // A socket event ends the application loop's wait (SdlHost's WaitForWake), as FD_READ's window message woke the
-// original's message loop.
+// original's message loop. It also tells the page's asset store (verity-loader.js, Module.verityTick), whose waits
+// inside a pass of the loop end on time even where the browser holds the page's timers back (a hidden page).
 // clang-format off
 EM_JS(void, WakeTheLoop, (), {
+    if (Module.verityTick) Module.verityTick();
     if (Module.verityWake) Module.verityWake();
+});
+// Whether the game is connected to its server (Module.verityOnline): then a pass of the loop waits on assets only so
+// long (verity-loader.js, PASS_ASSET_MS), or the server's keep-alive would go unanswered. And each message, counted
+// for the page's stall recorder (Module.verityMessages).
+EM_JS(void, NoteOnline, (int online), {
+    Module.verityOnline = online !== 0;
+});
+EM_JS(void, NoteMessage, (), {
+    Module.verityMessages = (Module.verityMessages || 0) + 1;
 });
 // clang-format on
 
@@ -88,6 +99,8 @@ public:
         }
         socket_ = 0;
         connecting_ = false;
+        if (connected_)
+            NoteOnline(0);
         connected_ = false;
     }
 
@@ -135,6 +148,7 @@ private:
         self->connecting_ = false;
         self->connected_ = true;
         self->pending_.push_back(TransportEvent{TransportEvent::Type::kConnected});
+        NoteOnline(1);
         WakeTheLoop();
         return EM_TRUE;
     }
@@ -147,6 +161,7 @@ private:
         const uint32_t length = event->isText && event->numBytes > 0 ? event->numBytes - 1 : event->numBytes;
         data.bytes.assign(reinterpret_cast<const char*>(event->data), length);
         self->pending_.push_back(std::move(data));
+        NoteMessage();
         WakeTheLoop();
         return EM_TRUE;
     }
@@ -163,6 +178,7 @@ private:
         self->pending_.push_back(std::move(closed));
         self->connecting_ = false;
         self->connected_ = false;
+        NoteOnline(0);
         WakeTheLoop();
         return EM_TRUE;
     }

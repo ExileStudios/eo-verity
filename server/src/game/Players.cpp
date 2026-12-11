@@ -68,7 +68,7 @@ void Players::Tick()
         }
         if (!(*iter)->removing && (*iter)->action_queue.size() > 0)
         {
-            int delta = now.Time - (*iter)->last_action_tick.Time;
+            long long delta = verity::port::ActionGapMs(now, (*iter)->last_action_tick); // A-ACTIONDATE
             if (delta > 7500000)  // the clock passed midnight
                 delta = 300;
             // 300 ms between actions, 100 ms after a turn
@@ -1311,13 +1311,15 @@ void Players::GuildSetMemberInfo(Player *player, String guild_name, String guild
     {
         if ((*it)->guild_inviter_id == player->player_id && (*it)->player_id != player->player_id)
         {
+            if (verity::port::GuildCreateAllMembers() && (*it)->guild_tag.Length() > 1) // A-GUILDCREATE
+                continue;
             (*it)->guild_tag = guild_tag;
             (*it)->guild_name = guild_name;
             (*it)->guild_rank_name = "";
             (*it)->guild_rank_id = GUILD_RANK_NEW_MEMBER;
             (*it)->guild_inviter_id = -1;
             count++;
-            if (count > 10)
+            if (count > 10 && !verity::port::GuildCreateAllMembers()) // A-GUILDCREATE
                 return;
         }
     }

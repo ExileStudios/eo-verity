@@ -79,6 +79,21 @@ the DirectMusic loader and the font library. Natively they read the file. On the
 (`Module.verityAssets`, `client/web/verity-loader.js`) and the game's call waits for the bytes with JSPI, as it
 waited for the disk; no game code changed.
 
+A disk answers; a network may not. While the game waits, its loop reads none of the server's messages (they are
+read between two passes, `TApplication::Run`), so a request that never answered (a dead connection the browser
+reused, or HTTP/1.1's six connections to the site all busy with the prefetch) froze the game and left the server's
+keep-alive unanswered until the server closed the session (the author on eshost, Dec 8 2026). So every request of
+the asset store ends: one with no answer, or no new bytes, for 8 s is given up and asked once more; while the game
+is connected, one pass of its loop waits on assets at most 10 s in all (a warp's map prefetch 15 s), and what is
+still coming then is "could not be got" for that draw and keeps coming for the next; IndexedDB has 5 s to answer
+before a read is a miss; and the background fetches use one connection each, in requests of 256 KB at most. The
+server's keep-alive comes every 20 s and is given up on after two unanswered, so the game answers it in time.
+The page's network watch (`netWatch`) shows "Network unstable, waiting for the server..." over the page after 3 s
+of trouble (the server silent for twice its usual quiet and at least 5 s, or an asset request of the game's that
+stalled), gone after 2 s without it, never on a hidden page, and the game's own "Reconnecting" box when the
+connection drops. The stall recorder keeps the last 50 episodes, every pass of the loop over 1 s and every request
+that stalled in the browser's storage (`verity-stalls`; `verityStalls()` in the console lists them).
+
 - **Manifest.** `verity-assets` (`client/tools/assets/`) writes `assets/verity/manifest.json`: every file with its size
   and a content hash. The small files are downloaded before `main`; the large ones (`gfx/`, `sfx/`, `mfx/`, `jbox/`) are
   0-byte placeholders in `/game` (the start-up check only needs them to exist).

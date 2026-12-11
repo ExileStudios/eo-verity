@@ -61,7 +61,7 @@ constexpr const char* kAssetsUsage =
     R"(usage: verity-assets [--from DIR] [--out DIR] [--version 0.0.28|0.3.29k] [--update DIR] [--overlay DIR]
                      [--server HOST:PORT | --site-server HOST:PORT] [--map-index DIR] [--music-bank FILE]
                      [--fonts DIR] [--text-quality nonantialiased|antialiased|cleartype] [--fonts-only]
-                     [--manifest-only]
+                     [--manifest-only] [--themes-only]
 
 The asset step: your own copy of the 0.0.28 client's data, and the fonts, into the assets/ folder a site serves
 beside the web package's index.html, with the manifest, bitmap packs, start-up packs and compressed copies the page
@@ -87,6 +87,8 @@ reads.
   --text-quality Q   GDI's lfQuality for faces drawn here (default nonantialiased)
   --fonts-only       only the fonts (and the manifest)
   --manifest-only    only the manifest and the compressed copies (after the data changed)
+  --themes-only      with --version 0.3.29k: only the interface themes made from the client's own libraries
+                     (Synchro's three variants, in gfx/themes/; every 0.3.29K run makes them), then the manifest
 )";
 
 constexpr const char* kSoundfontUsage =
@@ -245,19 +247,13 @@ int Run(const std::function<int()>& body)
 int AssetsTool(const std::vector<std::string>& args, const char* version)
 {
     const std::vector<Option> options = {
-        {"--from", true, {}},
-        {"--out", true, {}},
-        {"--fonts", true, {}},
-        {"--text-quality", true, {"nonantialiased", "antialiased", "cleartype"}},
-        {"--server", true, {}},
-        {"--site-server", true, {}},
-        {"--fonts-only", false, {}},
-        {"--manifest-only", false, {}},
-        {"--map-index", true, {}},
-        {"--music-bank", true, {}},
-        {"--version", true, {"0.0.28", "0.3.29k"}},
-        {"--update", true, {}},
-        {"--overlay", true, {}},
+        {"--from", true, {}},         {"--out", true, {}},
+        {"--fonts", true, {}},        {"--text-quality", true, {"nonantialiased", "antialiased", "cleartype"}},
+        {"--server", true, {}},       {"--site-server", true, {}},
+        {"--fonts-only", false, {}},  {"--manifest-only", false, {}},
+        {"--themes-only", false, {}}, {"--map-index", true, {}},
+        {"--music-bank", true, {}},   {"--version", true, {"0.0.28", "0.3.29k"}},
+        {"--update", true, {}},       {"--overlay", true, {}},
     };
     const std::optional<Given> given = ReadOptions(args, options);
     if (!given) {
@@ -290,11 +286,12 @@ int AssetsTool(const std::vector<std::string>& args, const char* version)
         }
         const bool fontsOnly = given->flag("--fonts-only");
         const bool manifestOnly = given->flag("--manifest-only");
+        const bool themesOnly = given->flag("--themes-only");
         const fs::path repository = fs::current_path();
         std::string startupName = "startup-assets.json";
         fs::path out = repository / "assets";
         if (clientVersion != "0.0.28") {
-            if (updates.empty() && !fontsOnly && !manifestOnly) {
+            if (updates.empty() && !fontsOnly && !manifestOnly && !themesOnly) {
                 throw AssetError("--version " + clientVersion +
                                  " needs --update <the 0.3.29K release folder> (or VERITY_GAME_DATA_03)");
             }
@@ -312,7 +309,7 @@ int AssetsTool(const std::vector<std::string>& args, const char* version)
         } else if (const std::optional<std::string> data = Environment("VERITY_GAME_DATA")) {
             source = PathFromUtf8(*data) / "GameClient" / "src";
         }
-        if (!source && !fontsOnly && !manifestOnly) {
+        if (!source && !fontsOnly && !manifestOnly && !themesOnly) {
             throw AssetError("pass --from <the 0.0.28 client folder> (or set VERITY_GAME_DATA to a folder laid out "
                              "as the 0.0.28 archive)");
         }
@@ -344,12 +341,21 @@ int AssetsTool(const std::vector<std::string>& args, const char* version)
             step.WriteManifest(startupList);
             return 0;
         }
+        if (themesOnly) {
+            if (clientVersion == "0.0.28") {
+                throw AssetError("--themes-only is for --version 0.3.29k");
+            }
+            step.WriteThemes();
+            step.WriteManifest(startupList);
+            return 0;
+        }
         if (!fontsOnly) {
             step.CopyData(*source);
             if (clientVersion != "0.0.28") {
                 for (const std::string& update : updates) {
                     step.ApplyUpdate(PathFromUtf8(update));
                 }
+                step.WriteThemes();
             }
             if (overlay) {
                 step.ApplyOverlay(*overlay);

@@ -33,6 +33,7 @@
 #include "MainForm.h"
 #include "Mapcontrol.h"
 #include "Npcvalues.h"
+#include "PortNpcTalk.h"
 #include "PortResume.h"
 #include "PortVersions.h"
 #include "Skillvalues.h"
@@ -215,6 +216,24 @@ int main(int argc, char** argv) // NOLINT(bugprone-exception-escape): the crash 
     verity::port::SetRestoreHpOnRespawn(settings.restoreHpOnRespawn); // A-RESPAWNHP
     if (settings.restoreHpOnRespawn) {
         log("respawn hp: restored ([game] restore_hp_on_respawn = on): a player who dies respawns with full hp");
+    }
+    verity::port::SetDropStaleTrades(settings.dropStaleTrades); // A-TRADESTALE
+    if (settings.dropStaleTrades) {
+        log("stale trades: dropped ([game] drop_stale_trades = on): a trade packet after its trade is over closes the "
+            "trade, not the connection");
+    }
+    verity::port::SetActionTimerCountsDate(settings.actionTimerCountsDate); // A-ACTIONDATE
+    if (settings.actionTimerCountsDate) {
+        log("action timer: counts the date ([game] action_timer_counts_date = on): a player idle since the day "
+            "before acts at once");
+    }
+    verity::port::SetGuildCreateAllMembers(settings.guildCreateAllMembers); // A-GUILDCREATE
+    if (settings.guildCreateAllMembers) {
+        log("guild creation: every agreeing player joins ([game] guild_create_all_members = on)");
+    }
+    verity::port::SetNpcTalkSettings(settings.npcTalk); // A-NPCTALK
+    if (!settings.npcTalk.Original()) {
+        log(verity::npctalk::Describe(settings.npcTalk));
     }
     verity::port::SetServedClients(settings.clients);
     verity::port::SetV03Settings(settings.v03);

@@ -42,8 +42,12 @@ row and no CHANGELOG item is covered by a live flow alone.
 | A-WARPLEVELS | server_tests `WarpLevels.*`, `SettingsFile.IgnoreWarpLevels`; world_tests `WorldWarpLevels.*` (off: the refusal; on: the warp, the changed id and the file served with it) | e2e k-warp-level-off, k-warp-level-on |
 | A-LEVELUPKILL | server_tests `SettingsFile.CountLevelUpKills`; world_tests `WorldLevelUpKill.*` (a swing's and a spell's level-up kill: off, the quest's step unchanged; on, advanced; the same packets on and off; a kill without a level-up advances it either way) | |
 | A-RESPAWNHP | server_tests `SettingsFile.RestoreHpOnRespawn`; world_tests `WorldRespawnHp.*` (a death on the spikes: off, 0 hp after the respawn and saved as 0, no added packet; on, max hp, one GAMEBAR SET, the saved row as off's but hp_now) | |
+| A-TRADESTALE | server_tests `SettingsFile.DropStaleTrades`; world_tests `WorldStaleTrade.*` (a trade closed by the partner, then an agree, add or remove: off, the connection closed; on, kept and told TRADE CLOSE with its own id, its trade cleared; a former partner's close: off, the target's new trade ended; on, left as it is; a short add closes it either way) | |
 | A-ARENAS | server_tests `ArenaFile.*` (the layout's bytes, the built-in set's round trip and its fixture file, Data Studio's export decoded and its `ADF` original refused, each malformed file); world_tests `WorldArenas.*` (no file: the built-in arenas and their draws; a file of the built-in set against no file, round for round over 250 s; spawn_time 0 as 60, spawn_time, active, min_players; Data Studio's export with and without map 317; each refusal); server_tests `ArenaBuiltIn.*` (the tools' built-in set is FormCreate's, and when a file runs as it); the import of the arenas (EOSERV_IMPORT.md 5.1): worldtool_program_tests `ArenaTest.*`, `ReoservArenaTest.*` (arenas.ini, etheos, Arenas.ron with Arenas.local.ron, Data Studio's files, each read back by the server's ArenaFile Load; real seconds as the original's, an EOSERV time of 60 as 38, REOSERV's rate 90 as 58, at the base's tick_ms and its refused value; the built-in set writes no file; each loss code), worldtool_tests `Ron.*` (the RON reader) | |
 | A-CREATE-RETRY | world_tests `WorldCreateRetry.*` (a taken and a filtered name, then a good one, for each client; "full", a delete, then the name) | tests/e2e/create-skins.mjs (the 0.3.29K client's second try in one form) |
+| A-ACTIONDATE | server_tests `Switch/ActionGap.*` (off and on: one day, across midnight, a day idle at an earlier time of day, a week, a default tick, a clock set back), `SettingsFile.ActionTimerCountsDate`; world_tests `WorldActionDate.*` (the last action days ago, later in the day: on, a step taken at once and a queued step run at the next tick; off, both wait) | |
+| A-GUILDCREATE | world_tests `WorldGuildCreate.*` (ten agree: off, one member; on, all ten; one who left skipped; one in a guild kept), server_tests `SettingsFile.GuildCreateAllMembers` | |
+| A-NPCTALK | server_tests `NpcTalk.*`, `NpcTalkPacer.*` (the scale, the override and its parse, each gap, both, a clock set back), `SettingsFile.NpcTalk`; world_tests `WorldNpcTalk.*` (25 crows in view: the defaults' lines, a scale, an override, a map gap, a same npc gap) | |
 | A-VERSIONS | server_tests `Versions.*`; world_tests `WorldInit.*` (accepted, reply 1, reply 20, a mixed server) | packet tests `versions_*` |
 | A-V03-PAIRS | world_tests `WorldV03Screen.*` (the recovery replies, ACCOUNT and LOGIN CONFIG, the drops), `WorldV03Pairs.*` (in the game: no reply, kept), `WorldV03Lookup.*` (S7: #item and #npc from a drop file, the switch off, an unknown kind) | packet tests `v03_pairs`, `v03_config`; verity-flow v03 |
 | A-V03-SWAP | world_tests `WorldV03Swap.*` (SWAP both ways, a 0.0.28 player's and hotswap off's silence) | verity-flow v03 |
@@ -83,6 +87,9 @@ row and no CHANGELOG item is covered by a live flow alone.
 
 | item | quick | gate (as well) |
 |---|---|---|
+| Unreleased `[game] action_timer_counts_date` | A-ACTIONDATE | |
+| Unreleased `[game] guild_create_all_members` | A-GUILDCREATE | |
+| Unreleased `[game] npc_talk_scale`, `npc_talk_map_gap_ms`, `npc_talk_same_npc_gap_ms`, `npc_talk_rate_override` | A-NPCTALK | |
 | Unreleased `[sln]`, the SLN check-in and the bot marker | A-SLN | |
 | Unreleased `[server] view_edge_updates` | A-VIEWEDGE | |
 | Unreleased the Scroll of Recall from a home past the inns, a warp to a map that is not one, the night one past the inns | A-SCROLLHOME, A-WARPGUARD, A-INNSLEEP | |
@@ -90,6 +97,7 @@ row and no CHANGELOG item is covered by a live flow alone.
 | Unreleased a missing pub file read at start-up, values the original never set | A-NUL, A-UNINIT-4, A-UNINIT-5, A-UNINIT-6, A-UNINIT-7, A-UNINIT-8, A-UNINIT-9, A-DIRCLOSE | |
 | Unreleased `[game] count_levelup_kills` | A-LEVELUPKILL | |
 | Unreleased `[game] restore_hp_on_respawn` | A-RESPAWNHP | |
+| Unreleased `[game] drop_stale_trades` | A-TRADESTALE | |
 | Unreleased `[v03] show_others_tp` | A-V03-TPOTHERS | |
 | Unreleased `[server] activity_log` | A-ACTIVITY | |
 | 1.1.0 `[game] clients`, the mixed server's pub check, the start-up log | server_tests `Versions.*`; world_tests `WorldInit.*` | packet tests `versions_*` |

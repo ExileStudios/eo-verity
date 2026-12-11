@@ -1,9 +1,9 @@
 // The clients' opt-in fixes (docs/client/ADAPTATIONS.md, "The 0.3.29K tree"): what our 0.3.29L and 0.3.29M builds
-// fixed, and changes players asked for, each its own setting; all are 0.3.29K's but systemTabWrap and
-// warpClosesQuestDialog, which both clients have. The site turns them on in verity-site.json's
-// "fixes" section (verity-site.js; the page hands them over as Module.verityFixes before the game starts). Every fix
-// is off unless the site turns it on: off runs the original's path, and where that path was a fault in the
-// original, off raises the fault the original's runtime raised (Sysutils::EAccessViolation) at the same point,
+// fixed, and changes players asked for, each its own setting; all are 0.3.29K's but systemTabWrap,
+// warpClosesQuestDialog, actionTimerCountsDate and mapNameFull, which both clients have. The site turns them on in
+// verity-site.json's "fixes" section (verity-site.js; the page hands them over as Module.verityFixes before the game
+// starts). Every fix is off unless the site turns it on: off runs the original's path, and where that path was a fault
+// in the original, off raises the fault the original's runtime raised (Sysutils::EAccessViolation) at the same point,
 // with the game's state as the original left it there.
 #pragma once
 
@@ -24,6 +24,12 @@ enum class VerityFix {
     SystemTabWrap,
     // warpClosesQuestDialog: a quest dialog open when a warp is accepted closes (A043, QuestWarp.h). Both clients.
     WarpClosesQuestDialog,
+    // actionTimerCountsDate: the action timer counts the date, so a page left open overnight can act (A044,
+    // ActionDate.h). Both clients.
+    ActionTimerCountsDate,
+    // mapNameFull: a map's name is read from all 24 bytes of its file's name field, not the first 16 (0.0.28) or 23
+    // (0.3.29K) (A045, MapName.h). Both clients.
+    MapNameFull,
 };
 
 // Whether the fix is on: the test override if one is set, else the page's setting, else off.

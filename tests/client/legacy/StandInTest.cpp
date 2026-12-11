@@ -13,7 +13,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <string>
+
+namespace verity::legacy {
+void ReloadRegistryFile(); // platform/src/legacy/RegistryClipboard.cpp: reads the registry file again
+} // namespace verity::legacy
 
 TEST_CASE("GetVolumeInformation gives the fixed serial on every machine")
 {
@@ -96,6 +102,72 @@ TEST_CASE("TRegIniFile keeps text values beside the integers, any byte in them")
     CHECK(registry.ReadInteger("", "Slot1", -1) == -1);
     CHECK(registry.ReadString("", "Left", "none") == AnsiString("none"));
     (std::remove)(store);
+}
+
+namespace {
+// The registry file's lines, as written.
+std::string RegistryFileText(const char* store)
+{
+    std::ifstream file(store);
+    std::stringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+} // namespace
+
+TEST_CASE("TRegIniFile keeps its key when the 0.3.29K client sets RootKey to HKEY_CURRENT_USER as a negative int")
+{
+    // Register.cpp opens a character's slot key, then sets RootKey = (void *)-2147483647: on 32-bit Windows that is
+    // HKEY_CURRENT_USER itself, so the key stays open, and each character keeps its own hotkeys and layout.
+    const char* store = "./verity-registry.txt";
+    (std::remove)(store);
+    verity::legacy::ReloadRegistryFile();
+    {
+        TRegIniFile registry("Software\\EndlessOnline\\server:8078\\\\vera\\hotkeys");
+        registry.RootKey = reinterpret_cast<HKEY>(static_cast<std::intptr_t>(-2147483647));
+        registry.WriteString("", "item0", "1:19");
+    }
+    const std::string vera = "hkey_current_user\\software\\endlessonline\\server:8078\\\\vera\\hotkeys";
+    CHECK(RegistryFileText(store) == vera + "\titem0\t$1:19\n");
+    TRegIniFile other("Software\\EndlessOnline\\server:8078\\\\ann\\hotkeys");
+    other.RootKey = reinterpret_cast<HKEY>(static_cast<std::intptr_t>(-2147483647));
+    CHECK(other.ReadString("", "item0", "none") == AnsiString("none"));
+    (std::remove)(store);
+}
+
+TEST_CASE("TRegIniFile carries values forward from the collapsed key of 64-bit builds before 1.3.2, keeping them")
+{
+    const char* store = "./verity-registry.txt";
+    {
+        std::ofstream old(store, std::ios::trunc);
+        old << "hkey_18446744071562067969\titem3\t7\n"
+            << "hkey_18446744071562067969\titem0\t$1:19\n";
+    }
+    verity::legacy::ReloadRegistryFile();
+    {
+        TRegIniFile registry("Software\\EndlessOnline\\server:8078\\\\vera\\hotkeys");
+        registry.RootKey = reinterpret_cast<HKEY>(static_cast<std::intptr_t>(-2147483647));
+        CHECK(registry.ReadString("", "item0", "none") == AnsiString("1:19"));
+        CHECK(registry.ReadInteger("", "item3", -1) == 7);
+        CHECK(registry.ReadInteger("", "item4", -1) == -1);
+    }
+    const std::string text = RegistryFileText(store);
+    CHECK(text.find("hkey_18446744071562067969\titem3\t7\n") != std::string::npos);
+    CHECK(text.find("hkey_18446744071562067969\titem0\t$1:19\n") != std::string::npos);
+    CHECK(text.find("hkey_current_user\\software\\endlessonline\\server:8078\\\\vera\\hotkeys\titem0\t$1:19\n") !=
+          std::string::npos);
+    CHECK(text.find("hkey_current_user\\software\\endlessonline\\server:8078\\\\vera\\hotkeys\titem3\t7\n") !=
+          std::string::npos);
+    // Once carried forward, the character's own value wins over the old one.
+    {
+        TRegIniFile registry("Software\\EndlessOnline\\server:8078\\\\vera\\hotkeys");
+        registry.WriteString("", "item0", "2:4");
+    }
+    verity::legacy::ReloadRegistryFile();
+    TRegIniFile registry("Software\\EndlessOnline\\server:8078\\\\vera\\hotkeys");
+    CHECK(registry.ReadString("", "item0", "none") == AnsiString("2:4"));
+    (std::remove)(store);
+    verity::legacy::ReloadRegistryFile();
 }
 
 TEST_CASE("Canvas Pixels can be written, as the 0.3 clients write them, and read back")

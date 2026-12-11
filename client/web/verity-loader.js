@@ -36,11 +36,13 @@
   // warps): the menu's click, select and notice (a measured session's first three), the warp (efx002), the attacks
   // (ctrl sfx001 bare hands, sfx002 a weapon), an npc's attacks (client sfx010, sfx011), the steps that sound (water
   // sfx033, ghost sfx030, a jump sfx032), a death (sfx062).
+  // skins: the client reads a theme (setup.ini ThemeFile=, gfx/themes/: 0.3.29K's FileThemes::LoadTheme), so the
+  // site's themes are offered to the player (verity-settings.js).
   const CLIENTS = {
     '0.0.28': { script: 'verity_client.js', assets: 'assets/', cache: 'verity-assets', persist: '/persist',
       soundsFirst: ['sfx/sfx002.', 'sfx/sfx004.', 'sfx/sfx005.', 'sfx/', 'mfx/', 'jbox/'] },
     '0.3.29k': { script: 'verity_client-0.3.29k.js', assets: 'assets-0.3.29k/', cache: 'verity-assets-0.3.29k',
-      persist: '/persist-0.3.29k',
+      persist: '/persist-0.3.29k', skins: true,
       soundsFirst: ['sfx/client/sfx002.', 'sfx/client/sfx004.', 'sfx/client/sfx005.', 'sfx/effect/efx002.',
         'sfx/ctrl/sfx001-', 'sfx/ctrl/sfx002-', 'sfx/client/sfx010.', 'sfx/client/sfx011.', 'sfx/client/sfx033.',
         'sfx/client/sfx030.', 'sfx/client/sfx032.', 'sfx/client/sfx062.', 'sfx/client/', 'sfx/ctrl/', 'sfx/effect/',
@@ -192,19 +194,29 @@
       }
       return opened;
     }
+    // A request IndexedDB has not answered in CACHE_ANSWER_MS is a miss (the network has the file), so a database
+    // that hangs does not hold the game.
+    const CACHE_ANSWER_MS = 5000;
     function run(mode, action) {
       return open().then((db) => new Promise((resolve) => {
         if (!db) {
           resolve(undefined);
           return;
         }
+        let timer = 0;
+        const answer = (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        };
         try {
           const request = action(db.transaction(CACHE_STORE, mode).objectStore(CACHE_STORE));
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => resolve(undefined);
+          request.onsuccess = () => answer(request.result);
+          request.onerror = () => answer(undefined);
         } catch {
-          resolve(undefined);
+          answer(undefined);
+          return;
         }
+        timer = setTimeout(() => answer(undefined), CACHE_ANSWER_MS);
       }));
     }
     // Every key the store holds, read once when it opens and kept up to date by this page's own writes, so asking
@@ -398,6 +410,265 @@
   if (testHooks) window.verityAskedLog = askedLog;
   window.verityStartedAt = null;
 
+  // The network as the game sees it, and what the page does when it falters (the author on eshost, Dec 8 2026: the
+  // people around him stopped, he could not stand up, then everything came at once; the server had closed his session
+  // for want of its keep-alive's answer). The game reads its server's messages only between two passes of its loop
+  // (platform/src/legacy/Forms.cpp), and a pass that draws something new waits for its bitmap here: a request that never
+  // answered (a dead connection the browser reused, or the six connections HTTP/1.1 allows a site all busy with the
+  // prefetch) held the whole game, and its keep-alive answer, for as long as the browser took to give up.
+  // - Every request of the asset store ends: one with no answer, or no new bytes, for STALL_MS is given up (which
+  //   closes its connection) and asked once more (fetchBytes).
+  // - While the game is connected (Module.verityOnline, WebSocketTransport.cpp), one pass of its loop waits on assets
+  //   at most PASS_ASSET_MS in all (forThePass); past it, what is still coming is "could not be got" for the game (a
+  //   bitmap not drawn this time), and keeps coming for the next ask. The server's keep-alive comes every 20 s and is
+  //   given up on after two unanswered, so the game always answers in time.
+  // - The background fetches (the maps a warp leads to, the idle prefetch) take at most one connection each, in small
+  //   requests, so the game's own reads find one free.
+  // - The network watch (netWatch) shows a note over the page while the network falters, and every episode of it,
+  //   and every pass of the loop that took over STALL_RECORD_MS, goes to the stall recorder (window.verityStalls()).
+  const STALL_MS = 8000;
+  const PASS_ASSET_MS = 10000;
+  const MAP_PREFETCH_MS = 15000; // a warp's map prefetch, which the game waits for on its loading screen
+  class StallError extends Error {}
+  // The requests under way: { url, cause, lastProgress }.
+  const requests = new Set();
+  // When an asset request last stalled or failed, and when one last completed.
+  const assetHealth = { stalledAt: 0, completedAt: 0 };
+  async function fetchBytes(url, init = {}, cause = 'demand') {
+    for (let attempt = 1; ; attempt += 1) {
+      const controller = new AbortController();
+      const request = { url, cause, lastProgress: performance.now() };
+      let timer = 0;
+      const arm = () => {
+        request.lastProgress = performance.now();
+        clearTimeout(timer);
+        timer = setTimeout(() => controller.abort(new StallError(`${url}: nothing for ${STALL_MS} ms`)), STALL_MS);
+      };
+      requests.add(request);
+      arm();
+      try {
+        const response = await fetch(url, { ...init, signal: controller.signal });
+        arm();
+        let buffer;
+        if (response.body && response.body.getReader) {
+          // Read as it comes, so a body that stops is noticed.
+          const reader = response.body.getReader();
+          const chunks = [];
+          let length = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            arm();
+            chunks.push(value);
+            length += value.length;
+          }
+          const bytes = new Uint8Array(length);
+          let at = 0;
+          for (const chunk of chunks) {
+            bytes.set(chunk, at);
+            at += chunk.length;
+          }
+          buffer = bytes.buffer;
+        } else {
+          buffer = await response.arrayBuffer();
+        }
+        assetHealth.completedAt = performance.now();
+        return { status: response.status, ok: response.ok, buffer };
+      } catch (error) {
+        const stalled = controller.signal.aborted && controller.signal.reason instanceof StallError;
+        if (stalled || error instanceof TypeError) {
+          assetHealth.stalledAt = performance.now();
+          stallRecorder.note({ kind: stalled ? 'request stalled' : 'request failed', url, cause, attempt,
+            error: String(error && error.message) });
+        }
+        if (!stalled || attempt >= 2) throw stalled ? controller.signal.reason : error;
+      } finally {
+        clearTimeout(timer);
+        requests.delete(request);
+      }
+    }
+  }
+
+  // A wait of the game's, inside a pass of its loop (SdlHost's WaitForWake notes when each pass ends): while the game
+  // is connected, all such waits of one pass end within PASS_ASSET_MS (or `limitMs`), with undefined ("could not be
+  // got") for what is still coming. The time is checked on a timer and on every socket event (Module.verityTick), so
+  // it holds where the browser holds the page's timers back. `label`: what is waited for (the stall recorder).
+  const passWaits = new Set();
+  const pass = { at: -1, spent: 0 };
+  Module.verityTick = () => {
+    for (const check of [...passWaits]) check();
+  };
+  function forThePass(promise, label, limitMs = PASS_ASSET_MS) {
+    if (!Module.verityOnline) return promise;
+    const passAt = Module.verityLoopWaitAt ?? 0;
+    if (pass.at !== passAt) {
+      pass.at = passAt;
+      pass.spent = 0;
+    }
+    const left = Math.max(0, limitMs - pass.spent);
+    const started = performance.now();
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer = 0;
+      const wait = { label, started };
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        passWaits.delete(check);
+        gameWaits.delete(wait);
+        if (pass.at === passAt) pass.spent += performance.now() - started;
+        resolve(value);
+      };
+      const check = () => {
+        if (performance.now() - started < left) return;
+        stallRecorder.note({ kind: 'gave up waiting', label, ms: Math.round(performance.now() - started) });
+        finish(undefined);
+      };
+      gameWaits.add(wait);
+      passWaits.add(check);
+      timer = setTimeout(check, left);
+      promise.then(finish, (error) => {
+        console.error('asset', error);
+        finish(undefined);
+      });
+    });
+  }
+  // What the game is waiting for now: { label, started }.
+  const gameWaits = new Set();
+
+  // The stall recorder: what went wrong, kept for a report (the last RECORDS_KEPT in the browser's storage, under
+  // verity-stalls; window.verityStalls() lists them, and each is printed to the console as "[stall] ..."): every pass
+  // of the game's loop that took over STALL_RECORD_MS (what it waited for, whether the page was hidden, how many server
+  // messages arrived meanwhile), every asset request that stalled or failed, every wait the game gave up, and every
+  // episode of the network watch. Nothing is sent anywhere.
+  const STALL_RECORD_MS = 1000;
+  const RECORDS_KEPT = 50;
+  const STALLS_KEY = 'verity-stalls';
+  const stallRecorder = (() => {
+    let records = [];
+    try {
+      records = JSON.parse(localStorage.getItem(STALLS_KEY) || '[]');
+    } catch {
+      records = [];
+    }
+    const keep = () => {
+      try {
+        localStorage.setItem(STALLS_KEY, JSON.stringify(records.slice(-RECORDS_KEPT)));
+      } catch {
+        // storage full or refused: the console has it
+      }
+    };
+    const note = (record) => {
+      const full = { at: new Date().toISOString(), hidden: document.hidden, ...record };
+      records.push(full);
+      if (records.length > RECORDS_KEPT) records = records.slice(-RECORDS_KEPT);
+      keep();
+      console.warn('[stall]', JSON.stringify(full));
+    };
+    window.verityStalls = () => records.slice();
+    return { note };
+  })();
+
+  // The network watch, while the game runs: trouble is
+  // - silence: no server message for longer than the connection's usual quiet (twice the longest of nine in
+  //   ten gaps of the last minute, at least SILENCE_MIN_MS) and, wherever the game is, past the server's keep-alive
+  //   (every 20 s: KEEPALIVE_DUE_MS);
+  // - an asset request of the game's that has had nothing for TROUBLE_MS, or one that stalled or failed in the last
+  //   ASSET_TROUBLE_MS with none completed since.
+  // After TROUBLE_MS of it a note shows over the page ("Network unstable..."), and goes after HEALTHY_MS without it.
+  // While the game reconnects (Module.verityReconnecting, Resume.cpp) its own "Reconnecting" box says so instead. A
+  // hidden page is not watched (the browser holds its timers, and the server's messages wait for it): the watch starts
+  // again TROUBLE_MS after the page is shown.
+  const SILENCE_MIN_MS = 5000;
+  const KEEPALIVE_DUE_MS = 25000;
+  const TROUBLE_MS = 3000;
+  const HEALTHY_MS = 2000;
+  const ASSET_TROUBLE_MS = 10000;
+  const GAPS_WINDOW_MS = 60000;
+  function netWatch() {
+    const gaps = []; // [arrival time, gap before it]
+    let messages = Module.verityMessages || 0;
+    let lastMessageAt = performance.now();
+    let troubleSince = 0;
+    let healthySince = 0;
+    let shownAt = 0;
+    let episode = null;
+    let shownAgainAt = performance.now();
+    let loopSlow = null; // the pass of the loop running over STALL_RECORD_MS
+    let note = null;
+    const showNote = (on) => {
+      if (on && !note) {
+        note = document.createElement('div');
+        note.id = 'network';
+        note.setAttribute('role', 'status');
+        note.textContent = 'Network unstable, waiting for the server…';
+        document.body.appendChild(note);
+      }
+      if (note) note.hidden = !on;
+    };
+    window.verityNetworkNote = () => Boolean(note && !note.hidden);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) shownAgainAt = performance.now();
+    });
+    const tick = () => {
+      const now = performance.now();
+      const count = Module.verityMessages || 0;
+      if (count !== messages) {
+        gaps.push([now, now - lastMessageAt]);
+        messages = count;
+        lastMessageAt = now;
+        while (gaps.length && gaps[0][0] < now - GAPS_WINDOW_MS) gaps.shift();
+      }
+      // The loop's passes.
+      const loopAt = Module.verityLoopWaitAt ?? now;
+      if (now - loopAt > STALL_RECORD_MS) {
+        loopSlow ??= { since: loopAt, messages: count, hidden: document.hidden };
+        loopSlow.hidden ||= document.hidden;
+        loopSlow.waits = [...gameWaits].map((w) => `${w.label} ${Math.round(now - w.started)} ms`);
+      } else if (loopSlow) {
+        // A hidden page's waits last as long as the browser holds its timers: no stall of the game's.
+        if (!loopSlow.hidden) {
+          stallRecorder.note({ kind: 'loop stalled', ms: Math.round(loopAt - loopSlow.since),
+            messages: count - loopSlow.messages, waited: loopSlow.waits });
+        }
+        loopSlow = null;
+      }
+      const online = Boolean(Module.verityOnline) && !Module.verityReconnecting;
+      if (!online) lastMessageAt = Math.max(lastMessageAt, now - 1); // a new connection starts the count afresh
+      const watched = online && !document.hidden && now - shownAgainAt >= TROUBLE_MS;
+      const sorted = gaps.map(([, gap]) => gap).sort((a, b) => a - b);
+      const usual = sorted.length >= 10 ? sorted[Math.floor(0.9 * (sorted.length - 1))] : KEEPALIVE_DUE_MS;
+      const quiet = now - lastMessageAt;
+      const silent = quiet > Math.max(SILENCE_MIN_MS, Math.min(2 * usual, KEEPALIVE_DUE_MS));
+      const stuckRequest = [...requests].some((r) => r.cause === 'demand' && now - r.lastProgress >= TROUBLE_MS);
+      const assetsFailing = assetHealth.stalledAt > assetHealth.completedAt
+        && now - assetHealth.stalledAt < ASSET_TROUBLE_MS;
+      const trouble = watched && (silent || stuckRequest || assetsFailing);
+      if (trouble) {
+        healthySince = 0;
+        troubleSince ||= now;
+        episode ??= { since: now, silentMs: 0, requests: 0, failing: false };
+        episode.silentMs = Math.max(episode.silentMs, Math.round(quiet));
+        if (stuckRequest) episode.requests += 1;
+        episode.failing ||= assetsFailing;
+        if (!shownAt && now - troubleSince >= TROUBLE_MS) shownAt = now;
+      } else {
+        troubleSince = 0;
+        healthySince ||= now;
+        if (episode && now - healthySince >= HEALTHY_MS) {
+          stallRecorder.note({ kind: 'network unstable', ms: Math.round(healthySince - episode.since),
+            shown: Boolean(shownAt), longestSilenceMs: episode.silentMs, stuckRequests: episode.requests > 0,
+            assetsFailing: episode.failing, reconnected: !online });
+          episode = null;
+          shownAt = 0;
+        }
+      }
+      showNote(Boolean(shownAt) && online && !document.hidden);
+    };
+    setInterval(tick, 250);
+  }
+
   const urlOf = (entry) => `${ASSET_BASE}${entry.path.split('/').map(encodeURIComponent).join('/')}?v=${entry.hash}`;
 
   // One whole file's bytes: the content cache, else the network (then kept). Concurrent asks share one request.
@@ -413,9 +684,9 @@
       // config/ belongs to the site (the server that hosts the page writes its own address into setup.ini), so it
       // may differ from the manifest: always fetched fresh, never checked against the size, never kept.
       if (entry.path.startsWith('config/')) {
-        const response = await fetch(`${ASSET_BASE}${entry.path}`, { cache: 'no-store' });
+        const response = await fetchBytes(`${ASSET_BASE}${entry.path}`, { cache: 'no-store' }, job.cause);
         if (!response.ok) throw new Error(`${entry.path}: HTTP ${response.status}`);
-        const buffer = await response.arrayBuffer();
+        const { buffer } = response;
         const ms = performance.now() - started;
         noteAsset({ path: entry.path, from: 'network', cause: job.cause, at: started, ms });
         return new Uint8Array(buffer);
@@ -426,9 +697,9 @@
         noteAsset({ path: entry.path, from: 'cache', cause: job.cause, at: started, ms });
         return new Uint8Array(kept);
       }
-      const response = await fetch(urlOf(entry), cause === 'prefetch' ? { priority: 'low' } : {});
+      const response = await fetchBytes(urlOf(entry), cause === 'prefetch' ? { priority: 'low' } : {}, job.cause);
       if (!response.ok) throw new Error(`${entry.path}: HTTP ${response.status}`);
-      const buffer = await response.arrayBuffer();
+      const { buffer } = response;
       if (buffer.byteLength !== entry.size) {
         throw new Error(`${entry.path}: ${buffer.byteLength} of ${entry.size} bytes`);
       }
@@ -472,7 +743,8 @@
     };
     const menu = stagePack('menu');
     const menuBytes = menu ? getFile(menu.entry, 'start') : null;
-    const eager = manifest.files.filter((file) => !file.lazy && !file.pack && !file.index);
+    const eager = manifest.files.filter((file) => (!file.lazy || SKIN_INI.test(file.path)) && !file.pack
+      && !file.index);
     const total = eager.reduce((sum, file) => sum + file.size, 0);
     let done = 0;
     const kept = new Map();
@@ -487,8 +759,36 @@
       }
     };
     await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+    publishSkins(byPath, kept);
     if (menu) menu.bytes = await menuBytes;
     return { manifest, kept, menu, game: stagePack('game') };
+  }
+
+  // A theme's ini file (gfx/themes/NAME000.ini): its colours and name are read by the game with the C library
+  // (FileThemes::ReadThemeFile), so it comes with the eager files although gfx/ is lazy; its two libraries
+  // (NAME001.egf and NAME002.egf, in place of gfx001 and gfx002) are fetched whole when the game opens them.
+  const SKIN_INI = /^gfx\/themes\/([^/]{4,})000\.ini$/i;
+
+  // The site's themes for a client that reads them: { file, name } each, the name the theme's own ThemeName= (the
+  // file's when it has none), for the settings' theme item (verity-settings.js: window.verityClientSkins and the
+  // event verity-client-skins). A theme missing one of its libraries is not offered: the game would refuse it.
+  function publishSkins(byPath, kept) {
+    if (!CLIENTS[CLIENT_VERSION] || !CLIENTS[CLIENT_VERSION].skins) return;
+    const skins = [];
+    for (const [path, bytes] of kept) {
+      const match = SKIN_INI.exec(path);
+      if (!match) continue;
+      const base = path.slice(0, -'000.ini'.length);
+      if (!byPath.has(`${base}001.egf`) || !byPath.has(`${base}002.egf`)) continue;
+      const text = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+      const named = /^[ \t]*ThemeName[ \t]*=(.*)$/im.exec(text);
+      const name = (named && named[1].trim()) || match[1];
+      skins.push({ file: path.slice('gfx/themes/'.length), name });
+    }
+    // by file, so a theme's variants follow it (synchro, synchromodern)
+    skins.sort((a, b) => a.file.localeCompare(b.file));
+    window.verityClientSkins = skins;
+    window.dispatchEvent(new CustomEvent('verity-client-skins', { detail: { skins } }));
   }
 
   // The files the game reads itself into /game; placeholders for the rest.
@@ -501,7 +801,7 @@
     };
     for (const [path, bytes] of kept) write(path, bytes);
     for (const file of manifest.files) {
-      if (file.lazy) write(file.path, new Uint8Array(0));
+      if (file.lazy && !kept.has(file.path)) write(file.path, new Uint8Array(0));
     }
     // The program file the original sat beside its data (Application->ExeName is .\Endless.exe). The start-up check
     // (FileController::VerifyFiles) looks for it first; without it the check stops there and passes, as when the
@@ -607,6 +907,7 @@
     const SPAN_GAP = 16 * 1024;
     const SPAN_BYTES = 2 * 1024 * 1024;
     const SPANS_AT_ONCE = 6;
+    const BACKGROUND_SPAN_BYTES = 256 * 1024;
     let mapFetches = [];
     async function fetchBitmaps(entry, library, ids, priority = 'high') {
       const { pack, table } = library;
@@ -631,11 +932,15 @@
         return false;
       });
       missing.sort((a, b) => a.place[0] - b.place[0]);
+      // In the background (the maps a warp leads to), small requests on one connection: the game's own reads find
+      // the others free, and wait behind at most one small one.
+      const background = priority !== 'high';
+      const spanBytes = background ? BACKGROUND_SPAN_BYTES : SPAN_BYTES;
       const spans = [];
       for (const bitmap of missing) {
         const [offset, size] = bitmap.place;
         const last = spans[spans.length - 1];
-        if (last && offset - last.end <= SPAN_GAP && offset + size - last.start <= SPAN_BYTES) {
+        if (last && offset - last.end <= SPAN_GAP && offset + size - last.start <= spanBytes) {
           last.end = Math.max(last.end, offset + size);
           last.bitmaps.push(bitmap);
         } else {
@@ -644,9 +949,10 @@
       }
       const fetchSpan = async (span) => {
         const started = performance.now();
-        const response = await fetch(urlOf(pack),
-          { headers: { Range: `bytes=${span.start}-${span.end - 1}` }, priority });
-        const buffer = await response.arrayBuffer();
+        const response = await fetchBytes(urlOf(pack),
+          { headers: { Range: `bytes=${span.start}-${span.end - 1}` }, priority },
+          priority === 'high' ? 'map' : 'prefetch');
+        const { buffer } = response;
         if (response.status === 200 && buffer.byteLength === pack.size) {
           cache.put(pack.hash, buffer);
           whole.set(pack.hash, new Uint8Array(buffer));
@@ -675,7 +981,7 @@
           }
         }
       };
-      await Promise.all(Array.from({ length: Math.min(SPANS_AT_ONCE, spans.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(background ? 1 : SPANS_AT_ONCE, spans.length) }, worker));
     }
 
     // The maps the current one warps to: their bitmaps by library from the map index (verity-assets
@@ -745,11 +1051,11 @@
           holdRead(entry.hash, held);
           return held;
         }
-        return waiting(async () => {
+        return forThePass(waiting(async () => {
           const bytes = await getFile(entry, 'demand');
           holdRead(entry.hash, bytes);
           return bytes;
-        });
+        }), entry.path);
       },
       // A lazy file got without the game waiting (platform/src/legacy/DirectMusic.cpp: the music bank, when music
       // first plays): background() starts it, fetched() is its bytes once here, undefined while coming, false when
@@ -804,7 +1110,7 @@
         if (held) return inflate(held.subarray(offset, offset + size)).then(check);
         const key = `${pack.hash}:${id}`;
         if (single.has(key)) return inflate(single.get(key)).then(check);
-        return waiting(async () => {
+        return forThePass(waiting(async () => {
           const started = performance.now();
           if (!wholeChecked.has(pack.hash)) {
             wholeChecked.add(pack.hash);
@@ -820,8 +1126,9 @@
             single.set(key, new Uint8Array(kept));
             return check(await inflate(single.get(key)));
           }
-          const response = await fetch(urlOf(pack), { headers: { Range: `bytes=${offset}-${offset + size - 1}` } });
-          const buffer = await response.arrayBuffer();
+          const response = await fetchBytes(urlOf(pack),
+            { headers: { Range: `bytes=${offset}-${offset + size - 1}` } }, 'demand');
+          const { buffer } = response;
           let bytes;
           if (response.status === 200 && buffer.byteLength === pack.size) {
             // A server without ranges sent the whole pack: keep it.
@@ -840,7 +1147,7 @@
           const ms = performance.now() - started;
           noteAsset({ path: `${entry.path}#${id}`, from: 'range', cause: 'demand', at: started, ms });
           return inflated;
-        });
+        }), `${entry.path}#${id}`);
       },
       // client/adapt/MapPrefetch.cpp: starts getting a library's bitmaps here; prefetched() waits for all started.
       prefetch(path, ids) {
@@ -851,7 +1158,7 @@
       },
       async prefetched() {
         const started = performance.now();
-        await Promise.all(mapFetches);
+        await forThePass(Promise.all(mapFetches), 'map prefetch', MAP_PREFETCH_MS);
         mapFetches = [];
         if (testHooks) (window.verityMapPrefetches ??= []).push({ at: started, ms: performance.now() - started });
       },
@@ -1009,7 +1316,12 @@
         if (name === '.' || name === '..') continue;
         const keptFile = `${kept}/${name}`;
         let shippedBytes = FS.readFile(`${shipped}/${name}`);
-        if (playerSettings && name.toLowerCase() === SETUP_INI) shippedBytes = playerSettings.apply(shippedBytes);
+        if (playerSettings && name.toLowerCase() === SETUP_INI) {
+          // A client that reads themes: the player's (verity-settings.js) goes in with the settings kept from the game.
+          const skins = CLIENTS[CLIENT_VERSION] && CLIENTS[CLIENT_VERSION].skins;
+          const theme = skins && window.verityTheme ? window.verityTheme.setupIni() : {};
+          shippedBytes = playerSettings.apply(shippedBytes, theme);
+        }
         if (!exists(keptFile) || SITE_FILES.includes(name.toLowerCase())) FS.writeFile(keptFile, shippedBytes);
         FS.unlink(`${shipped}/${name}`);
       }
@@ -1107,6 +1419,7 @@
 
   async function start() {
     window.verityStartedAt = performance.now();
+    netWatch();
     try {
       say('Loading the client...');
       await runtime;

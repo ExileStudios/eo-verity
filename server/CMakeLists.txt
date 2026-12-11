@@ -43,10 +43,12 @@ target_include_directories(verity_crypt_blowfish SYSTEM PUBLIC
 
 add_library(verity_vcl STATIC
     vcl/DBTables.cpp
+    vcl/PortActionGap.cpp
     vcl/PortActivity.cpp
     vcl/PortDbError.cpp
     vcl/PortLogText.cpp
     vcl/PortMaps.cpp
+    vcl/PortNpcTalk.cpp
     vcl/PortPassword.cpp
     vcl/PortSql.cpp
     vcl/PortResume.cpp
@@ -68,6 +70,7 @@ add_library(verity_vcl STATIC
     src/maps/WarpLevels.cpp
     src/net/ClientAddress.cpp
     src/net/Endpoint.cpp
+    src/npctalk/NpcTalk.cpp
     src/resume/Resume.cpp
     src/security/ImportedPassword.cpp
     src/security/Password.cpp

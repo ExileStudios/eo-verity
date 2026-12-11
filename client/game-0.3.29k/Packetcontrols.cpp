@@ -8,6 +8,7 @@
 #include "Ctrl_credits.h"
 #include "Ctrl_game.h"
 #include "Reconnect.h"
+#include "ActionDate.h"
 #include <stdlib.h>
 
 #pragma package(smart_init)
@@ -1286,9 +1287,11 @@ char Client::CanAct()
         if (last_action_tick > 7500000)
             elapsed = 44;
     }
+    elapsed = VerityActionElapsed(now, last_action_tick, elapsed); // A044: on, the date counts
     if (elapsed < 44)
         return false;
     pending_action_tick = now_tick;
+    VerityActionApproved(now); // A044
     return true;
 }
 
@@ -1296,6 +1299,7 @@ char Client::CanAct()
 void Client::CommitActionTime()
 {
     last_action_tick = pending_action_tick;
+    VerityActionCommitted(); // A044
 }
 
 // Whether text is four dot-separated numbers.

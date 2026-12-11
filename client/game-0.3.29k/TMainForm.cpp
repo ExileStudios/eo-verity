@@ -81,6 +81,7 @@
 #include "Ctrl_visualdoc.h"
 #include "Ctrl_captcha.h"
 #include "WindowScale.h"
+#include "BoxText.h"
 
 #pragma package(smart_init)
 #pragma link "TDx_Draw"
@@ -98,7 +99,7 @@
 #pragma link "TDx_InputDevice"
 #pragma resource "*.dfm"
 
-char *TMainForm_UnusedTable1[16] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"};
+const char *TMainForm_UnusedTable1[16] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"};
 TMainForm *MainForm;
 
 String TMainForm_UnusedLiterals1()
@@ -191,7 +192,7 @@ void __fastcall TMainForm::FormCreate(TObject *Sender)
     version_major = 0;
     version_minor = 3;
     version_build = 29;
-    version_letter = 'K';
+    version_letter = 'V'; // verity: the shown version is 0.3.29V from 1.3.2 (A046); the wire still says 0.3.29
     min_theme_version_major = 0;
     min_theme_version_minor = 3;
     files = new FileController();
@@ -1488,7 +1489,10 @@ void TMainForm::RenderMainLoop_Game()
         }
     }
     else if (VerityDrawExtra()) // verity: Modern's frames between two passes, the game view only (DrawRate.cpp)
+    {
         RenderGame_ViewPort_Frame();
+        VerityExtraFrameDrawn(); // verity: and the text boxes over it, as the pass draws them (BoxText.cpp)
+    }
 }
 
 // Draws the game view: the ground, the shadows and the map's rows with their people and effects, then the own

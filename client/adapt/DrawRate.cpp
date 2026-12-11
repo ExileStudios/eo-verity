@@ -129,14 +129,17 @@ struct DrawRate {
 };
 
 // An npc of the game's list: 0.0.28 keeps them by value, 0.3.29K by pointer.
-Npc& NpcOf(Npc& npc)
-{
-    return npc;
-}
+#if defined(VERITY_GAME_0329K)
 Npc& NpcOf(Npc* npc)
 {
     return *npc;
 }
+#else
+Npc& NpcOf(Npc& npc)
+{
+    return npc;
+}
+#endif
 
 DrawRate& State()
 {

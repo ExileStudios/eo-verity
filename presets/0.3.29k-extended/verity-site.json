@@ -13,7 +13,9 @@
     "fkeySpellFallback": true,
     "spellIconUntilCast": true,
     "systemTabWrap": true,
-    "warpClosesQuestDialog": true
+    "warpClosesQuestDialog": true,
+    "actionTimerCountsDate": true,
+    "mapNameFull": true
   },
   "server": {
     "path": "/"

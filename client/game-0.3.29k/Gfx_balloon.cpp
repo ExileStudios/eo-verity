@@ -208,7 +208,6 @@ void Balloon::Render()
                     text_y += 13;
                 }
             }
-            delete (char *)tail;
         }
         catch (Exception &)
         {

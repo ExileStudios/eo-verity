@@ -157,7 +157,7 @@ eo-verity-<version>-server-linux-x64/
 takes seconds instead of a full build. `compose.release.yml` points the stack at it. From the unpacked folder:
 
 ```
-VERSION=1.3.1
+VERSION=1.3.2
 tar xzf eo-verity-$VERSION-server-linux-x64.tar.gz
 cd eo-verity-$VERSION-server-linux-x64/docker
 mkdir -m 700 secrets                                        # the two password files, as above
